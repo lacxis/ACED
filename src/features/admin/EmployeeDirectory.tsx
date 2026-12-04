@@ -106,7 +106,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
       await api.saveProfile(e.uid, {
         firstName: e.firstName, lastName: e.lastName, email: e.email,
         phone: e.phone ?? '', department: e.department, position: e.position,
-        reportingManager: e.reportingManager,
+        reportingManager: e.reportingManager ?? null, // null clears it when "None" is chosen
       });
       await api.setRoles(e.uid, e.roles);
       onClose();

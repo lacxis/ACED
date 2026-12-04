@@ -150,8 +150,15 @@ export async function decideLeave(
 
 // ---------- Admin: profile + roles ----------
 
-export async function saveProfile(uid: string, pub: Partial<PublicRow>): Promise<void> {
-  await update(ref(database, P.userPublic(uid)), pub);
+export async function saveProfile(
+  uid: string,
+  pub: Partial<Record<keyof PublicRow, string | null | undefined>>,
+): Promise<void> {
+  // RTDB's update() rejects any `undefined` value, so strip those keys.
+  // `null` is kept deliberately — it clears a field (e.g. removing a line manager).
+  const clean: Record<string, string | null> = {};
+  for (const [k, v] of Object.entries(pub)) if (v !== undefined) clean[k] = v;
+  await update(ref(database, P.userPublic(uid)), clean);
 }
 
 export async function setRoles(uid: string, roles: RoleSet): Promise<void> {
