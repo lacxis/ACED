@@ -21,6 +21,10 @@ export interface AttendanceRecord {
   clockIn: string | null;
   clockOut: string | null;
   workLocation: WorkLocation;
+  /** Present without a timed clock — a one-tap WFH confirmation or a client-site
+   *  declaration. On office days attendance is timed (clockIn/clockOut); on WFH
+   *  days and at client sites it is declared, so `declared` marks the day present. */
+  declared?: boolean;
   clientRef?: ClientRef;
   note?: string;
   source: 'self' | 'correction' | 'import';

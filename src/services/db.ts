@@ -101,6 +101,28 @@ export async function clockOut(uid: string, date: string, time: string): Promise
   await update(ref(database, P.record(uid, date)), { clockOut: time });
 }
 
+/** One-tap "I'm working from home" — present for the day, no timed clock. */
+export async function confirmWfh(uid: string, date: string): Promise<void> {
+  const rec: AttendanceRecord = {
+    clockIn: null, clockOut: null, workLocation: 'home',
+    declared: true, source: 'self', createdAt: new Date().toISOString(),
+  };
+  await set(ref(database, P.record(uid, date)), rec);
+}
+
+/** Declare client-site work across one or more working days — present, no timed clock. */
+export async function declareClient(uid: string, dates: string[], clientName: string): Promise<void> {
+  const updates: Record<string, AttendanceRecord> = {};
+  for (const d of dates) {
+    updates[P.record(uid, d)] = {
+      clockIn: null, clockOut: null, workLocation: 'client_site',
+      declared: true, clientRef: { clientId: clientName },
+      source: 'self', createdAt: new Date().toISOString(),
+    };
+  }
+  await update(ref(database), updates);
+}
+
 // ---------- Leave ----------
 
 export function subscribeMyLeaves(uid: string, cb: (reqs: LeaveRequest[]) => void): Unsub {

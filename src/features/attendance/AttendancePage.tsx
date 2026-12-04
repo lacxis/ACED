@@ -6,7 +6,7 @@ import { fmt12, durationLabel, businessDate } from '@/domain/time';
 import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly } from '@/domain/permissions';
 import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
 import { IconPin, IconHome, IconBrief } from '@/lib/icons';
-import type { WorkLocation, Employee, AttendanceSettings } from '@/types';
+import type { WorkLocation, Employee, AttendanceSettings, AttendanceRecord } from '@/types';
 
 function LocationCell({ loc }: { loc: WorkLocation }) {
   const map = { office: [IconPin, 'Office'], home: [IconHome, 'Work from home'], client_site: [IconBrief, 'Client site'] } as const;
@@ -56,11 +56,12 @@ function Register({ me, staff, settings }: { me: Employee; staff: Employee[]; se
     const rec = map[s.uid] ?? null;
     return { s, rec, st: deriveStatus(rec, today, settings, { dayEnded: false }) };
   });
+  const present = (r: { rec: AttendanceRecord | null }) => !!(r.rec?.clockIn || r.rec?.declared);
   const counts = {
-    in: rows.filter((r) => r.rec?.clockIn).length,
+    in: rows.filter(present).length,
     late: rows.filter((r) => r.st === 'late').length,
     remote: rows.filter((r) => r.rec && r.rec.workLocation !== 'office').length,
-    out: rows.filter((r) => !r.rec?.clockIn).length,
+    out: rows.filter((r) => !present(r)).length,
   };
   return (
     <>
@@ -86,7 +87,7 @@ function Register({ me, staff, settings }: { me: Employee; staff: Employee[]; se
                   <tr key={s.uid}>
                     <Td><div style={{ display: 'flex', flexDirection: 'column' }}><b style={{ fontSize: '.8rem' }}>{s.firstName} {s.lastName}</b><small style={{ color: 'var(--ink-3)', fontSize: '.68rem' }}>{s.position}</small></div></Td>
                     <Td>{rec ? <LocationCell loc={rec.workLocation} /> : <span className="muted">—</span>}</Td>
-                    <Td mono>{rec?.clockIn ? fmt12(rec.clockIn) : '—'}</Td>
+                    <Td mono>{rec?.clockIn ? fmt12(rec.clockIn) : rec?.declared ? 'Declared' : '—'}</Td>
                     <Td><Badge status={st} label={STATUS_LABEL[st]} /></Td>
                   </tr>
                 ))}

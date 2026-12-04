@@ -27,7 +27,7 @@ export function EmployeeDashboard() {
   // Days recorded this week (Mon–today) from history.
   const weekStart = mondayOf(today);
   const workingSoFar = daysBetweenInclusive(weekStart, today).filter((d) => isWorkingDay(d, settings)).length;
-  const recordedThisWeek = history.filter((h) => h.date >= weekStart && h.date <= today && h.rec.clockIn).length;
+  const recordedThisWeek = history.filter((h) => h.date >= weekStart && h.date <= today && (h.rec.clockIn || h.rec.declared)).length;
 
   return (
     <>
@@ -42,11 +42,14 @@ export function EmployeeDashboard() {
         <div className="hero">
           <div style={{ flex: 1 }}>
             <h2 style={{ fontWeight: 800, fontSize: '1.4rem' }}>
-              {done ? 'Done for today' : clockedIn ? "You're clocked in" : 'Ready to start'}
+              {done ? 'Done for today' : clockedIn ? "You're clocked in"
+                : rec?.declared ? (rec.workLocation === 'home' ? 'Working from home' : 'At a client')
+                : 'Ready to start'}
             </h2>
             <p style={{ color: 'rgba(255,255,255,.78)', fontSize: '.86rem', marginTop: '.4rem' }}>
               {done ? `Worked ${fmt12(rec!.clockIn)} – ${fmt12(rec!.clockOut)}.`
                 : clockedIn ? 'Have a good one. Clock out from the Attendance tab when you finish.'
+                : rec?.declared ? (rec.workLocation === 'home' ? 'Marked present for today — enjoy your work-from-home day.' : `Recorded at ${rec.clientRef?.clientId ?? 'a client'} today.`)
                 : 'Head to the Attendance tab to clock in for the day.'}
             </p>
           </div>
@@ -70,7 +73,7 @@ export function EmployeeDashboard() {
 
       {iClockIn && (
         <div className="grid-3" style={{ marginTop: '1.05rem' }}>
-          <Tile label="Today" value={STATUS_LABEL[status]} sub={rec?.clockIn ? `in at ${fmt12(rec.clockIn)}` : 'not clocked in'} tint="var(--green)" />
+          <Tile label="Today" value={STATUS_LABEL[status]} sub={rec?.clockIn ? `in at ${fmt12(rec.clockIn)}` : rec?.declared ? (rec.workLocation === 'home' ? 'working from home' : 'at a client') : 'not clocked in'} tint="var(--green)" />
           <Tile label="This week" value={`${recordedThisWeek} / ${workingSoFar || 0}`} sub="days recorded" tint="var(--orange)" />
           <Tile label="Where today" value={LOC_LABEL[rec?.workLocation ?? scheduledLocation(today, settings)]} sub="per schedule" tint="var(--blue)" />
         </div>
