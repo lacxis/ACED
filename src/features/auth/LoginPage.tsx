@@ -12,6 +12,7 @@ export function LoginPage() {
   const [lastName, setLast] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -64,8 +65,15 @@ export function LoginPage() {
           <input value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} type="email" autoComplete="email" required />
 
           <label style={{ ...labelStyle, marginTop: '.9rem' }}>Password</label>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={inputStyle}
-            autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required />
+          <div style={{ position: 'relative', marginTop: '.4rem' }}>
+            <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
+              style={{ ...inputStyle, marginTop: 0, paddingRight: '3.4rem' }}
+              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required />
+            <button type="button" onClick={() => setShowPw((v) => !v)}
+              style={{ position: 'absolute', right: '.6rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 0, color: 'var(--orange)', fontWeight: 700, fontSize: '.74rem', cursor: 'pointer' }}>
+              {showPw ? 'Hide' : 'Show'}
+            </button>
+          </div>
 
           {error && <p style={{ color: 'var(--red)', fontSize: '.78rem', marginTop: '.8rem' }}>{error}</p>}
 
