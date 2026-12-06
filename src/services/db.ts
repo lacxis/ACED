@@ -5,7 +5,7 @@ import {
 import { db, auth } from '@/firebase/config';
 import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest, LeaveStatus,
-  AttendanceSettings, CorrectionRequest,
+  AttendanceSettings, CorrectionRequest, Announcement,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
@@ -286,6 +286,24 @@ export function subscribeClients(cb: (c: string[] | null) => void): Unsub {
 }
 export async function saveClients(list: string[]): Promise<void> {
   await set(ref(database, 'settings/clients'), list);
+}
+
+// ---------- Announcements ----------
+
+export function subscribeAnnouncements(cb: (a: Announcement[]) => void): Unsub {
+  return onValue(ref(database, 'announcements'), (s) => {
+    const val: Record<string, Omit<Announcement, 'id'>> = s.val() ?? {};
+    const list = Object.entries(val).map(([id, a]) => ({ ...a, id }));
+    list.sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
+    cb(list);
+  });
+}
+export async function postAnnouncement(draft: Omit<Announcement, 'id'>): Promise<void> {
+  const node = push(child(ref(database), 'announcements'));
+  await set(node, draft);
+}
+export async function deleteAnnouncement(id: string): Promise<void> {
+  await set(ref(database, `announcements/${id}`), null);
 }
 
 // ---------- Audit (append-only) ----------

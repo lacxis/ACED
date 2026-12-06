@@ -9,17 +9,7 @@ import { LeavePage } from '@/features/leave/LeavePage';
 import { EmployeeDirectory } from '@/features/admin/EmployeeDirectory';
 import { SettingsPage } from '@/features/admin/SettingsPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
-
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div>
-      <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>{title}</div>
-      <p className="muted" style={{ fontSize: '.85rem', marginTop: '.4rem' }}>
-        This screen is next in the build. The Seamless design for it is already approved.
-      </p>
-    </div>
-  );
-}
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 
 function Shell() {
   const { user, status } = useAuth();
@@ -37,7 +27,7 @@ function Shell() {
         <Route path="/leave" element={<LeavePage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/notifications" element={<Placeholder title="Notifications" />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>

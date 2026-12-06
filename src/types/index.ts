@@ -44,6 +44,8 @@ export interface AttendanceSettings {
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
 }
 
+export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }
+
 /** A request to fix a day's recorded times. Approving it writes the record. */
 export interface CorrectionRequest {
   id: string; uid: string;

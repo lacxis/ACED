@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest } from '@/types';
+import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
@@ -100,6 +100,13 @@ export function useAllCorrections(enabled: boolean) {
     return api.subscribeAllCorrections((c) => { setCorrections(c); setLoading(false); });
   }, [enabled]);
   return { corrections, loading };
+}
+
+export function useAnnouncements() {
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => api.subscribeAnnouncements((a) => { setAnnouncements(a); setLoading(false); }), []);
+  return { announcements, loading };
 }
 
 export function useSettings(): AttendanceSettings {
