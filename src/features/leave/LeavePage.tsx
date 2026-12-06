@@ -6,12 +6,14 @@ import { businessDate } from '@/domain/time';
 import { canApproveLeaveFor, managesPeople, seesCompanyWide, myReports } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes } from '@/services/hooks';
 import * as api from '@/services/db';
+import { notifyApprovers, leaveApprovers } from '@/services/notify';
 import type { Employee, AttendanceSettings } from '@/types';
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
 
 /** Everyone can apply for their own leave. */
-function MyLeave({ uid, settings }: { uid: string; settings: AttendanceSettings }) {
+function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
+  const uid = me.uid;
   const { leaves, loading } = useMyLeaves(uid);
   const leaveTypes = useLeaveTypes();
   const [type, setType] = useState('');
@@ -33,7 +35,12 @@ function MyLeave({ uid, settings }: { uid: string; settings: AttendanceSettings 
     };
     if (overlaps({ ...draft, id: 'new', uid }, leaves)) { setError('This overlaps leave you already have.'); return; }
     setBusy(true);
-    try { await api.applyLeave(uid, draft); setStart(''); setEnd(''); setReason(''); }
+    try {
+      await api.applyLeave(uid, draft);
+      notifyApprovers(leaveApprovers(me, staff), 'leave', `${me.firstName} ${me.lastName}`,
+        `${draft.type}, ${start} to ${end} (${days} day${days > 1 ? 's' : ''})`);
+      setStart(''); setEnd(''); setReason('');
+    }
     catch { setError('Could not submit. Try again.'); }
     finally { setBusy(false); }
   }
@@ -163,7 +170,7 @@ export function LeavePage() {
         <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Leave</div>
         <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>Apply for your own leave{manages ? ", and review your team’s requests." : ' and track your balances.'}</div>
       </div>
-      <MyLeave uid={user.uid} settings={settings} />
+      <MyLeave me={user} staff={staff} settings={settings} />
       {manages && <ApprovalQueue me={user} staff={staff} />}
     </>
   );

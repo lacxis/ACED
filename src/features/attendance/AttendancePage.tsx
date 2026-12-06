@@ -120,7 +120,7 @@ export function AttendancePage() {
       {iClockIn && <ClockCard uid={user.uid} />}
       {iClockIn && !manages && <div style={{ marginTop: '1.05rem' }}><MyHistory uid={user.uid} settings={settings} /></div>}
       {manages && <Register me={user} staff={staff} settings={settings} />}
-      {iClockIn && <div style={{ marginTop: '1.05rem' }}><MyCorrections uid={user.uid} /></div>}
+      {iClockIn && <div style={{ marginTop: '1.05rem' }}><MyCorrections me={user} staff={staff} /></div>}
       {canConfigure(user.roles) && <CorrectionQueue me={user} staff={staff} />}
     </>
   );

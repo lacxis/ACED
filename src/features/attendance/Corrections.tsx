@@ -3,6 +3,7 @@ import { Card, Badge, Button } from '@/components/ui';
 import { businessDate, fmt12 } from '@/domain/time';
 import { useMyCorrections, useAllCorrections } from '@/services/hooks';
 import * as api from '@/services/db';
+import { notifyApprovers, correctionApprovers } from '@/services/notify';
 import type { Employee } from '@/types';
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
@@ -10,7 +11,8 @@ const statusBadge = (s: string) => s === 'approved' ? 'present' : s === 'rejecte
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Anyone who clocks in can ask for a missed/wrong time to be fixed. */
-export function MyCorrections({ uid }: { uid: string }) {
+export function MyCorrections({ me, staff }: { me: Employee; staff: Employee[] }) {
+  const uid = me.uid;
   const { corrections, loading } = useMyCorrections(uid);
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(businessDate());
@@ -30,6 +32,8 @@ export function MyCorrections({ uid }: { uid: string }) {
         date, reason: reason.trim(), status: 'pending', createdAt: businessDate(),
         ...(clockIn ? { clockIn } : {}), ...(clockOut ? { clockOut } : {}),
       });
+      notifyApprovers(correctionApprovers(staff), 'correction', `${me.firstName} ${me.lastName}`,
+        `${date}: requested ${clockIn || '—'} to ${clockOut || '—'} (${reason.trim()})`);
       setClockIn(''); setClockOut(''); setReason(''); setOpen(false);
     } catch { setError('Could not submit. Try again.'); } finally { setBusy(false); }
   }
