@@ -51,13 +51,14 @@
     background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center;
   }
   .bottom-nav {
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
     border-top: 1px solid var(--line); padding: .45rem 0 calc(.45rem + env(safe-area-inset-bottom, 0px)); z-index: 5;
   }
   .bottom-nav a {
     display: flex; flex-direction: column; align-items: center; gap: .22rem;
-    font-size: .58rem; font-weight: 700; color: var(--ink-3); padding: .3rem 0;
+    font-size: .56rem; font-weight: 700; color: var(--ink-3); padding: .3rem .1rem;
+    white-space: nowrap; min-width: 0;
   }
   .bottom-nav a.active { color: var(--orange); }
   .grid-3, .grid-4 { grid-template-columns: 1fr; }
