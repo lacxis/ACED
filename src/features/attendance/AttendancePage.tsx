@@ -3,8 +3,9 @@ import { Card, Badge, Tile } from '@/components/ui';
 import { ClockCard } from './ClockCard';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { fmt12, durationLabel, businessDate } from '@/domain/time';
-import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly } from '@/domain/permissions';
+import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canConfigure } from '@/domain/permissions';
 import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
+import { MyCorrections, CorrectionQueue } from './Corrections';
 import { IconPin, IconHome, IconBrief } from '@/lib/icons';
 import type { WorkLocation, Employee, AttendanceSettings, AttendanceRecord } from '@/types';
 
@@ -119,6 +120,8 @@ export function AttendancePage() {
       {iClockIn && <ClockCard uid={user.uid} />}
       {iClockIn && !manages && <div style={{ marginTop: '1.05rem' }}><MyHistory uid={user.uid} settings={settings} /></div>}
       {manages && <Register me={user} staff={staff} settings={settings} />}
+      {iClockIn && <div style={{ marginTop: '1.05rem' }}><MyCorrections uid={user.uid} /></div>}
+      {canConfigure(user.roles) && <CorrectionQueue me={user} staff={staff} />}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings } from '@/types';
+import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import * as api from './db';
 
@@ -69,6 +69,23 @@ export function useLeavesFor(uids: string[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return { leaves, loading };
+}
+
+export function useMyCorrections(uid: string) {
+  const [corrections, setCorrections] = useState<CorrectionRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => api.subscribeMyCorrections(uid, (c) => { setCorrections(c); setLoading(false); }), [uid]);
+  return { corrections, loading };
+}
+
+export function useAllCorrections(enabled: boolean) {
+  const [corrections, setCorrections] = useState<CorrectionRequest[]>([]);
+  const [loading, setLoading] = useState(enabled);
+  useEffect(() => {
+    if (!enabled) { setCorrections([]); setLoading(false); return; }
+    return api.subscribeAllCorrections((c) => { setCorrections(c); setLoading(false); });
+  }, [enabled]);
+  return { corrections, loading };
 }
 
 export function useSettings(): AttendanceSettings {

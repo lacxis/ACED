@@ -43,3 +43,16 @@ export interface AttendanceSettings {
   workStart: string; workEnd: string; lateThreshold: string;
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
 }
+
+/** A request to fix a day's recorded times. Approving it writes the record. */
+export interface CorrectionRequest {
+  id: string; uid: string;
+  date: string;                 // the day being corrected (YYYY-MM-DD)
+  clockIn?: string | null;      // requested correct time 'HH:MM'
+  clockOut?: string | null;
+  workLocation?: WorkLocation;  // location to record if the day had no record
+  reason: string;
+  status: LeaveStatus;          // reuses pending|approved|rejected|cancelled
+  decidedBy?: string;
+  createdAt: string;
+}

@@ -2,12 +2,12 @@ import {
   ref, onValue, get, set, update, push, child, serverTimestamp,
   type Database,
 } from 'firebase/database';
-import { db } from '@/firebase/config';
+import { db, auth } from '@/firebase/config';
 import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest, LeaveStatus,
-  AttendanceSettings,
+  AttendanceSettings, CorrectionRequest,
 } from '@/types';
-import { toEmployee, toLeaveList, cleanRoles, type PublicRow } from './map';
+import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
 
 /** One place that knows the RTDB tree, so paths never drift across the app. */
 export const P = {
@@ -168,6 +168,67 @@ export async function decideLeave(
   ownerUid: string, id: string, status: 'approved' | 'rejected', approvedBy: string,
 ): Promise<void> {
   await update(ref(database, P.leave(ownerUid, id)), { status, approvedBy });
+}
+
+// ---------- Attendance corrections ----------
+
+export function subscribeMyCorrections(uid: string, cb: (c: CorrectionRequest[]) => void): Unsub {
+  return onValue(ref(database, `corrections/${uid}`), (s) => cb(toCorrectionList(uid, s.val())));
+}
+
+/** Company-wide corrections (admin / executive). */
+export function subscribeAllCorrections(cb: (c: CorrectionRequest[]) => void): Unsub {
+  return onValue(ref(database, 'corrections'), (s) => {
+    const byUser: Record<string, Record<string, Omit<CorrectionRequest, 'id' | 'uid'>>> = s.val() ?? {};
+    const all: CorrectionRequest[] = [];
+    for (const uid of Object.keys(byUser)) all.push(...toCorrectionList(uid, byUser[uid]));
+    all.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    cb(all);
+  });
+}
+
+export async function requestCorrection(uid: string, draft: Omit<CorrectionRequest, 'id' | 'uid'>): Promise<string> {
+  const node = push(child(ref(database), `corrections/${uid}`));
+  await set(node, draft);
+  return node.key!;
+}
+
+export async function cancelCorrection(uid: string, id: string): Promise<void> {
+  await update(ref(database, `corrections/${uid}/${id}`), { status: 'cancelled' as LeaveStatus });
+}
+
+/** Approve (and apply to the record) or reject a correction. Admin only. */
+export async function decideCorrection(
+  ownerUid: string, id: string, status: 'approved' | 'rejected', decidedBy: string,
+): Promise<void> {
+  if (status === 'rejected') {
+    await update(ref(database, `corrections/${ownerUid}/${id}`), { status, decidedBy });
+    return;
+  }
+  const corr = (await get(ref(database, `corrections/${ownerUid}/${id}`))).val() as CorrectionRequest | null;
+  if (!corr) return;
+  const existing = (await get(ref(database, P.record(ownerUid, corr.date)))).val() as AttendanceRecord | null;
+  const recPatch: AttendanceRecord = {
+    ...(existing ?? {}),
+    clockIn: corr.clockIn ?? existing?.clockIn ?? null,
+    clockOut: corr.clockOut ?? existing?.clockOut ?? null,
+    workLocation: existing?.workLocation ?? corr.workLocation ?? 'office',
+    declared: false,
+    source: 'correction',
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+  };
+  const auditNode = push(child(ref(database), P.audit()));
+  await update(ref(database), {
+    [`corrections/${ownerUid}/${id}/status`]: status,
+    [`corrections/${ownerUid}/${id}/decidedBy`]: decidedBy,
+    [P.record(ownerUid, corr.date)]: recPatch,
+    [`audit/${auditNode.key}`]: {
+      actor: auth.currentUser?.uid ?? ownerUid,
+      action: 'correction.approved',
+      at: serverTimestamp(),
+      detail: { uid: ownerUid, date: corr.date },
+    },
+  });
 }
 
 // ---------- Admin: profile + roles ----------

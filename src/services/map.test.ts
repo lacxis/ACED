@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toEmployee, toLeaveList, cleanRoles } from './map';
+import { toEmployee, toLeaveList, toCorrectionList, cleanRoles } from './map';
 
 describe('toEmployee', () => {
   it('merges a profile row and roles into an Employee', () => {
@@ -29,6 +29,19 @@ describe('toLeaveList', () => {
   });
   it('returns [] for a null node', () => {
     expect(toLeaveList('u1', null)).toEqual([]);
+  });
+});
+
+describe('toCorrectionList', () => {
+  it('flattens a corrections/{uid} node with id and uid', () => {
+    const list = toCorrectionList('u1', {
+      c1: { date: '2026-12-01', clockIn: '07:00', reason: 'Forgot', status: 'pending', createdAt: '2026-12-04' },
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: 'c1', uid: 'u1', clockIn: '07:00', status: 'pending' });
+  });
+  it('returns [] for a null node', () => {
+    expect(toCorrectionList('u1', null)).toEqual([]);
   });
 });
 

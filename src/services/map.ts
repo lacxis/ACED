@@ -1,4 +1,4 @@
-import type { Employee, RoleSet, LeaveRequest } from '@/types';
+import type { Employee, RoleSet, LeaveRequest, CorrectionRequest } from '@/types';
 
 /** Shape stored at usersPublic/{uid}. */
 export interface PublicRow {
@@ -26,6 +26,14 @@ export function toEmployee(uid: string, pub: PublicRow, roles: RoleSet): Employe
 export function toLeaveList(
   uid: string, val: Record<string, Omit<LeaveRequest, 'id' | 'uid'>> | null,
 ): LeaveRequest[] {
+  if (!val) return [];
+  return Object.entries(val).map(([id, r]) => ({ ...r, id, uid }));
+}
+
+/** Flatten a corrections/{uid} node into CorrectionRequest[]. Pure. */
+export function toCorrectionList(
+  uid: string, val: Record<string, Omit<CorrectionRequest, 'id' | 'uid'>> | null,
+): CorrectionRequest[] {
   if (!val) return [];
   return Object.entries(val).map(([id, r]) => ({ ...r, id, uid }));
 }
