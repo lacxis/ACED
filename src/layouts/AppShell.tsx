@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar } from '@/components/ui';
@@ -28,6 +28,7 @@ function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[]
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
   const { staff } = useStaff();
+  const [menu, setMenu] = useState(false);
   if (!user) return null;
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const items = navFor(user.roles, manages);
@@ -56,6 +57,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span className="m-logo">ACED</span>
         <div className="m-title">Attendance<small>{roleLabel(user.roles)} · {user.department}</small></div>
         <NavLink to="/notifications" className="m-bell" title="Notifications"><IconBell size={20} /></NavLink>
+        <button className="m-account" onClick={() => setMenu((v) => !v)} aria-label="Account">
+          <Avatar name={`${user.firstName} ${user.lastName}`} size={32} />
+        </button>
+        {menu && (
+          <>
+            <div className="m-menu-scrim" onClick={() => setMenu(false)} />
+            <div className="m-menu">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', padding: '.2rem .2rem .6rem' }}>
+                <Avatar name={`${user.firstName} ${user.lastName}`} size={38} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: '.86rem' }}>{user.firstName} {user.lastName}</div>
+                  <div className="muted" style={{ fontSize: '.72rem' }}>{roleLabel(user.roles)}</div>
+                </div>
+              </div>
+              <button onClick={() => { setMenu(false); signOut(); }} className="m-signout">Sign out</button>
+            </div>
+          </>
+        )}
       </div>
 
       <main className="main"><div className="main-inner">{children}</div></main>

@@ -52,6 +52,17 @@
     color: #fff; text-decoration: none;
   }
   .mobile-top .m-bell.active { background: rgba(255,255,255,.26); }
+  .mobile-top .m-account { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 50%; }
+  .m-menu-scrim { position: fixed; inset: 0; z-index: 40; }
+  .m-menu {
+    position: fixed; top: 58px; right: 10px; z-index: 45; width: 220px;
+    background: var(--card); border-radius: 14px; padding: .8rem;
+    box-shadow: 0 18px 44px rgba(11,27,77,.22); border: 1px solid var(--line);
+  }
+  .m-menu .m-signout {
+    width: 100%; border: 0; border-radius: 10px; padding: .6rem; font-weight: 700;
+    font-size: .82rem; cursor: pointer; background: var(--red-t); color: var(--red);
+  }
   .bottom-nav {
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
