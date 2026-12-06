@@ -3,8 +3,8 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar } from '@/components/ui';
 import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart } from '@/lib/icons';
-import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure } from '@/domain/permissions';
-import { useStaff } from '@/services/hooks';
+import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, myReports } from '@/domain/permissions';
+import { useStaff, useApprovalCount } from '@/services/hooks';
 
 interface Item { to: string; icon: typeof IconGrid; label: string; short: string; }
 
@@ -32,6 +32,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!user) return null;
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const items = navFor(user.roles, manages);
+  const companyWide = seesCompanyWide(user.roles);
+  const isAdmin = canConfigure(user.roles);
+  const canApprove = manages || isAdmin;
+  const reportUids = canApprove && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : [];
+  const attention = useApprovalCount(canApprove && companyWide, reportUids, isAdmin);
 
   return (
     <div className="app-shell">
@@ -56,7 +61,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="mobile-top">
         <span className="m-logo">ACED</span>
         <div className="m-title">Attendance<small>{roleLabel(user.roles)} · {user.department}</small></div>
-        <NavLink to="/notifications" className="m-bell" title="Notifications"><IconBell size={20} /></NavLink>
+        <NavLink to="/notifications" className="m-bell" title="Notifications">
+          <IconBell size={20} />
+          {attention > 0 && <span className="m-badge">{attention}</span>}
+        </NavLink>
         <button className="m-account" onClick={() => setMenu((v) => !v)} aria-label="Account">
           <Avatar name={`${user.firstName} ${user.lastName}`} size={32} />
         </button>

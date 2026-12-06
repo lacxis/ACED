@@ -102,6 +102,15 @@ export function useAllCorrections(enabled: boolean) {
   return { corrections, loading };
 }
 
+/** Count of items awaiting this person's approval (for the bell badge). */
+export function useApprovalCount(companyWide: boolean, reportUids: string[], isAdmin: boolean): number {
+  const all = useAllLeaves(companyWide);
+  const scoped = useLeavesFor(reportUids);
+  const corr = useAllCorrections(isAdmin);
+  const leaves = companyWide ? all.leaves : scoped.leaves;
+  return leaves.filter((l) => l.status === 'pending').length + corr.corrections.filter((c) => c.status === 'pending').length;
+}
+
 export function useAnnouncements() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);

@@ -47,9 +47,14 @@
   .mobile-top .m-title { font-weight: 800; font-size: .95rem; }
   .mobile-top .m-title small { display: block; font-weight: 500; font-size: .64rem; opacity: .72; }
   .mobile-top .m-bell {
-    margin-left: auto; width: 36px; height: 36px; border-radius: 11px;
+    position: relative; margin-left: auto; width: 36px; height: 36px; border-radius: 11px;
     background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center;
     color: #fff; text-decoration: none;
+  }
+  .m-badge {
+    position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 9px; background: var(--red); color: #fff; font-size: .6rem; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; border: 2px solid var(--navy);
   }
   .mobile-top .m-bell.active { background: rgba(255,255,255,.26); }
   .mobile-top .m-account { padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 50%; }

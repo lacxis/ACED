@@ -41,6 +41,8 @@ export function ClockCard({ uid }: { uid: string }) {
   const [to, setTo] = useState(today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [okMsg, setOkMsg] = useState('');
+  const workingToday = isWorkingDay(today, settings);
 
   const status = deriveStatus(rec, today, settings, { dayEnded: false });
   const clockedIn = !!rec?.clockIn && !rec?.clockOut;
@@ -53,19 +55,25 @@ export function ClockCard({ uid }: { uid: string }) {
   const doClockIn = () => run(() => api.clockIn(uid, today, businessTime(), 'office'), 'Could not clock in. Try again.');
   const doClockOut = () => run(() => api.clockOut(uid, today, businessTime()), 'Could not clock out. Try again.');
   const doWfh = () => run(() => api.confirmWfh(uid, today), 'Could not confirm. Try again.');
-  function doClient() {
+  async function doClient() {
+    setError(''); setOkMsg('');
     if (!client.trim()) { setError('Enter the client name.'); return; }
     if (from > to) { setError('The end date is before the start date.'); return; }
     const dates = workingDaysInRange(from, to, settings);
     if (!dates.length) { setError('That range has no working days.'); return; }
-    run(() => api.declareClient(uid, dates, client.trim()), 'Could not record client work. Try again.');
+    setBusy(true);
+    try {
+      await api.declareClient(uid, dates, client.trim());
+      setOkMsg(`Recorded ${dates.length} day${dates.length > 1 ? 's' : ''} at ${client.trim()}.`);
+    } catch { setError('Could not record client work. Try again.'); }
+    finally { setBusy(false); }
   }
 
   // ---- header ----
   const header = (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
       <div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', color: 'rgba(255,255,255,.7)' }}>
-        {isWfhDay(today, settings) ? 'WORK-FROM-HOME DAY' : 'OFFICE DAY'} · {today}
+        {!workingToday ? 'NON-WORKING DAY' : isWfhDay(today, settings) ? 'WORK-FROM-HOME DAY' : 'OFFICE DAY'} · {today}
       </div>
       <div style={{ marginLeft: 'auto', fontSize: '.74rem', fontWeight: 700, background: 'rgba(255,255,255,.14)', borderRadius: 20, padding: '.24rem .7rem' }}>
         {STATUS_LABEL[status]}
@@ -94,6 +102,8 @@ export function ClockCard({ uid }: { uid: string }) {
       <Row big={fmt12(rec!.clockIn)} small="Clocked in — have a good day"
         action={<button onClick={doClockOut} disabled={busy} style={bigBtn}>{busy ? '…' : 'Clock Out'}</button>} />
     );
+  } else if (!workingToday) {
+    body = <Confirmed label="Rest day" sub="No attendance to record today — enjoy your day off." />;
   } else {
     // nothing recorded yet — choose how to record today
     body = (
@@ -137,6 +147,7 @@ export function ClockCard({ uid }: { uid: string }) {
       {header}
       {body}
       {error && <div style={{ marginTop: '.8rem', fontSize: '.76rem', color: '#ffd5c2' }}>{error}</div>}
+      {okMsg && <div style={{ marginTop: '.8rem', fontSize: '.78rem', color: '#bff0c8', fontWeight: 700 }}>{okMsg}</div>}
     </div>
   );
 }
