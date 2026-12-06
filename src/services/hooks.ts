@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
+import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
 
 export function useStaff() {
@@ -92,4 +93,16 @@ export function useSettings(): AttendanceSettings {
   const [settings, setSettings] = useState<AttendanceSettings>(DEFAULT_SETTINGS);
   useEffect(() => api.subscribeSettings((s) => { if (s) setSettings({ ...DEFAULT_SETTINGS, ...s }); }), []);
   return settings;
+}
+
+export function useLeaveTypes(): LeaveType[] {
+  const [types, setTypes] = useState<LeaveType[]>(DEFAULT_LEAVE_TYPES);
+  useEffect(() => api.subscribeLeaveTypes((t) => { if (t && t.length) setTypes(t); }), []);
+  return types;
+}
+
+export function useClients(): string[] {
+  const [clients, setClients] = useState<string[]>([]);
+  useEffect(() => api.subscribeClients((c) => setClients(c ?? [])), []);
+  return clients;
 }

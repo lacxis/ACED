@@ -8,6 +8,7 @@ import type {
   AttendanceSettings, CorrectionRequest,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
+import type { LeaveType } from '@/domain/leave';
 
 /** One place that knows the RTDB tree, so paths never drift across the app. */
 export const P = {
@@ -253,6 +254,24 @@ export async function setRoles(uid: string, roles: RoleSet): Promise<void> {
 
 export function subscribeSettings(cb: (s: AttendanceSettings | null) => void): Unsub {
   return onValue(ref(database, P.settingsAttendance()), (snap) => cb(snap.val()));
+}
+
+export async function saveAttendanceSettings(s: AttendanceSettings): Promise<void> {
+  await set(ref(database, P.settingsAttendance()), s);
+}
+
+export function subscribeLeaveTypes(cb: (t: LeaveType[] | null) => void): Unsub {
+  return onValue(ref(database, 'settings/leaveTypes'), (snap) => cb(snap.val()));
+}
+export async function saveLeaveTypes(list: LeaveType[]): Promise<void> {
+  await set(ref(database, 'settings/leaveTypes'), list);
+}
+
+export function subscribeClients(cb: (c: string[] | null) => void): Unsub {
+  return onValue(ref(database, 'settings/clients'), (snap) => cb(snap.val()));
+}
+export async function saveClients(list: string[]): Promise<void> {
+  await set(ref(database, 'settings/clients'), list);
 }
 
 // ---------- Audit (append-only) ----------

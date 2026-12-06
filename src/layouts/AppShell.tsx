@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar } from '@/components/ui';
-import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell } from '@/lib/icons';
-import { clocksIn, managesPeople, seesCompanyWide, roleLabel } from '@/domain/permissions';
+import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog } from '@/lib/icons';
+import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 
 interface Item { to: string; icon: typeof IconGrid; label: string; short: string; }
@@ -20,6 +20,7 @@ function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[]
   }
   items.push({ to: '/leave', icon: IconLeaf, label: 'Leave', short: 'Leave' });
   items.push({ to: '/notifications', icon: IconBell, label: 'Notifications', short: 'Alerts' });
+  if (canConfigure(roles)) items.push({ to: '/settings', icon: IconCog, label: 'Settings', short: 'Settings' });
   return items;
 }
 

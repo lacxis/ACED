@@ -3,7 +3,7 @@ import type { WorkLocation, AttendanceSettings } from '@/types';
 import { businessDate, businessTime, fmt12, durationLabel } from '@/domain/time';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
-import { useRecord, useSettings } from '@/services/hooks';
+import { useRecord, useSettings, useClients } from '@/services/hooks';
 import * as api from '@/services/db';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
@@ -29,6 +29,7 @@ function workingDaysInRange(from: string, to: string, s: AttendanceSettings): st
 
 export function ClockCard({ uid }: { uid: string }) {
   const settings = useSettings();
+  const clients = useClients();
   const today = businessDate();
   const { rec, loading } = useRecord(uid, today);
 
@@ -106,7 +107,8 @@ export function ClockCard({ uid }: { uid: string }) {
 
         {chosen === 'client_site' && (
           <div style={{ marginTop: '.8rem', display: 'grid', gap: '.5rem' }}>
-            <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Which client?" style={field} />
+            <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Which client?" style={field} list="clock-clients" />
+            {clients.length > 0 && <datalist id="clock-clients">{clients.map((c) => <option key={c} value={c} />)}</datalist>}
             <div style={{ display: 'flex', gap: '.5rem' }}>
               <label style={{ flex: 1 }}><span style={fieldLbl}>From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={field} /></label>
               <label style={{ flex: 1 }}><span style={fieldLbl}>To</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={field} /></label>

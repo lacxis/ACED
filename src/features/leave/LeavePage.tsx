@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, Button } from '@/components/ui';
-import { DEFAULT_LEAVE_TYPES, workingDaysBetween, remainingBalance, overlaps } from '@/domain/leave';
+import { workingDaysBetween, remainingBalance, overlaps } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { canApproveLeaveFor, managesPeople, seesCompanyWide, myReports } from '@/domain/permissions';
-import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings } from '@/services/hooks';
+import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes } from '@/services/hooks';
 import * as api from '@/services/db';
 import type { Employee, AttendanceSettings } from '@/types';
 
@@ -13,7 +13,9 @@ const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit'
 /** Everyone can apply for their own leave. */
 function MyLeave({ uid, settings }: { uid: string; settings: AttendanceSettings }) {
   const { leaves, loading } = useMyLeaves(uid);
-  const [type, setType] = useState('annual');
+  const leaveTypes = useLeaveTypes();
+  const [type, setType] = useState('');
+  useEffect(() => { if (!type && leaveTypes.length) setType(leaveTypes[0].id); }, [leaveTypes, type]);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reason, setReason] = useState('');
@@ -26,7 +28,7 @@ function MyLeave({ uid, settings }: { uid: string; settings: AttendanceSettings 
     if (!start || !end) { setError('Pick a start and end date.'); return; }
     if (days < 1) { setError('That range has no working days.'); return; }
     const draft = {
-      type: DEFAULT_LEAVE_TYPES.find((t) => t.id === type)!.name,
+      type: (leaveTypes.find((t) => t.id === type) ?? leaveTypes[0]).name,
       startDate: start, endDate: end, days, reason, status: 'pending' as const, createdAt: businessDate(),
     };
     if (overlaps({ ...draft, id: 'new', uid }, leaves)) { setError('This overlaps leave you already have.'); return; }
@@ -40,14 +42,14 @@ function MyLeave({ uid, settings }: { uid: string; settings: AttendanceSettings 
   return (
     <>
       <div className="grid-3" style={{ marginBottom: '1.05rem' }}>
-        {DEFAULT_LEAVE_TYPES.slice(0, 3).map((t) => (
-          <Tile key={t.id} label={t.name} value={String(remainingBalance(t.days, leaves, t.id))} sub={`of ${t.days} days left`} tint="var(--orange)" />
+        {leaveTypes.slice(0, 3).map((t) => (
+          <Tile key={t.id} label={t.name} value={String(remainingBalance(t.days, leaves, t.name))} sub={`of ${t.days} days left`} tint="var(--orange)" />
         ))}
       </div>
       <div className="row">
         <Card style={{ flex: 1 }}>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Apply for leave</div>
-          <Field label="Type"><select value={type} onChange={(e) => setType(e.target.value)} style={input}>{DEFAULT_LEAVE_TYPES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+          <Field label="Type"><select value={type} onChange={(e) => setType(e.target.value)} style={input}>{leaveTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
           <div style={{ display: 'flex', gap: '.7rem' }}>
             <Field label="From"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} style={input} /></Field>
             <Field label="To"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} style={input} /></Field>

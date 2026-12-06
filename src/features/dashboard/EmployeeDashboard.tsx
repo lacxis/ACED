@@ -4,14 +4,15 @@ import { businessDate, businessTime, durationLabel, fmt12 } from '@/domain/time'
 import { clocksIn, seesCompanyWide } from '@/domain/permissions';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
-import { DEFAULT_LEAVE_TYPES, remainingBalance } from '@/domain/leave';
-import { useRecord, useHistory, useMyLeaves, useSettings } from '@/services/hooks';
+import { remainingBalance } from '@/domain/leave';
+import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes } from '@/services/hooks';
 
 const LOC_LABEL = { office: 'Office', home: 'Work from home', client_site: 'Client site' } as const;
 
 export function EmployeeDashboard() {
   const { user } = useAuth();
   const settings = useSettings();
+  const leaveTypes = useLeaveTypes();
   const today = businessDate();
   const { rec } = useRecord(user?.uid ?? '', today);
   const { history } = useHistory(user?.uid ?? '');
@@ -83,9 +84,9 @@ export function EmployeeDashboard() {
         <Card>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave balance</div>
           <div className="grid-3">
-            {DEFAULT_LEAVE_TYPES.slice(0, 3).map((t) => (
+            {leaveTypes.slice(0, 3).map((t) => (
               <div key={t.id} style={{ textAlign: 'center' }}>
-                <div style={{ fontWeight: 800, fontSize: '1.6rem' }}>{remainingBalance(t.days, leaves, t.id)}</div>
+                <div style={{ fontWeight: 800, fontSize: '1.6rem' }}>{remainingBalance(t.days, leaves, t.name)}</div>
                 <div style={{ fontSize: '.78rem', fontWeight: 700, marginTop: '.2rem' }}>{t.name}</div>
                 <small className="muted">days left</small>
               </div>
