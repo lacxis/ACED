@@ -49,7 +49,9 @@
   .mobile-top .m-bell {
     margin-left: auto; width: 36px; height: 36px; border-radius: 11px;
     background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center;
+    color: #fff; text-decoration: none;
   }
+  .mobile-top .m-bell.active { background: rgba(255,255,255,.26); }
   .bottom-nav {
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     position: fixed; bottom: 0; left: 0; right: 0; background: #fff;

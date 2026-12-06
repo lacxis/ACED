@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar } from '@/components/ui';
-import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog } from '@/lib/icons';
+import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart } from '@/lib/icons';
 import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 
@@ -19,6 +19,7 @@ function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[]
     items.push({ to: '/directory', icon: IconUsers, label: 'Directory', short: 'People' });
   }
   items.push({ to: '/leave', icon: IconLeaf, label: 'Leave', short: 'Leave' });
+  if (manages || seesCompanyWide(roles)) items.push({ to: '/reports', icon: IconChart, label: 'Reports', short: 'Reports' });
   items.push({ to: '/notifications', icon: IconBell, label: 'Notifications', short: 'Alerts' });
   if (canConfigure(roles)) items.push({ to: '/settings', icon: IconCog, label: 'Settings', short: 'Settings' });
   return items;
@@ -54,13 +55,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="mobile-top">
         <span className="m-logo">ACED</span>
         <div className="m-title">Attendance<small>{roleLabel(user.roles)} · {user.department}</small></div>
-        <span className="m-bell"><IconBell size={20} /></span>
+        <NavLink to="/notifications" className="m-bell" title="Notifications"><IconBell size={20} /></NavLink>
       </div>
 
       <main className="main"><div className="main-inner">{children}</div></main>
 
       <nav className="bottom-nav">
-        {items.slice(0, 5).map((it) => (
+        {items.filter((it) => it.to !== '/notifications').map((it) => (
           <NavLink key={it.to} to={it.to} end={it.to === '/'}
             className={({ isActive }) => (isActive ? 'active' : '')}>
             <it.icon size={21} /><span>{it.short}</span>

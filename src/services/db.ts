@@ -85,6 +85,20 @@ export async function getTodayFor(uids: string[], date: string): Promise<Record<
   return out;
 }
 
+/** All records for a set of people in a given month ('YYYY-MM'). */
+export async function getRecordsForMonth(
+  uids: string[], month: string,
+): Promise<Record<string, Record<string, AttendanceRecord>>> {
+  const out: Record<string, Record<string, AttendanceRecord>> = {};
+  await Promise.all(uids.map(async (uid) => {
+    const all: Record<string, AttendanceRecord> = (await get(ref(database, P.records(uid)))).val() ?? {};
+    const month_: Record<string, AttendanceRecord> = {};
+    for (const [date, rec] of Object.entries(all)) if (date.startsWith(month)) month_[date] = rec;
+    out[uid] = month_;
+  }));
+  return out;
+}
+
 export async function clockIn(
   uid: string, date: string, time: string,
   location: WorkLocation, clientId?: string,
