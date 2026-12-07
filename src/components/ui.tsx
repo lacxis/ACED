@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode, type CSSProperties, type ComponentType } from 'react';
+import logoUrl from '@/assets/aced-logo.png';
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const ini = name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -12,21 +13,12 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   );
 }
 
-/** ACED brand mark — orange tile + wordmark. `onDark` for navy surfaces. */
-export function Logo({ size = 36, sub = true, onDark = false }: { size?: number; sub?: boolean; onDark?: boolean }) {
+/** ACED company logo, shown in a white chip so it reads on any surface or theme. */
+export function Logo({ height = 30, pad = 7 }: { height?: number; pad?: number }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
-      <div style={{
-        width: size, height: size, borderRadius: size * 0.26, flexShrink: 0,
-        background: 'linear-gradient(135deg,var(--orange),var(--orange-2))', color: '#fff',
-        display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: size * 0.5,
-        boxShadow: '0 3px 10px rgba(240,122,26,.4)',
-      }}>A</div>
-      <div style={{ lineHeight: 1.08, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: '1.02rem', letterSpacing: '-.01em', color: onDark ? '#fff' : 'var(--ink)' }}>ACED</div>
-        {sub && <div style={{ fontSize: '.6rem', fontWeight: 600, letterSpacing: '.02em', color: onDark ? 'rgba(255,255,255,.62)' : 'var(--ink-3)', whiteSpace: 'nowrap' }}>Business Solutions Consulting</div>}
-      </div>
-    </div>
+    <span style={{ display: 'inline-flex', background: '#fff', borderRadius: 10, padding: `${pad}px ${pad + 2}px`, boxShadow: 'var(--sh-sm)' }}>
+      <img src={logoUrl} alt="ACED Business Solutions Consulting" style={{ height, width: 'auto', display: 'block' }} />
+    </span>
   );
 }
 

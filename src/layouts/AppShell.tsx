@@ -46,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div style={{ padding: '.2rem .4rem 1rem' }}><Logo size={36} /></div>
+        <div style={{ padding: '.2rem .3rem 1rem' }}><Logo height={30} /></div>
         {items.map((it) => (
           <NavLink key={it.to} to={it.to} end={it.to === '/'}
             className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="mobile-top">
-        <Logo size={32} sub={false} onDark />
+        <Logo height={22} pad={5} />
         <button onClick={toggle} className="m-icon-btn" title={themeLabel} aria-label={themeLabel}>
           <ThemeIcon size={19} />
         </button>
