@@ -45,9 +45,13 @@ export interface LeaveRequest {
   rejectedBy?: string; rejectedAt?: string;
 }
 
+export interface Holiday { date: string; name: string }
+
 export interface AttendanceSettings {
   workStart: string; workEnd: string; lateThreshold: string;
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
+  /** Public holidays — non-working days that don't count as absent or consume leave. */
+  holidays?: Holiday[];
 }
 
 export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }

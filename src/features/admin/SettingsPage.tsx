@@ -4,7 +4,7 @@ import { Card, Button, PageHeader } from '@/components/ui';
 import { canConfigure } from '@/domain/permissions';
 import { useSettings, useLeaveTypes, useClients } from '@/services/hooks';
 import * as api from '@/services/db';
-import type { AttendanceSettings } from '@/types';
+import type { AttendanceSettings, Holiday } from '@/types';
 import type { LeaveType } from '@/domain/leave';
 
 type DayMode = 'office' | 'wfh' | 'off';
@@ -24,6 +24,8 @@ export function SettingsPage() {
     <>
       <PageHeader title="System settings" subtitle="The working week, leave entitlements and client list for everyone." />
       <ScheduleSettings />
+      <div style={{ height: '1.05rem' }} />
+      <HolidaySettings />
       <div style={{ height: '1.05rem' }} />
       <LeaveSettings />
       <div style={{ height: '1.05rem' }} />
@@ -83,6 +85,72 @@ function ScheduleSettings() {
       </div>
       {error && <div style={errStyle}>{error}</div>}
       <div style={{ marginTop: '.9rem' }}><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save working week'}</Button><Saved on={saved} /></div>
+    </Card>
+  );
+}
+
+function HolidaySettings() {
+  const settings = useSettings();
+  const [draft, setDraft] = useState<Holiday[]>(settings.holidays ?? []);
+  const [date, setDate] = useState(''); const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false); const [saved, setSaved] = useState(false); const [error, setError] = useState('');
+  useEffect(() => setDraft(settings.holidays ?? []), [settings]);
+
+  const add = () => {
+    if (!date || !name.trim()) return;
+    if (draft.some((h) => h.date === date)) { setError('That date is already listed.'); return; }
+    setError('');
+    setDraft([...draft, { date, name: name.trim() }].sort((a, b) => a.date.localeCompare(b.date)));
+    setDate(''); setName('');
+  };
+  const remove = (d: string) => setDraft(draft.filter((h) => h.date !== d));
+
+  async function save() {
+    setBusy(true); setError(''); setSaved(false);
+    try { await api.saveAttendanceSettings({ ...settings, holidays: draft }); setSaved(true); setTimeout(() => setSaved(false), 2500); }
+    catch { setError('Could not save. Try again.'); } finally { setBusy(false); }
+  }
+
+  const fmt = (d: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = draft.filter((h) => h.date >= today);
+  const past = draft.filter((h) => h.date < today);
+
+  return (
+    <Card>
+      <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.3rem' }}>Public holidays</div>
+      <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.8rem' }}>Non-working days — staff aren’t marked absent and leave day-counts skip them. Add movable dates (Eid, Easter) as government announces them.</div>
+
+      <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <F label="Date"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inp} /></F>
+        <F label="Holiday name"><input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="e.g. Eid al-Fitr" style={{ ...inp, minWidth: 160 }} /></F>
+        <Button variant="ghost" onClick={add}>Add</Button>
+      </div>
+
+      <div style={{ marginTop: '.9rem', display: 'grid', gap: '.4rem' }}>
+        {upcoming.length === 0 && <span className="muted" style={{ fontSize: '.78rem' }}>No upcoming holidays listed.</span>}
+        {upcoming.map((h) => (
+          <div key={h.date} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', background: 'var(--soft)', borderRadius: 10, padding: '.5rem .7rem' }}>
+            <span style={{ fontSize: '.78rem', fontWeight: 700, minWidth: 148 }}>{fmt(h.date)}</span>
+            <span style={{ fontSize: '.8rem', color: 'var(--ink-2)' }}>{h.name}</span>
+            <button onClick={() => remove(h.date)} title="Remove" style={{ marginLeft: 'auto', background: 'none', border: 0, color: 'var(--ink-3)', fontSize: '1.1rem', cursor: 'pointer' }}>×</button>
+          </div>
+        ))}
+        {past.length > 0 && <details style={{ marginTop: '.3rem' }}><summary style={{ fontSize: '.74rem', color: 'var(--ink-3)', cursor: 'pointer', fontWeight: 700 }}>{past.length} past holiday{past.length > 1 ? 's' : ''}</summary>
+          <div style={{ display: 'grid', gap: '.4rem', marginTop: '.5rem' }}>
+            {past.map((h) => (
+              <div key={h.date} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', padding: '.4rem .7rem', opacity: .7 }}>
+                <span style={{ fontSize: '.76rem', fontWeight: 600, minWidth: 148 }}>{fmt(h.date)}</span>
+                <span style={{ fontSize: '.78rem', color: 'var(--ink-3)' }}>{h.name}</span>
+                <button onClick={() => remove(h.date)} title="Remove" style={{ marginLeft: 'auto', background: 'none', border: 0, color: 'var(--ink-3)', fontSize: '1.1rem', cursor: 'pointer' }}>×</button>
+              </div>
+            ))}
+          </div>
+        </details>}
+      </div>
+
+      {error && <div style={errStyle}>{error}</div>}
+      <div style={{ marginTop: '.9rem' }}><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save holidays'}</Button><Saved on={saved} /></div>
     </Card>
   );
 }

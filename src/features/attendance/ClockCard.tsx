@@ -1,7 +1,7 @@
 import { useState, useEffect, type CSSProperties } from 'react';
 import type { WorkLocation, AttendanceSettings, Employee, EarlyOut } from '@/types';
 import { businessDate, businessTime, fmt12, fmt12s, durationLabel, nowParts, hmToMinutes } from '@/domain/time';
-import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
+import { scheduledLocation, isWfhDay, isWorkingDay, isHoliday, holidayName } from '@/domain/schedule';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
@@ -79,6 +79,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   const [okMsg, setOkMsg] = useState('');
 
   const workingToday = isWorkingDay(today, settings);
+  const holToday = isHoliday(today, settings) ? holidayName(today, settings) : undefined;
   const status = deriveStatus(rec, today, settings, { dayEnded: false });
   const clockedIn = !!rec?.clockIn && !rec?.clockOut;
   const done = !!rec?.clockOut;
@@ -112,7 +113,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   const header = (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
       <div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', color: 'rgba(255,255,255,.7)' }}>
-        {onLeave ? 'ON LEAVE' : !workingToday ? 'NON-WORKING DAY' : isWfhDay(today, settings) ? 'WORK-FROM-HOME DAY' : 'OFFICE DAY'} · {today}
+        {onLeave ? 'ON LEAVE' : holToday ? 'PUBLIC HOLIDAY' : !workingToday ? 'NON-WORKING DAY' : isWfhDay(today, settings) ? 'WORK-FROM-HOME DAY' : 'OFFICE DAY'} · {today}
       </div>
       <div style={{ marginLeft: 'auto', fontSize: '.74rem', fontWeight: 700, background: 'rgba(255,255,255,.14)', borderRadius: 20, padding: '.24rem .7rem' }}>
         {STATUS_LABEL[status]}
@@ -159,6 +160,8 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
         )}
       </>
     );
+  } else if (holToday) {
+    body = <Confirmed label={holToday} sub="Public holiday — no attendance to record today." />;
   } else if (!workingToday) {
     body = <Confirmed label="Rest day" sub="No attendance to record today — enjoy your day off." />;
   } else {

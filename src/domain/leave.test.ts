@@ -62,3 +62,16 @@ describe('canWithdrawLeave', () => {
     expect(canWithdrawLeave('cancelled')).toBe(false);
   });
 });
+
+describe('public holidays', () => {
+  it('a holiday in settings is not a working day and does not consume leave', async () => {
+    const { isWorkingDay } = await import('./schedule');
+    const s = { ...DEFAULT_SETTINGS, holidays: [{ date: '2026-12-25', name: 'Christmas Day' }] };
+    expect(isWorkingDay('2026-12-25', s)).toBe(false); // Fri, but a holiday
+    expect(isWorkingDay('2026-12-24', s)).toBe(true);  // Thu, normal
+    // a Mon–Fri range spanning Christmas drops the holiday from the leave count
+    const withHol = workingDaysBetween('2026-12-21', '2026-12-25', s);
+    const noHol = workingDaysBetween('2026-12-21', '2026-12-25', { ...DEFAULT_SETTINGS, holidays: [] });
+    expect(noHol - withHol).toBe(1);
+  });
+});

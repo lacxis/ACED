@@ -4,7 +4,7 @@ import { Card, Tile } from '@/components/ui';
 import { businessDate, businessTime, durationLabel, fmt12 } from '@/domain/time';
 import { clocksIn, seesCompanyWide, canConfigure } from '@/domain/permissions';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
-import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
+import { scheduledLocation, isWfhDay, isWorkingDay, isHoliday, holidayName } from '@/domain/schedule';
 import { remainingBalance } from '@/domain/leave';
 import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes, useStaff, useTodayFor, useApprovalCount } from '@/services/hooks';
@@ -27,6 +27,7 @@ export function EmployeeDashboard() {
   const iClockIn = clocksIn(user.roles);
   const companyWide = seesCompanyWide(user.roles);
   const onLeaveToday = approvedLeaveDates(leaves, today, today, settings).has(today);
+  const holToday = isHoliday(today, settings) ? holidayName(today, settings) : undefined;
   const status = deriveStatus(rec, today, settings, { dayEnded: false, onApprovedLeave: onLeaveToday });
   const clockedIn = !!rec?.clockIn && !rec?.clockOut;
   const done = !!rec?.clockOut;
@@ -43,7 +44,7 @@ export function EmployeeDashboard() {
       <div style={{ marginBottom: '1.05rem' }}>
         <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Good day, {user.firstName}</div>
         <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>
-          {todayLabel} · {isWfhDay(today, settings) ? 'Work-from-home day' : isWorkingDay(today, settings) ? 'Office day' : 'Non-working day'}
+          {todayLabel} · {holToday ? 'Public holiday' : isWfhDay(today, settings) ? 'Work-from-home day' : isWorkingDay(today, settings) ? 'Office day' : 'Non-working day'}
         </div>
       </div>
 
@@ -52,6 +53,7 @@ export function EmployeeDashboard() {
           <div style={{ flex: 1 }}>
             <h2 style={{ fontWeight: 800, fontSize: '1.4rem' }}>
               {onLeaveToday ? 'On leave today'
+                : holToday ? holToday
                 : done ? 'Done for today' : clockedIn ? "You're clocked in"
                 : rec?.declared ? (rec.workLocation === 'home' ? 'Working from home' : 'At a client')
                 : !working ? 'Rest day'
@@ -59,6 +61,7 @@ export function EmployeeDashboard() {
             </h2>
             <p style={{ color: 'rgba(255,255,255,.78)', fontSize: '.86rem', marginTop: '.4rem' }}>
               {onLeaveToday ? 'Enjoy your time off — nothing to record today.'
+                : holToday ? 'Public holiday — nothing to record today.'
                 : done ? `Worked ${fmt12(rec!.clockIn)} – ${fmt12(rec!.clockOut)}.`
                 : clockedIn ? 'Have a good one. Clock out from the Attendance tab when you finish.'
                 : rec?.declared ? (rec.workLocation === 'home' ? 'Marked present for today — enjoy your work-from-home day.' : `Recorded at ${rec.clientRef?.clientId ?? 'a client'} today.`)
@@ -262,6 +265,7 @@ function WeekStrip({ history, todayRec, leaves, settings, today }: {
   const leaveSet = approvedLeaveDates(leaves, days[0], days[4], settings);
 
   function cell(date: string): { color: string; label: string; h: number } {
+    if (isHoliday(date, settings)) return { color: 'var(--purple)', label: 'Holiday', h: 30 };
     if (date > today || !isWorkingDay(date, settings)) return { color: 'var(--line)', label: '—', h: 18 };
     const rec = recMap[date] ?? null;
     // Actual attendance wins over a leave marker — if the person worked that day,
