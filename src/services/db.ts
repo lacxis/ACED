@@ -175,8 +175,10 @@ export async function applyLeave(uid: string, draft: Omit<LeaveRequest, 'id' | '
   return node.key!;
 }
 
+/** Employee withdraws their own request — allowed until it is finally approved. */
 export async function cancelLeave(uid: string, id: string): Promise<void> {
   await update(ref(database, P.leave(uid, id)), { status: 'cancelled' as LeaveStatus });
+  await logAudit('leave.withdrawn', { uid, leaveId: id });
 }
 
 async function logAudit(action: string, detail: Record<string, unknown>): Promise<void> {

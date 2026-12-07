@@ -46,6 +46,7 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
     finally { setBusy(false); }
   }
   const cancel = (id: string) => api.cancelLeave(uid, id).catch(() => {});
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   return (
     <>
@@ -94,7 +95,14 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
                   {leaves.map((r) => (
                     <tr key={r.id}><Td>{r.type}</Td><Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
                       <Td><Badge status={statusBadge(r.status)} label={leaveStatusLabel(r.status)} /></Td>
-                      <Td>{(r.status === 'pending' || r.status === 'manager_approved') && <button onClick={() => cancel(r.id)} style={linkBtn}>Cancel</button>}</Td></tr>
+                      <Td>{(r.status === 'pending' || r.status === 'manager_approved') && (
+                        confirmId === r.id
+                          ? <span style={{ display: 'inline-flex', gap: '.5rem', alignItems: 'center' }}>
+                              <button onClick={() => { cancel(r.id); setConfirmId(null); }} style={linkBtn}>Confirm</button>
+                              <button onClick={() => setConfirmId(null)} style={{ background: 'none', border: 0, color: 'var(--ink-3)', fontWeight: 700, fontSize: '.74rem', cursor: 'pointer' }}>No</button>
+                            </span>
+                          : <button onClick={() => setConfirmId(r.id)} style={linkBtn}>Withdraw</button>
+                      )}</Td></tr>
                   ))}
                 </tbody>
               </table>
@@ -233,7 +241,7 @@ function LeaveFlow() {
 }
 
 function statusBadge(s: string) { return s === 'approved' ? 'present' : s === 'manager_approved' ? 'clocked_in' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late'; }
-function leaveStatusLabel(s: string) { return s === 'manager_approved' ? 'Pending HR' : s === 'pending' ? 'Pending manager' : cap(s); }
+function leaveStatusLabel(s: string) { return s === 'manager_approved' ? 'Pending HR' : s === 'pending' ? 'Pending manager' : s === 'cancelled' ? 'Withdrawn' : cap(s); }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.74rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const input: React.CSSProperties = { width: '100%', padding: '.6rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
