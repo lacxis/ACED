@@ -1,5 +1,5 @@
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Tile, EmptyState, SkeletonList } from '@/components/ui';
+import { Card, Badge, Tile, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { ClockCard } from './ClockCard';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { fmt12, durationLabel, businessDate } from '@/domain/time';
@@ -111,12 +111,7 @@ export function AttendancePage() {
 
   return (
     <>
-      <div style={{ marginBottom: '1.05rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Attendance</div>
-        <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>
-          {iClockIn ? 'Clock in and out' : 'Team attendance'}{iClockIn && manages ? ', and keep an eye on your team.' : '.'}
-        </div>
-      </div>
+      <PageHeader title="Attendance" subtitle={`${iClockIn ? 'Clock in and out' : 'Team attendance'}${iClockIn && manages ? ', and keep an eye on your team.' : '.'}`} />
       {iClockIn && <ClockCard me={user} staff={staff} />}
       {iClockIn && !manages && <div style={{ marginTop: '1.05rem' }}><MyHistory uid={user.uid} settings={settings} /></div>}
       {manages && <Register me={user} staff={staff} settings={settings} />}

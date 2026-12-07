@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Tile, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { Card, Badge, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
@@ -191,10 +191,7 @@ export function LeavePage() {
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   return (
     <>
-      <div style={{ marginBottom: '1.05rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Leave</div>
-        <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>Apply for your own leave{manages ? ", and review your team’s requests." : ' and track your balances.'}</div>
-      </div>
+      <PageHeader title="Leave" subtitle={`Apply for your own leave${manages ? ', and review your team’s requests.' : ' and track your balances.'}`} />
       <LeaveFlow />
       <MyLeave me={user} staff={staff} settings={settings} />
       {manages && <ApprovalQueue me={user} staff={staff} />}

@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconAward } from '@/lib/icons';
 import { canConfigure, myReports, isAppraised, seesCompanyWide } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
@@ -60,13 +60,8 @@ export function AppraisalsPage() {
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.05rem', flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Appraisals</div>
-          <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>Quarterly performance review.</div>
-        </div>
-        {isHR && <Button onClick={() => setAssigning(true)}>Start an appraisal</Button>}
-      </div>
+      <PageHeader title="Appraisals" subtitle="Quarterly performance review."
+        action={isHR ? <Button onClick={() => setAssigning(true)}>Start an appraisal</Button> : undefined} />
 
       {toScore.length > 0 && (
         <Section title="Awaiting your input">

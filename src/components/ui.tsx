@@ -53,6 +53,19 @@ export function Tile({ label, value, sub, tint }: { label: string; value: string
   );
 }
 
+/** Consistent page header across every screen: title, optional subtitle + action. */
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.15rem', flexWrap: 'wrap' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <h1 style={{ fontWeight: 800, fontSize: '1.35rem', letterSpacing: '-.025em' }}>{title}</h1>
+        {subtitle && <div style={{ color: 'var(--ink-2)', fontSize: '.82rem', marginTop: 4, lineHeight: 1.45 }}>{subtitle}</div>}
+      </div>
+      {action && <div style={{ flexShrink: 0 }}>{action}</div>}
+    </div>
+  );
+}
+
 /** A friendly empty state: soft icon badge, title, hint and an optional action. */
 export function EmptyState({ icon: Icon, title, hint, action }: {
   icon?: ComponentType<{ size?: number }>; title: string; hint?: string; action?: ReactNode;

@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Tile, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { Card, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconChart } from '@/lib/icons';
 import { clocksIn, seesCompanyWide, myReports } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
@@ -64,16 +64,13 @@ export function ReportsPage() {
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.05rem' }}>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Reports</div>
-          <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>{companyWide ? 'Company attendance' : 'Your team'} · {monthLabel(month)}</div>
-        </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: '.5rem', alignItems: 'center' }}>
-          <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => setMonth(e.target.value)} style={inp} />
-          <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
-        </div>
-      </div>
+      <PageHeader title="Reports" subtitle={`${companyWide ? 'Company attendance' : 'Your team'} · ${monthLabel(month)}`}
+        action={
+          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
+            <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => setMonth(e.target.value)} style={inp} />
+            <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
+          </div>
+        } />
 
       <div className="grid-4" style={{ marginBottom: '1.05rem' }}>
         <Tile label="Attendance" value={`${rate(totals.present, totals.absent)}%`} sub="present vs absent" tint="var(--green)" />

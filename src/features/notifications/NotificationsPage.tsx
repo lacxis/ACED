@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Button, Badge, EmptyState, SkeletonList } from '@/components/ui';
+import { Card, Button, Badge, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconBell } from '@/lib/icons';
 import { managesPeople, seesCompanyWide, canConfigure, myReports } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
@@ -44,10 +44,7 @@ export function NotificationsPage() {
 
   return (
     <>
-      <div style={{ marginBottom: '1.05rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Notifications</div>
-        <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>Approvals, updates and company announcements.</div>
-      </div>
+      <PageHeader title="Notifications" subtitle="Approvals, updates and company announcements." />
 
       {(manages || isAdmin) && (pendingLeave > 0 || pendingCorr > 0) && (
         <Card style={{ marginBottom: '1.05rem' }}>

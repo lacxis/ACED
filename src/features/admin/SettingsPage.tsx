@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Button } from '@/components/ui';
+import { Card, Button, PageHeader } from '@/components/ui';
 import { canConfigure } from '@/domain/permissions';
 import { useSettings, useLeaveTypes, useClients } from '@/services/hooks';
 import * as api from '@/services/db';
@@ -18,14 +18,11 @@ export function SettingsPage() {
   const { user } = useAuth();
   if (!user) return null;
   if (!canConfigure(user.roles)) {
-    return <div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>Settings</div><p className="muted" style={{ fontSize: '.85rem', marginTop: '.4rem' }}>Only administrators can change system settings.</p></div>;
+    return <PageHeader title="Settings" subtitle="Only administrators can change system settings." />;
   }
   return (
     <>
-      <div style={{ marginBottom: '1.05rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>System settings</div>
-        <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>The working week, leave entitlements and client list for everyone.</div>
-      </div>
+      <PageHeader title="System settings" subtitle="The working week, leave entitlements and client list for everyone." />
       <ScheduleSettings />
       <div style={{ height: '1.05rem' }} />
       <LeaveSettings />

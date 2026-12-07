@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Avatar, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { Card, Avatar, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { canConfigure, roleLabel, seesCompanyWide, myReports } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 import * as api from '@/services/db';
@@ -35,14 +35,7 @@ export function EmployeeDirectory() {
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.05rem', flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Employees</div>
-          <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>
-            {isAdmin ? 'Manage people, roles and reporting lines.' : 'The people you oversee.'}
-          </div>
-        </div>
-      </div>
+      <PageHeader title="Employees" subtitle={isAdmin ? 'Manage people, roles and reporting lines.' : 'The people you oversee.'} />
 
       {isAdmin && (
         <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 12, padding: '.75rem .9rem', marginBottom: '1.05rem', fontSize: '.78rem', color: 'var(--ink-2)' }}>
