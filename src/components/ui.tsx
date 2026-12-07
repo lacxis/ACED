@@ -31,9 +31,9 @@ export function Badge({ status, label }: { status: string; label: string }) {
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+export function Card({ children, style, className }: { children: ReactNode; style?: CSSProperties; className?: string }) {
   return (
-    <div style={{
+    <div className={className ? `rise ${className}` : 'rise'} style={{
       background: 'var(--card)', borderRadius: 'var(--r)', border: '1px solid var(--line)',
       boxShadow: 'var(--sh)', padding: '1.2rem', ...style,
     }}>{children}</div>

@@ -85,3 +85,16 @@
   .login-split { grid-template-columns: 1fr; }
   .login-art { display: none !important; }
 }
+
+/* ---- Motion polish (respects reduced-motion) ---- */
+@keyframes aced-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes aced-pulse-in { 0% { box-shadow: 0 0 0 0 rgba(240,122,26,.55); } 70% { box-shadow: 0 0 0 22px rgba(240,122,26,0); } 100% { box-shadow: 0 0 0 0 rgba(240,122,26,0); } }
+@keyframes aced-pulse-out { 0% { box-shadow: 0 0 0 0 rgba(225,29,72,.5); } 70% { box-shadow: 0 0 0 22px rgba(225,29,72,0); } 100% { box-shadow: 0 0 0 0 rgba(225,29,72,0); } }
+.rise { animation: aced-rise .42s ease both; }
+.pulse-in { animation: aced-pulse-in 2s infinite; }
+.pulse-out { animation: aced-pulse-out 2s infinite; }
+.pulse-in, .pulse-out { transition: transform .12s ease; }
+.pulse-in:active, .pulse-out:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) {
+  .rise, .pulse-in, .pulse-out { animation: none; }
+}

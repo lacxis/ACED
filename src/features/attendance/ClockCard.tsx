@@ -1,6 +1,6 @@
-import { useState, type CSSProperties } from 'react';
+import { useState, useEffect, type CSSProperties } from 'react';
 import type { WorkLocation, AttendanceSettings } from '@/types';
-import { businessDate, businessTime, fmt12, durationLabel } from '@/domain/time';
+import { businessDate, businessTime, fmt12, fmt12s, durationLabel, nowParts, hmToMinutes } from '@/domain/time';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { useRecord, useSettings, useClients } from '@/services/hooks';
@@ -13,18 +13,44 @@ const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
   { id: 'client_site', label: 'Client site', Icon: IconBrief },
 ];
 
-/** Working days between two YYYY-MM-DD dates (inclusive). */
 function workingDaysInRange(from: string, to: string, s: AttendanceSettings): string[] {
   const out: string[] = [];
-  const cur = new Date(`${from}T12:00:00Z`);
-  const end = new Date(`${to}T12:00:00Z`);
-  let guard = 0;
-  while (cur <= end && guard++ < 366) {
+  const cur = new Date(`${from}T12:00:00Z`); const end = new Date(`${to}T12:00:00Z`);
+  let g = 0;
+  while (cur <= end && g++ < 366) {
     const ds = cur.toISOString().slice(0, 10);
     if (isWorkingDay(ds, s)) out.push(ds);
     cur.setUTCDate(cur.getUTCDate() + 1);
   }
   return out;
+}
+const clamp = (n: number) => Math.max(0, Math.min(1, n));
+const mmss = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+
+/** Live workday timeline: start → late → end, with a filled bar and a moving marker. */
+function Timeline({ settings, nowMin, clockInMin }: { settings: AttendanceSettings; nowMin: number; clockInMin: number | null }) {
+  const start = hmToMinutes(settings.workStart), late = hmToMinutes(settings.lateThreshold), end = hmToMinutes(settings.workEnd);
+  const span = Math.max(end - start, 1);
+  const fillTo = clamp((Math.min(nowMin, end) - start) / span);
+  const lateAt = clamp((late - start) / span);
+  const onTime = (clockInMin ?? nowMin) <= late;
+  const fill = onTime ? 'linear-gradient(90deg,#34d399,#10b981)' : 'linear-gradient(90deg,#f6b73c,#f07a1a)';
+  return (
+    <div style={{ marginTop: '1rem' }}>
+      <div style={{ position: 'relative', height: 8, borderRadius: 20, background: 'rgba(255,255,255,.15)' }}>
+        <div style={{ position: 'absolute', inset: 0, width: `${fillTo * 100}%`, background: fill, borderRadius: 20, transition: 'width .6s ease' }} />
+        {/* late marker */}
+        <div style={{ position: 'absolute', top: -3, left: `${lateAt * 100}%`, width: 2, height: 14, background: 'rgba(255,255,255,.55)' }} />
+        {/* live dot */}
+        <div style={{ position: 'absolute', top: '50%', left: `${fillTo * 100}%`, width: 14, height: 14, marginLeft: -7, marginTop: -7, borderRadius: '50%', background: '#fff', boxShadow: '0 0 0 3px rgba(255,255,255,.3)', transition: 'left .6s ease' }} />
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '.45rem', fontSize: '.66rem', color: 'rgba(255,255,255,.7)', fontWeight: 700 }}>
+        <span>{fmt12(settings.workStart)} start</span>
+        <span style={{ color: onTime ? 'rgba(255,255,255,.7)' : '#ffd79a' }}>{fmt12(settings.lateThreshold)} late</span>
+        <span>{fmt12(settings.workEnd)} end</span>
+      </div>
+    </div>
+  );
 }
 
 export function ClockCard({ uid }: { uid: string }) {
@@ -32,6 +58,9 @@ export function ClockCard({ uid }: { uid: string }) {
   const clients = useClients();
   const today = businessDate();
   const { rec, loading } = useRecord(uid, today);
+
+  const [now, setNow] = useState(nowParts());
+  useEffect(() => { const t = setInterval(() => setNow(nowParts()), 1000); return () => clearInterval(t); }, []);
 
   const scheduled = scheduledLocation(today, settings);
   const [picked, setPicked] = useState<WorkLocation | null>(null);
@@ -42,34 +71,34 @@ export function ClockCard({ uid }: { uid: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [okMsg, setOkMsg] = useState('');
-  const workingToday = isWorkingDay(today, settings);
 
+  const workingToday = isWorkingDay(today, settings);
   const status = deriveStatus(rec, today, settings, { dayEnded: false });
   const clockedIn = !!rec?.clockIn && !rec?.clockOut;
   const done = !!rec?.clockOut;
+  const nowMin = now.sod / 60;
+  const lateMin = hmToMinutes(settings.lateThreshold);
+  const untilLate = lateMin * 60 - now.sod; // seconds
 
-  async function run(fn: () => Promise<void>, failMsg: string) {
-    setBusy(true); setError('');
-    try { await fn(); } catch { setError(failMsg); } finally { setBusy(false); }
+  async function wrap(fn: () => Promise<void>, fail: string) {
+    setBusy(true); setError(''); setOkMsg('');
+    try { await fn(); } catch { setError(fail); } finally { setBusy(false); }
   }
-  const doClockIn = () => run(() => api.clockIn(uid, today, businessTime(), 'office'), 'Could not clock in. Try again.');
-  const doClockOut = () => run(() => api.clockOut(uid, today, businessTime()), 'Could not clock out. Try again.');
-  const doWfh = () => run(() => api.confirmWfh(uid, today), 'Could not confirm. Try again.');
-  async function doClient() {
+  const doClockIn = () => wrap(() => api.clockIn(uid, today, businessTime(), 'office'), 'Could not clock in. Try again.');
+  const doClockOut = () => wrap(() => api.clockOut(uid, today, businessTime()), 'Could not clock out. Try again.');
+  const doWfh = () => wrap(() => api.confirmWfh(uid, today), 'Could not confirm. Try again.');
+  function doClient() {
     setError(''); setOkMsg('');
     if (!client.trim()) { setError('Enter the client name.'); return; }
     if (from > to) { setError('The end date is before the start date.'); return; }
     const dates = workingDaysInRange(from, to, settings);
     if (!dates.length) { setError('That range has no working days.'); return; }
-    setBusy(true);
-    try {
+    wrap(async () => {
       await api.declareClient(uid, dates, client.trim());
       setOkMsg(`Recorded ${dates.length} day${dates.length > 1 ? 's' : ''} at ${client.trim()}.`);
-    } catch { setError('Could not record client work. Try again.'); }
-    finally { setBusy(false); }
+    }, 'Could not record client work. Try again.');
   }
 
-  // ---- header ----
   const header = (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
       <div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', color: 'rgba(255,255,255,.7)' }}>
@@ -81,40 +110,43 @@ export function ClockCard({ uid }: { uid: string }) {
     </div>
   );
 
-  // ---- already recorded ----
-  let body;
+  // The big live clock, shown whenever there's timing to see.
+  const showClock = workingToday && !(rec?.declared);
+  const liveClock = showClock && (
+    <div style={{ textAlign: 'center', marginTop: '1.1rem' }}>
+      <div className="tnum" style={{ fontSize: '2.9rem', fontWeight: 800, letterSpacing: '-.02em', lineHeight: 1 }}>{fmt12s(now.hms)}</div>
+      <div style={{ fontSize: '.78rem', color: 'rgba(255,255,255,.72)', marginTop: '.35rem' }}>
+        {done ? `Worked ${fmt12(rec!.clockIn)} – ${fmt12(rec!.clockOut)} · ${durationLabel(rec!.clockIn, rec!.clockOut)}`
+          : clockedIn ? <>Clocked in at {fmt12(rec!.clockIn)} · <b style={{ color: '#fff' }}>{durationLabel(rec!.clockIn, now.hms.slice(0, 5))} on the clock</b></>
+          : untilLate > 0 ? <>On time until {fmt12(settings.lateThreshold)} · <b style={{ color: '#9ff0b4' }}>{mmss(untilLate)}</b> left</>
+          : <span style={{ color: '#ffd79a' }}>After {fmt12(settings.lateThreshold)} — clocking in now counts as late</span>}
+      </div>
+    </div>
+  );
+
+  let body: React.ReactNode;
   if (loading) {
-    body = <Line big="…" small="Loading your day" />;
+    body = <div style={{ marginTop: '1.3rem', color: 'rgba(255,255,255,.7)' }}>Loading your day…</div>;
   } else if (rec?.declared && rec.workLocation === 'home') {
     body = <Confirmed label="Working from home" sub="Marked present for today — no clock-out needed." />;
   } else if (rec?.declared && rec.workLocation === 'client_site') {
     body = <Confirmed label={`At ${rec.clientRef?.clientId ?? 'a client'}`} sub="Recorded as working — no clock-out needed." />;
   } else if (done) {
-    body = (
-      <Row
-        big={durationLabel(rec!.clockIn, rec!.clockOut)}
-        small={`Worked ${fmt12(rec!.clockIn)} – ${fmt12(rec!.clockOut)}`}
-        action={<div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 700 }}><IconCheck size={18} /> Done for today</div>}
-      />
-    );
+    body = <><Timeline settings={settings} nowMin={nowMin} clockInMin={hmToMinutes(rec!.clockIn!)} /><div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.3rem' }}><div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 700 }}><IconCheck size={18} /> Done for today</div></div></>;
   } else if (clockedIn) {
-    body = (
-      <Row big={fmt12(rec!.clockIn)} small="Clocked in — have a good day"
-        action={<button onClick={doClockOut} disabled={busy} style={bigBtn}>{busy ? '…' : 'Clock Out'}</button>} />
-    );
+    body = <><Timeline settings={settings} nowMin={nowMin} clockInMin={hmToMinutes(rec!.clockIn!)} /><div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.4rem' }}><button onClick={doClockOut} disabled={busy} className="pulse-out" style={circleBtn('out')}>{busy ? '…' : 'Clock Out'}</button></div></>;
   } else if (!workingToday) {
     body = <Confirmed label="Rest day" sub="No attendance to record today — enjoy your day off." />;
   } else {
-    // nothing recorded yet — choose how to record today
     body = (
       <>
-        <div style={{ fontSize: '.78rem', color: 'rgba(255,255,255,.75)', margin: '1rem 0 .5rem' }}>How are you working today?</div>
+        <div style={{ fontSize: '.78rem', color: 'rgba(255,255,255,.75)', margin: '1.1rem 0 .5rem' }}>How are you working today?</div>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
           {LOC.map(({ id, label, Icon }) => (
             <button key={id} onClick={() => setPicked(id)} style={pill(chosen === id)}><Icon size={16} />{label}</button>
           ))}
         </div>
-
+        {chosen === 'office' && <Timeline settings={settings} nowMin={nowMin} clockInMin={null} />}
         {chosen === 'client_site' && (
           <div style={{ marginTop: '.8rem', display: 'grid', gap: '.5rem' }}>
             <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Which client?" style={field} list="clock-clients" />
@@ -126,17 +158,10 @@ export function ClockCard({ uid }: { uid: string }) {
             <div style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.65)' }}>For a single day, leave both dates as today.</div>
           </div>
         )}
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '1.2rem', flexWrap: 'wrap' }}>
-          <div>
-            <div className="tnum" style={{ fontSize: '2.1rem', fontWeight: 800, letterSpacing: '-.02em' }}>{fmt12(businessTime())}</div>
-            <div style={{ fontSize: '.74rem', color: 'rgba(255,255,255,.7)' }}>Current time (Lagos)</div>
-          </div>
-          <div style={{ marginLeft: 'auto' }}>
-            {chosen === 'office' && <button onClick={doClockIn} disabled={busy} style={bigBtn}>{busy ? '…' : 'Clock In'}</button>}
-            {chosen === 'home' && <button onClick={doWfh} disabled={busy} style={bigBtn}>{busy ? '…' : 'Confirm WFH'}</button>}
-            {chosen === 'client_site' && <button onClick={doClient} disabled={busy} style={bigBtn}>{busy ? '…' : 'Confirm'}</button>}
-          </div>
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.4rem' }}>
+          {chosen === 'office' && <button onClick={doClockIn} disabled={busy} className="pulse-in" style={circleBtn('in')}>{busy ? '…' : 'Clock In'}</button>}
+          {chosen === 'home' && <button onClick={doWfh} disabled={busy} style={wideBtn}>{busy ? '…' : 'Confirm working from home'}</button>}
+          {chosen === 'client_site' && <button onClick={doClient} disabled={busy} style={wideBtn}>{busy ? '…' : 'Confirm client work'}</button>}
         </div>
       </>
     );
@@ -145,27 +170,14 @@ export function ClockCard({ uid }: { uid: string }) {
   return (
     <div style={{ borderRadius: 24, background: 'linear-gradient(120deg,var(--navy),var(--navy-2))', color: '#fff', padding: '1.6rem', boxShadow: '0 18px 44px rgba(11,27,77,.26)' }}>
       {header}
+      {liveClock}
       {body}
-      {error && <div style={{ marginTop: '.8rem', fontSize: '.76rem', color: '#ffd5c2' }}>{error}</div>}
-      {okMsg && <div style={{ marginTop: '.8rem', fontSize: '.78rem', color: '#bff0c8', fontWeight: 700 }}>{okMsg}</div>}
+      {error && <div style={{ marginTop: '.8rem', fontSize: '.76rem', color: '#ffd5c2', textAlign: 'center' }}>{error}</div>}
+      {okMsg && <div style={{ marginTop: '.8rem', fontSize: '.78rem', color: '#bff0c8', fontWeight: 700, textAlign: 'center' }}>{okMsg}</div>}
     </div>
   );
 }
 
-function Row({ big, small, action }: { big: string; small: string; action: React.ReactNode }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '1.2rem', marginTop: '1.3rem', flexWrap: 'wrap' }}>
-      <div>
-        <div className="tnum" style={{ fontSize: '2.4rem', fontWeight: 800, letterSpacing: '-.02em' }}>{big}</div>
-        <div style={{ fontSize: '.74rem', color: 'rgba(255,255,255,.7)' }}>{small}</div>
-      </div>
-      <div style={{ marginLeft: 'auto' }}>{action}</div>
-    </div>
-  );
-}
-function Line({ big, small }: { big: string; small: string }) {
-  return <div style={{ marginTop: '1.3rem' }}><div className="tnum" style={{ fontSize: '2rem', fontWeight: 800 }}>{big}</div><div style={{ fontSize: '.74rem', color: 'rgba(255,255,255,.7)' }}>{small}</div></div>;
-}
 function Confirmed({ label, sub }: { label: string; sub: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '.9rem', marginTop: '1.3rem' }}>
@@ -179,11 +191,16 @@ const pill = (on: boolean): CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', gap: '.4rem', fontWeight: 700, fontSize: '.78rem',
   padding: '.55rem .85rem', borderRadius: 13, cursor: 'pointer',
   background: on ? '#fff' : 'rgba(255,255,255,.1)', color: on ? 'var(--navy)' : '#fff',
-  border: '1px solid rgba(255,255,255,.2)',
+  border: '1px solid rgba(255,255,255,.2)', transition: 'background .2s',
 });
-const bigBtn: CSSProperties = {
+const circleBtn = (kind: 'in' | 'out'): CSSProperties => ({
+  width: 128, height: 128, borderRadius: '50%', border: 0, cursor: 'pointer',
+  color: '#fff', fontWeight: 800, fontSize: '1.05rem',
+  background: kind === 'in' ? 'radial-gradient(circle at 35% 30%,var(--orange),var(--orange-2))' : 'radial-gradient(circle at 35% 30%,#f2607a,#e11d48)',
+});
+const wideBtn: CSSProperties = {
   background: 'linear-gradient(135deg,var(--orange),var(--orange-2))', color: '#fff',
-  fontWeight: 700, fontSize: '.95rem', border: 0, borderRadius: 14, padding: '.85rem 2rem',
+  fontWeight: 700, fontSize: '.92rem', border: 0, borderRadius: 14, padding: '.9rem 1.6rem',
   boxShadow: '0 8px 20px rgba(240,122,26,.4)', cursor: 'pointer',
 };
 const field: CSSProperties = {
