@@ -7,7 +7,7 @@ import { managesPeople, seesCompanyWide, canConfigure, myReports } from '@/domai
 import { businessDate } from '@/domain/time';
 import {
   useStaff, useAnnouncements, useMyLeaves, useMyCorrections,
-  useAllLeaves, useLeavesFor, useAllCorrections,
+  useAllLeaves, useLeavesFor, useAllCorrections, useAllEarlyOut, useEarlyOutFor,
 } from '@/services/hooks';
 import * as api from '@/services/db';
 import type { LeaveRequest } from '@/types';
@@ -33,6 +33,9 @@ export function NotificationsPage() {
   const pendingLeave = teamLeaves.filter((l) => l.status === 'pending').length;
   const corr = useAllCorrections(isAdmin);
   const pendingCorr = corr.corrections.filter((c) => c.status === 'pending').length;
+  const earlyAll = useAllEarlyOut(companyWide);
+  const earlyScoped = useEarlyOutFor(companyWide ? [] : reportUids);
+  const pendingEarly = (companyWide ? earlyAll : earlyScoped).filter((e) => e.status === 'pending').length;
 
   // This person's own recent decisions
   const { leaves } = useMyLeaves(user.uid);
@@ -46,11 +49,12 @@ export function NotificationsPage() {
     <>
       <PageHeader title="Notifications" subtitle="Approvals, updates and company announcements." />
 
-      {(manages || isAdmin) && (pendingLeave > 0 || pendingCorr > 0) && (
+      {(manages || isAdmin) && (pendingLeave > 0 || pendingCorr > 0 || pendingEarly > 0) && (
         <Card style={{ marginBottom: '1.05rem' }}>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.7rem' }}>Needs your attention</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
             {pendingLeave > 0 && <Link to="/leave" style={attn}><span><b>{pendingLeave}</b> leave request{pendingLeave > 1 ? 's' : ''} awaiting approval</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
+            {pendingEarly > 0 && <Link to="/attendance" style={attn}><span><b>{pendingEarly}</b> early clock-out request{pendingEarly > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
             {isAdmin && pendingCorr > 0 && <Link to="/attendance" style={attn}><span><b>{pendingCorr}</b> correction{pendingCorr > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
           </div>
         </Card>
