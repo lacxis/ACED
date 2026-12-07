@@ -52,6 +52,8 @@ export interface AttendanceSettings {
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
   /** Public holidays — non-working days that don't count as absent or consume leave. */
   holidays?: Holiday[];
+  /** Optional geofence for office clock-in. When enabled, office clock-in is only allowed on site. */
+  geofence?: { enabled: boolean; lat: number; lng: number; radiusM: number; label?: string };
 }
 
 export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }

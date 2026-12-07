@@ -7,6 +7,7 @@ import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, earlyOutApprovers } from '@/services/notify';
+import { getPosition, evaluateGeofence } from '@/domain/geo';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
 const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
@@ -95,7 +96,26 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
     setBusy(true); setError(''); setOkMsg('');
     try { await fn(); } catch { setError(fail); } finally { setBusy(false); }
   }
-  const doClockIn = () => wrap(() => api.clockIn(uid, today, businessTime(), 'office'), 'Could not clock in. Try again.');
+  async function doClockIn() {
+    setBusy(true); setError(''); setOkMsg('');
+    try {
+      const gf = settings.geofence;
+      if (gf?.enabled) {
+        let pos;
+        try { pos = await getPosition(); }
+        catch {
+          setError('Location is required to clock in at the office. Please allow location access in your browser and try again.');
+          setBusy(false); return;
+        }
+        const { within, distance } = evaluateGeofence(pos, gf);
+        if (!within) {
+          setError(`You appear to be about ${distance} m from ${gf.label || 'the office'} (limit ${gf.radiusM} m). Office clock-in is only allowed on site.`);
+          setBusy(false); return;
+        }
+      }
+      await api.clockIn(uid, today, businessTime(), 'office');
+    } catch { setError('Could not clock in. Try again.'); } finally { setBusy(false); }
+  }
   const doClockOut = () => wrap(() => api.clockOut(uid, today, businessTime()), 'Could not clock out. Try again.');
   const doWfh = () => wrap(() => api.confirmWfh(uid, today), 'Could not confirm. Try again.');
   function doClient() {
@@ -190,6 +210,11 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
           {chosen === 'home' && <button onClick={doWfh} disabled={busy} style={wideBtn}>{busy ? '…' : 'Confirm working from home'}</button>}
           {chosen === 'client_site' && <button onClick={doClient} disabled={busy} style={wideBtn}>{busy ? '…' : 'Confirm client work'}</button>}
         </div>
+        {chosen === 'office' && settings.geofence?.enabled && (
+          <div style={{ marginTop: '.7rem', fontSize: '.72rem', color: 'rgba(255,255,255,.65)', textAlign: 'center' }}>
+            📍 You must be at {settings.geofence.label || 'the office'} to clock in. Location access is required.
+          </div>
+        )}
       </>
     );
   }

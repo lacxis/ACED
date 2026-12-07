@@ -30,7 +30,58 @@ export function SettingsPage() {
       <LeaveSettings />
       <div style={{ height: '1.05rem' }} />
       <ClientSettings />
+      <div style={{ height: '1.05rem' }} />
+      <GeofenceSettings />
     </>
+  );
+}
+
+function GeofenceSettings() {
+  const settings = useSettings();
+  const empty = { enabled: false, lat: 0, lng: 0, radiusM: 150, label: '' };
+  const [draft, setDraft] = useState(settings.geofence ?? empty);
+  const [busy, setBusy] = useState(false); const [saved, setSaved] = useState(false); const [error, setError] = useState('');
+  const [locating, setLocating] = useState(false);
+  useEffect(() => setDraft(settings.geofence ?? empty), [settings]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function useHere() {
+    setLocating(true); setError('');
+    try {
+      const { getPosition } = await import('@/domain/geo');
+      const p = await getPosition();
+      setDraft((d) => ({ ...d, lat: Number(p.lat.toFixed(6)), lng: Number(p.lng.toFixed(6)) }));
+    } catch { setError('Could not read your location. Allow location access and try again, on-site.'); }
+    finally { setLocating(false); }
+  }
+  async function save() {
+    setBusy(true); setError(''); setSaved(false);
+    if (draft.enabled && (!draft.lat || !draft.lng)) { setError('Set the office coordinates before enabling.'); setBusy(false); return; }
+    try { await api.saveAttendanceSettings({ ...settings, geofence: { ...draft, radiusM: Math.max(20, Number(draft.radiusM) || 150), label: (draft.label || '').trim() } }); setSaved(true); setTimeout(() => setSaved(false), 2500); }
+    catch { setError('Could not save. Try again.'); } finally { setBusy(false); }
+  }
+
+  return (
+    <Card>
+      <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.3rem' }}>Office location check</div>
+      <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.8rem' }}>When on, staff can only clock in for an <b>office</b> day while physically at the office (within the radius). Work-from-home and client-site are unaffected. Staff must allow location access.</div>
+
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.5rem', fontSize: '.84rem', fontWeight: 700, marginBottom: '.9rem', cursor: 'pointer' }}>
+        <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} style={{ width: 'auto' }} />
+        Enforce office location on clock-in
+      </label>
+
+      <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <F label="Latitude"><input type="number" step="0.000001" value={draft.lat || ''} onChange={(e) => setDraft({ ...draft, lat: Number(e.target.value) })} style={{ ...inp, width: 130 }} /></F>
+        <F label="Longitude"><input type="number" step="0.000001" value={draft.lng || ''} onChange={(e) => setDraft({ ...draft, lng: Number(e.target.value) })} style={{ ...inp, width: 130 }} /></F>
+        <F label="Radius (m)"><input type="number" min={20} value={draft.radiusM} onChange={(e) => setDraft({ ...draft, radiusM: Number(e.target.value) })} style={{ ...inp, width: 100 }} /></F>
+        <Button variant="ghost" onClick={useHere} disabled={locating}>{locating ? 'Locating…' : 'Use my current location'}</Button>
+      </div>
+      <F label="Office label (optional)"><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="e.g. ACED HQ, Lagos" style={{ ...inp, marginTop: '.5rem', maxWidth: 280 }} /></F>
+      <div className="muted" style={{ fontSize: '.7rem', marginTop: '.5rem' }}>Tip: stand at the office and tap “Use my current location” to capture the coordinates. GPS accuracy is allowed for, so keep the radius generous (150 m+).</div>
+
+      {error && <div style={errStyle}>{error}</div>}
+      <div style={{ marginTop: '.9rem' }}><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save location check'}</Button><Saved on={saved} /></div>
+    </Card>
   );
 }
 
