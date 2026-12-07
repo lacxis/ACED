@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconLeaf } from '@/lib/icons';
-import { workingDaysBetween, remainingBalance, overlaps } from '@/domain/leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes } from '@/services/hooks';
@@ -95,7 +95,7 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
                   {leaves.map((r) => (
                     <tr key={r.id}><Td>{r.type}</Td><Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
                       <Td><Badge status={statusBadge(r.status)} label={leaveStatusLabel(r.status)} /></Td>
-                      <Td>{(r.status === 'pending' || r.status === 'manager_approved') && (
+                      <Td>{canWithdrawLeave(r.status) && (
                         confirmId === r.id
                           ? <span style={{ display: 'inline-flex', gap: '.5rem', alignItems: 'center' }}>
                               <button onClick={() => { cancel(r.id); setConfirmId(null); }} style={linkBtn}>Confirm</button>

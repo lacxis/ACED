@@ -57,6 +57,51 @@ export function qualitativeTemplate(): QualSection[] {
   ];
 }
 
+/** Who is acting, reduced to what the appraisal rules care about. */
+export interface AppraisalActor { uid: string; isAdmin: boolean; isExecutive: boolean; }
+
+/**
+ * Which sections of an appraisal this actor may edit RIGHT NOW. Driven purely by
+ * the current stage and the role the actor holds for THIS appraisal — never a
+ * fixed precedence, so one person who is (say) both PM and line manager acts at
+ * each stage in turn. HR sign-off falls to an executive when the appraisee is an
+ * admin (to avoid self-sign-off), otherwise to any admin.
+ */
+export function appraisalEditFlags(
+  a: Pick<Appraisal, 'stage' | 'uid' | 'pmUid' | 'lineManagerUid'>,
+  actor: AppraisalActor,
+  appraiseeIsAdmin: boolean,
+) {
+  return {
+    employee: a.stage === 'employee' && actor.uid === a.uid,
+    pm: a.stage === 'pm' && actor.uid === a.pmUid,
+    manager: a.stage === 'manager' && actor.uid === a.lineManagerUid,
+    hr: a.stage === 'hr' && (appraiseeIsAdmin ? actor.isExecutive : actor.isAdmin),
+  };
+}
+
+/** True when this actor has an action to take at the appraisal's current stage
+ *  in the review queue (the employee's own fill-in stage is shown elsewhere). */
+export function canActOnAppraisalNow(
+  a: Pick<Appraisal, 'stage' | 'uid' | 'pmUid' | 'lineManagerUid'>,
+  actor: AppraisalActor,
+  appraiseeIsAdmin: boolean,
+): boolean {
+  const f = appraisalEditFlags(a, actor, appraiseeIsAdmin);
+  return f.pm || f.manager || f.hr;
+}
+
+/** The stage an appraisal advances to on submit, skipping stages with no assignee. */
+export function nextAppraisalStage(
+  stage: AppraisalStage,
+  a: Pick<Appraisal, 'pmUid' | 'lineManagerUid'>,
+): AppraisalStage {
+  if (stage === 'employee') return a.pmUid ? 'pm' : a.lineManagerUid ? 'manager' : 'hr';
+  if (stage === 'pm') return a.lineManagerUid ? 'manager' : 'hr';
+  if (stage === 'manager') return 'hr';
+  return 'complete';
+}
+
 export const STAGE_LABEL: Record<AppraisalStage, string> = {
   employee: 'With employee', pm: 'With project manager', manager: 'With line manager',
   hr: 'With HR', complete: 'Complete',

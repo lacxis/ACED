@@ -1,5 +1,10 @@
-import type { AttendanceSettings, LeaveRequest } from '@/types';
+import type { AttendanceSettings, LeaveRequest, LeaveStatus } from '@/types';
 import { isWorkingDay } from './schedule';
+
+/** An employee may withdraw their own request until it is finally approved. */
+export function canWithdrawLeave(status: LeaveStatus): boolean {
+  return status === 'pending' || status === 'manager_approved';
+}
 
 /** Leave types and their default annual entitlements (configurable in settings). */
 export interface LeaveType { id: string; name: string; days: number; }

@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button, Modal } from '@/components/ui';
 import { businessDate } from '@/domain/time';
-import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL } from '@/domain/appraisal';
+import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL, appraisalEditFlags, nextAppraisalStage } from '@/domain/appraisal';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import type { Appraisal, AppraisalStage, Employee } from '@/types';
@@ -28,15 +28,11 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   // appraisee IS an admin, an executive (not another admin) signs off, to avoid self-sign-off.
   const appraisee = staff.find((s) => s.uid === a.uid);
   const appraiseeIsAdmin = !!appraisee?.roles?.admin;
-  const canSignOff = appraiseeIsAdmin ? !!me.roles.executive : !!me.roles.admin;
 
-  // Editability is driven by the CURRENT stage and whether the viewer holds that
-  // stage's role — never by a fixed precedence. This is what lets one person who is
-  // both (say) project manager and line manager act at each stage in turn.
-  const editEmployee = a.stage === 'employee' && me.uid === a.uid;
-  const editPm = a.stage === 'pm' && me.uid === a.pmUid;
-  const editManager = a.stage === 'manager' && me.uid === a.lineManagerUid;
-  const editHr = a.stage === 'hr' && canSignOff;
+  // Edit flags come from one pure, tested rule (see domain/appraisal).
+  const actor = { uid: me.uid, isAdmin: !!me.roles.admin, isExecutive: !!me.roles.executive };
+  const flags = appraisalEditFlags(a, actor, appraiseeIsAdmin);
+  const editEmployee = flags.employee, editPm = flags.pm, editManager = flags.manager, editHr = flags.hr;
   const anyEdit = editEmployee || editPm || editManager || editHr;
 
   const nameOf = (uid?: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : '—'; };
@@ -62,14 +58,14 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
     const today = businessDate();
     try {
       if (editEmployee) {
-        const next: AppraisalStage = draft.pmUid ? 'pm' : draft.lineManagerUid ? 'manager' : 'hr';
+        const next = nextAppraisalStage('employee', draft);
         await api.advanceAppraisal(a.uid, a.id, {
           kpis: draft.kpis, qualitative: draft.qualitative, position: draft.position, qualification: draft.qualification,
           yearsInPosition: draft.yearsInPosition, employeeComment: draft.employeeComment, submittedEmployeeAt: today,
         }, next, 'appraisal.employee_submitted');
         notifyApprovers(recipientsFor(next), 'appraisal', empName, `${empName}'s appraisal needs your input.`);
       } else if (editPm) {
-        const next: AppraisalStage = draft.lineManagerUid ? 'manager' : 'hr';
+        const next = nextAppraisalStage('pm', draft);
         await api.advanceAppraisal(a.uid, a.id, { kpis: draft.kpis, submittedPmAt: today }, next, 'appraisal.pm_submitted');
         notifyApprovers(recipientsFor(next), 'appraisal', empName, `${empName}'s appraisal needs your input.`);
       } else if (editManager) {

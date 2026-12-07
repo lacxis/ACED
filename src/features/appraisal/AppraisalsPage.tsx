@@ -4,7 +4,7 @@ import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader, Modal } from
 import { IconAward } from '@/lib/icons';
 import { canConfigure, myReports, isAppraised, seesCompanyWide } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
-import { qualitativeTemplate, STAGE_LABEL } from '@/domain/appraisal';
+import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow } from '@/domain/appraisal';
 import { parseAppraisalDocx } from '@/services/docx';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
@@ -49,14 +49,10 @@ export function AppraisalsPage() {
     const k = `${a.uid}/${a.id}`; if (seen.has(k)) return false; seen.add(k); return true;
   });
 
-  // Can I act on this appraisal AT ITS CURRENT STAGE? One gate, so a multi-role
-  // person is only ever offered the stage that is actually theirs right now.
-  const iActNow = (a: Appraisal) =>
-    a.stage === 'pm' ? user.uid === a.pmUid
-      : a.stage === 'manager' ? user.uid === a.lineManagerUid
-        : a.stage === 'hr' ? (appraiseeIsAdmin(a) ? !!user.roles.executive : !!user.roles.admin)
-          : false;
-  const toScore = pool.filter(iActNow);
+  // Can I act on this appraisal at its current stage? One gate (pure, tested), so a
+  // multi-role person is only ever offered the stage that is actually theirs now.
+  const actor = { uid: user.uid, isAdmin: !!user.roles.admin, isExecutive: !!user.roles.executive };
+  const toScore = pool.filter((a) => canActOnAppraisalNow(a, actor, appraiseeIsAdmin(a)));
 
   return (
     <>

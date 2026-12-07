@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { workingDaysBetween, remainingBalance, overlaps } from './leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave } from './leave';
 import { DEFAULT_SETTINGS } from './schedule';
 import type { LeaveRequest } from '@/types';
 
@@ -48,5 +48,17 @@ describe('overlaps', () => {
     const a = req({ id: 'a', startDate: '2026-12-02', endDate: '2026-12-04' });
     const b = req({ id: 'b', startDate: '2026-12-03', endDate: '2026-12-06', status: 'rejected' });
     expect(overlaps(a, [b])).toBe(false);
+  });
+});
+
+describe('canWithdrawLeave', () => {
+  it('allows withdrawal until finally approved', () => {
+    expect(canWithdrawLeave('pending')).toBe(true);
+    expect(canWithdrawLeave('manager_approved')).toBe(true);
+  });
+  it('blocks withdrawal once approved, rejected or already withdrawn', () => {
+    expect(canWithdrawLeave('approved')).toBe(false);
+    expect(canWithdrawLeave('rejected')).toBe(false);
+    expect(canWithdrawLeave('cancelled')).toBe(false);
   });
 });
