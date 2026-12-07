@@ -138,18 +138,17 @@ function WeekStrip({ history, leaves, settings, today }: {
 
   function cell(date: string): { color: string; label: string; h: number } {
     if (date > today || !isWorkingDay(date, settings)) return { color: 'var(--line)', label: '—', h: 18 };
-    if (leaveSet.has(date)) return { color: 'var(--ink-3)', label: 'Leave', h: 34 };
+    if (leaveSet.has(date)) return { color: 'var(--ink-3)', label: 'Leave', h: 30 };
     const rec = recMap[date] ?? null;
-    const st = deriveStatus(rec, date, settings, { dayEnded: true });
-    if (st === 'late') return { color: 'var(--amber)', label: 'Late', h: 54 };
-    if (st === 'present') {
-      const loc = rec?.workLocation;
-      return loc === 'home' ? { color: 'var(--blue)', label: 'WFH', h: 62 }
-        : loc === 'client_site' ? { color: 'var(--purple)', label: 'Client', h: 62 }
-        : { color: 'var(--green)', label: 'Office', h: 62 };
+    // At a client, or a confirmed WFH day, or clocked in AND out -> complete (green).
+    if (rec?.declared || (rec?.clockIn && rec?.clockOut)) {
+      const label = rec?.workLocation === 'client_site' ? 'Client' : rec?.workLocation === 'home' ? 'WFH' : 'Present';
+      return { color: 'var(--green)', label, h: 62 };
     }
-    if (st === 'absent') return { color: 'var(--red)', label: 'Absent', h: 26 };
-    return { color: 'var(--line)', label: '—', h: 18 };
+    // Clocked in but not out -> incomplete (orange).
+    if (rec?.clockIn && !rec?.clockOut) return { color: 'var(--orange)', label: 'No clock-out', h: 44 };
+    // Nothing recorded -> absent (grey).
+    return { color: 'var(--ink-3)', label: 'Absent', h: 26 };
   }
 
   return (

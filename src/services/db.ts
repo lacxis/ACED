@@ -179,10 +179,31 @@ export async function cancelLeave(uid: string, id: string): Promise<void> {
   await update(ref(database, P.leave(uid, id)), { status: 'cancelled' as LeaveStatus });
 }
 
-export async function decideLeave(
-  ownerUid: string, id: string, status: 'approved' | 'rejected', approvedBy: string,
-): Promise<void> {
-  await update(ref(database, P.leave(ownerUid, id)), { status, approvedBy });
+async function logAudit(action: string, detail: Record<string, unknown>): Promise<void> {
+  const node = push(child(ref(database), P.audit()));
+  const actor = auth.currentUser?.uid;
+  if (!actor) return;
+  await set(node, { actor, action, at: serverTimestamp(), detail });
+}
+
+/** Stage 1: line manager (or admin acting as manager) approves. */
+export async function managerApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
+  const at = new Date().toISOString();
+  await update(ref(database, P.leave(ownerUid, id)), { status: 'manager_approved' as LeaveStatus, managerApprovedBy: byName, managerApprovedAt: at });
+  await logAudit('leave.manager_approved', { uid: ownerUid, leaveId: id, by: byName });
+}
+
+/** Stage 2: admin (HR) gives final approval. */
+export async function adminApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
+  const at = new Date().toISOString();
+  await update(ref(database, P.leave(ownerUid, id)), { status: 'approved' as LeaveStatus, approvedBy: byName, approvedAt: at });
+  await logAudit('leave.approved', { uid: ownerUid, leaveId: id, by: byName });
+}
+
+export async function rejectLeave(ownerUid: string, id: string, byName: string): Promise<void> {
+  const at = new Date().toISOString();
+  await update(ref(database, P.leave(ownerUid, id)), { status: 'rejected' as LeaveStatus, rejectedBy: byName, rejectedAt: at });
+  await logAudit('leave.rejected', { uid: ownerUid, leaveId: id, by: byName });
 }
 
 // ---------- Attendance corrections ----------
@@ -218,6 +239,7 @@ export async function decideCorrection(
 ): Promise<void> {
   if (status === 'rejected') {
     await update(ref(database, `corrections/${ownerUid}/${id}`), { status, decidedBy });
+    await logAudit('correction.rejected', { uid: ownerUid, correctionId: id, by: decidedBy });
     return;
   }
   const corr = (await get(ref(database, `corrections/${ownerUid}/${id}`))).val() as CorrectionRequest | null;

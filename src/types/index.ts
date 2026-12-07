@@ -32,11 +32,15 @@ export interface AttendanceRecord {
   createdAt?: string;
 }
 
-export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type LeaveStatus = 'pending' | 'manager_approved' | 'approved' | 'rejected' | 'cancelled';
 export interface LeaveRequest {
   id: string; uid: string; type: string;
   startDate: string; endDate: string; days: number;
-  reason?: string; status: LeaveStatus; approvedBy?: string; createdAt: string;
+  reason?: string; status: LeaveStatus; createdAt: string;
+  // Two-stage approval: line manager first, then admin (HR). Each stage stamped for the audit trail.
+  managerApprovedBy?: string; managerApprovedAt?: string;
+  approvedBy?: string; approvedAt?: string;       // final (HR)
+  rejectedBy?: string; rejectedAt?: string;
 }
 
 export interface AttendanceSettings {

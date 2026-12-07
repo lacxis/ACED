@@ -3,11 +3,11 @@ import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, Button } from '@/components/ui';
 import { workingDaysBetween, remainingBalance, overlaps } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
-import { canApproveLeaveFor, managesPeople, seesCompanyWide, myReports } from '@/domain/permissions';
+import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, leaveApprovers } from '@/services/notify';
-import type { Employee, AttendanceSettings } from '@/types';
+import type { Employee, AttendanceSettings, LeaveRequest } from '@/types';
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
 
@@ -77,8 +77,8 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
                 <tbody>
                   {leaves.map((r) => (
                     <tr key={r.id}><Td>{r.type}</Td><Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
-                      <Td><Badge status={statusBadge(r.status)} label={cap(r.status)} /></Td>
-                      <Td>{r.status === 'pending' && <button onClick={() => cancel(r.id)} style={linkBtn}>Cancel</button>}</Td></tr>
+                      <Td><Badge status={statusBadge(r.status)} label={leaveStatusLabel(r.status)} /></Td>
+                      <Td>{(r.status === 'pending' || r.status === 'manager_approved') && <button onClick={() => cancel(r.id)} style={linkBtn}>Cancel</button>}</Td></tr>
                   ))}
                 </tbody>
               </table>
@@ -90,36 +90,48 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
   );
 }
 
-/** Shown to anyone who oversees people. Approve is gated per-request by the
- *  line-manager rule, so an executive only acts on their own reports. */
+/** Two-stage approvals: line manager first, then admin (HR). Each stage stamped. */
 function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
-  const companyWide = seesCompanyWide(me.roles);
-  const reports = myReports(me.uid, staff);
-  const reportUids = reports.map((s) => s.uid);
-  const all = useAllLeaves(companyWide);
-  const mine = useLeavesFor(companyWide ? [] : reportUids);
-  const requests = companyWide ? all.leaves : mine.leaves;
-  const loading = companyWide ? all.loading : mine.loading;
+  const isAdmin = canConfigure(me.roles);
+  const reportUids = myReports(me.uid, staff).map((s) => s.uid);
+  const all = useAllLeaves(isAdmin);
+  const mine = useLeavesFor(isAdmin ? [] : reportUids);
+  const requests = isAdmin ? all.leaves : mine.leaves;
+  const loading = isAdmin ? all.loading : mine.loading;
 
   const staffOf = (uid: string) => staff.find((x) => x.uid === uid);
   const nameOf = (uid: string) => { const s = staffOf(uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
   const myName = `${me.firstName} ${me.lastName}`;
 
-  const decide = (ownerUid: string, id: string, status: 'approved' | 'rejected') =>
-    api.decideLeave(ownerUid, id, status, myName).catch(() => {});
-  const pending = requests.filter((r) => r.status === 'pending');
+  const mgrApprove = (uid: string, id: string) => api.managerApproveLeave(uid, id, myName).catch(() => {});
+  const finalApprove = (uid: string, id: string) => api.adminApproveLeave(uid, id, myName).catch(() => {});
+  const reject = (uid: string, id: string) => api.rejectLeave(uid, id, myName).catch(() => {});
+
+  /** What this viewer can do with this request right now. */
+  function actionFor(r: LeaveRequest): 'manager' | 'final' | null {
+    const s = staffOf(r.uid);
+    const isLineMgr = !!s?.reportingManager && s.reportingManager === me.uid;
+    const hasMgr = !!s?.reportingManager && !!staffOf(s.reportingManager);
+    if (r.status === 'pending' && isLineMgr) return 'manager';
+    if (r.status === 'manager_approved' && isAdmin) return 'final';
+    if (r.status === 'pending' && isAdmin && !hasMgr) return 'final';
+    return null;
+  }
+
+  const pendingMgr = requests.filter((r) => r.status === 'pending').length;
+  const pendingHr = requests.filter((r) => r.status === 'manager_approved').length;
 
   return (
     <div style={{ marginTop: '1.4rem' }}>
       <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: '.2rem' }}>Approvals</div>
       <div className="muted" style={{ fontSize: '.78rem', marginBottom: '.9rem' }}>
-        {companyWide ? 'Requests across the company. You can approve people who report to you.' : 'Requests from your team.'}
+        {isAdmin ? 'Line managers approve first; you (HR) give final approval.' : 'Approve your team’s requests — HR then gives final sign-off.'}
       </div>
       <div className="grid-4" style={{ marginBottom: '1.05rem' }}>
-        <Tile label="Awaiting" value={String(pending.length)} sub="pending" tint="var(--amber)" />
-        <Tile label="Your reports" value={String(reportUids.length)} sub="you approve" tint="var(--blue)" />
-        <Tile label="Approved" value={String(requests.filter((r) => r.status === 'approved').length)} sub="shown" tint="var(--green)" />
-        <Tile label="Requests" value={String(requests.length)} sub="visible" tint="var(--purple)" />
+        <Tile label="With managers" value={String(pendingMgr)} sub="awaiting manager" tint="var(--amber)" />
+        <Tile label="With HR" value={String(pendingHr)} sub="awaiting final" tint="var(--blue)" />
+        <Tile label="Approved" value={String(requests.filter((r) => r.status === 'approved').length)} sub="final" tint="var(--green)" />
+        <Tile label="Rejected" value={String(requests.filter((r) => r.status === 'rejected').length)} sub="declined" tint="var(--red)" />
       </div>
       <Card>
         <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave requests</div>
@@ -128,23 +140,24 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
           : (
           <div style={{ overflowX: 'auto' }}>
             <table style={table}>
-              <thead><tr><Th>Employee</Th><Th>Type</Th><Th>Dates</Th><Th>Days</Th><Th>Status</Th><Th /></tr></thead>
+              <thead><tr><Th>Employee</Th><Th>Dates</Th><Th>Days</Th><Th>Status</Th><Th>Trail</Th><Th /></tr></thead>
               <tbody>
                 {requests.map((r) => {
-                  const canApprove = canApproveLeaveFor(me, staffOf(r.uid)?.reportingManager);
+                  const act = actionFor(r);
                   return (
                     <tr key={`${r.uid}/${r.id}`}>
-                      <Td><b style={{ fontSize: '.8rem' }}>{nameOf(r.uid)}</b></Td>
-                      <Td>{r.type}</Td><Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
-                      <Td><Badge status={statusBadge(r.status)} label={cap(r.status)} /></Td>
+                      <Td><b style={{ fontSize: '.8rem' }}>{nameOf(r.uid)}</b><div className="muted" style={{ fontSize: '.68rem' }}>{r.type}</div></Td>
+                      <Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
+                      <Td><Badge status={statusBadge(r.status)} label={leaveStatusLabel(r.status)} /></Td>
+                      <Td><Trail r={r} /></Td>
                       <Td>
-                        {r.status === 'pending' && canApprove && (
+                        {act && (
                           <div style={{ display: 'flex', gap: '.4rem' }}>
-                            <button onClick={() => decide(r.uid, r.id, 'approved')} style={{ ...pillBtn, background: 'var(--green-t)', color: 'var(--green)' }}>Approve</button>
-                            <button onClick={() => decide(r.uid, r.id, 'rejected')} style={{ ...pillBtn, background: 'var(--red-t)', color: 'var(--red)' }}>Reject</button>
+                            <button onClick={() => (act === 'manager' ? mgrApprove(r.uid, r.id) : finalApprove(r.uid, r.id))} style={{ ...pillBtn, background: 'var(--green-t)', color: 'var(--green)' }}>{act === 'final' ? 'Final approve' : 'Approve'}</button>
+                            <button onClick={() => reject(r.uid, r.id)} style={{ ...pillBtn, background: 'var(--red-t)', color: 'var(--red)' }}>Reject</button>
                           </div>
                         )}
-                        {r.status === 'pending' && !canApprove && <span className="muted" style={{ fontSize: '.7rem' }}>Not your report</span>}
+                        {!act && r.status === 'pending' && <span className="muted" style={{ fontSize: '.7rem' }}>Awaiting manager</span>}
                       </Td>
                     </tr>
                   );
@@ -154,6 +167,17 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+function Trail({ r }: { r: LeaveRequest }) {
+  return (
+    <div style={{ fontSize: '.68rem', color: 'var(--ink-3)', lineHeight: 1.5 }}>
+      {r.managerApprovedBy && <div>Mgr: {r.managerApprovedBy}</div>}
+      {r.approvedBy && <div>HR: {r.approvedBy}</div>}
+      {r.rejectedBy && <div>Rejected: {r.rejectedBy}</div>}
+      {!r.managerApprovedBy && !r.approvedBy && !r.rejectedBy && <span>—</span>}
     </div>
   );
 }
@@ -194,7 +218,8 @@ function LeaveFlow() {
   );
 }
 
-function statusBadge(s: string) { return s === 'approved' ? 'present' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late'; }
+function statusBadge(s: string) { return s === 'approved' ? 'present' : s === 'manager_approved' ? 'clocked_in' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late'; }
+function leaveStatusLabel(s: string) { return s === 'manager_approved' ? 'Pending HR' : s === 'pending' ? 'Pending manager' : cap(s); }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.74rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const input: React.CSSProperties = { width: '100%', padding: '.6rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
