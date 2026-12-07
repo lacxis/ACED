@@ -80,6 +80,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <div className="muted" style={{ fontSize: '.72rem' }}>{roleLabel(user.roles)}</div>
                 </div>
               </div>
+              {isAdmin && (
+                <NavLink to="/settings" onClick={() => setMenu(false)} className="m-menu-link">
+                  <IconCog size={17} /><span>Settings</span>
+                </NavLink>
+              )}
               <button onClick={() => { setMenu(false); signOut(); }} className="m-signout">Sign out</button>
             </div>
           </>
@@ -89,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="main"><div className="main-inner">{children}</div></main>
 
       <nav className="bottom-nav">
-        {items.filter((it) => it.to !== '/notifications').map((it) => (
+        {items.filter((it) => it.to !== '/notifications' && it.to !== '/settings').map((it) => (
           <NavLink key={it.to} to={it.to} end={it.to === '/'}
             className={({ isActive }) => (isActive ? 'active' : '')}>
             <it.icon size={21} /><span>{it.short}</span>
