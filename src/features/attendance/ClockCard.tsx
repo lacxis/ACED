@@ -3,7 +3,8 @@ import type { WorkLocation, AttendanceSettings, Employee, EarlyOut } from '@/typ
 import { businessDate, businessTime, fmt12, fmt12s, durationLabel, nowParts, hmToMinutes } from '@/domain/time';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
-import { useRecord, useSettings, useClients, useMyEarlyOut } from '@/services/hooks';
+import { approvedLeaveDates } from '@/domain/reports';
+import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, earlyOutApprovers } from '@/services/notify';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
@@ -61,6 +62,8 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   const today = businessDate();
   const { rec, loading } = useRecord(uid, today);
   const earlyOut = useMyEarlyOut(uid, today);
+  const { leaves } = useMyLeaves(uid);
+  const onLeave = approvedLeaveDates(leaves, today, today, settings).has(today);
 
   const [now, setNow] = useState(nowParts());
   useEffect(() => { const t = setInterval(() => setNow(nowParts()), 1000); return () => clearInterval(t); }, []);
@@ -109,7 +112,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   const header = (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', flexWrap: 'wrap' }}>
       <div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', color: 'rgba(255,255,255,.7)' }}>
-        {!workingToday ? 'NON-WORKING DAY' : isWfhDay(today, settings) ? 'WORK-FROM-HOME DAY' : 'OFFICE DAY'} · {today}
+        {onLeave ? 'ON LEAVE' : !workingToday ? 'NON-WORKING DAY' : isWfhDay(today, settings) ? 'WORK-FROM-HOME DAY' : 'OFFICE DAY'} · {today}
       </div>
       <div style={{ marginLeft: 'auto', fontSize: '.74rem', fontWeight: 700, background: 'rgba(255,255,255,.14)', borderRadius: 20, padding: '.24rem .7rem' }}>
         {STATUS_LABEL[status]}
@@ -118,7 +121,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   );
 
   // The big live clock, shown whenever there's timing to see.
-  const showClock = workingToday && !(rec?.declared);
+  const showClock = workingToday && !onLeave && !(rec?.declared);
   const liveClock = showClock && (
     <div style={{ textAlign: 'center', marginTop: '1.1rem' }}>
       <div className="tnum" style={{ fontSize: '2.9rem', fontWeight: 800, letterSpacing: '-.02em', lineHeight: 1 }}>{fmt12s(now.hms)}</div>
@@ -134,6 +137,8 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   let body: React.ReactNode;
   if (loading) {
     body = <div style={{ marginTop: '1.3rem', color: 'rgba(255,255,255,.7)' }}>Loading your day…</div>;
+  } else if (onLeave) {
+    body = <Confirmed label="On approved leave" sub="Enjoy your time off — there's nothing to clock in today." />;
   } else if (rec?.declared && rec.workLocation === 'home') {
     body = <Confirmed label="Working from home" sub="Marked present for today — no clock-out needed." />;
   } else if (rec?.declared && rec.workLocation === 'client_site') {

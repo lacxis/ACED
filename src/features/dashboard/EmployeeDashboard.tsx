@@ -26,7 +26,8 @@ export function EmployeeDashboard() {
 
   const iClockIn = clocksIn(user.roles);
   const companyWide = seesCompanyWide(user.roles);
-  const status = deriveStatus(rec, today, settings, { dayEnded: false });
+  const onLeaveToday = approvedLeaveDates(leaves, today, today, settings).has(today);
+  const status = deriveStatus(rec, today, settings, { dayEnded: false, onApprovedLeave: onLeaveToday });
   const clockedIn = !!rec?.clockIn && !rec?.clockOut;
   const done = !!rec?.clockOut;
   const working = isWorkingDay(today, settings);
@@ -50,13 +51,15 @@ export function EmployeeDashboard() {
         <div className="hero">
           <div style={{ flex: 1 }}>
             <h2 style={{ fontWeight: 800, fontSize: '1.4rem' }}>
-              {done ? 'Done for today' : clockedIn ? "You're clocked in"
+              {onLeaveToday ? 'On leave today'
+                : done ? 'Done for today' : clockedIn ? "You're clocked in"
                 : rec?.declared ? (rec.workLocation === 'home' ? 'Working from home' : 'At a client')
                 : !working ? 'Rest day'
                 : 'Ready to start'}
             </h2>
             <p style={{ color: 'rgba(255,255,255,.78)', fontSize: '.86rem', marginTop: '.4rem' }}>
-              {done ? `Worked ${fmt12(rec!.clockIn)} – ${fmt12(rec!.clockOut)}.`
+              {onLeaveToday ? 'Enjoy your time off — nothing to record today.'
+                : done ? `Worked ${fmt12(rec!.clockIn)} – ${fmt12(rec!.clockOut)}.`
                 : clockedIn ? 'Have a good one. Clock out from the Attendance tab when you finish.'
                 : rec?.declared ? (rec.workLocation === 'home' ? 'Marked present for today — enjoy your work-from-home day.' : `Recorded at ${rec.clientRef?.clientId ?? 'a client'} today.`)
                 : !working ? 'Enjoy your day off — nothing to record today.'
