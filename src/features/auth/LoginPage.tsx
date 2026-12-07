@@ -48,7 +48,7 @@ export function LoginPage() {
           Office, work-from-home and client-site — recognised accurately, every working day.
         </p>
       </div>
-      <div style={{ background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2.6rem' }}>
+      <div style={{ background: 'var(--card)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2.6rem' }}>
         <form onSubmit={submit} style={{ width: '100%', maxWidth: 350 }}>
           <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--navy)', marginBottom: '1.2rem' }}>ACED</div>
           <h2 style={{ fontWeight: 800, fontSize: '1.5rem' }}>{mode === 'signin' ? 'Welcome back' : 'Create your account'}</h2>

@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import { Avatar } from '@/components/ui';
-import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward } from '@/lib/icons';
+import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon } from '@/lib/icons';
 import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, myReports } from '@/domain/permissions';
 import { useStaff, useApprovalCount } from '@/services/hooks';
 
@@ -28,8 +29,11 @@ function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[]
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
+  const { theme, toggle } = useTheme();
   const { staff } = useStaff();
   const [menu, setMenu] = useState(false);
+  const themeLabel = theme === 'dark' ? 'Light mode' : 'Dark mode';
+  const ThemeIcon = theme === 'dark' ? IconSun : IconMoon;
   if (!user) return null;
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const items = navFor(user.roles, manages);
@@ -49,13 +53,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             <it.icon size={20} /><span>{it.label}</span>
           </NavLink>
         ))}
+        <button onClick={toggle} className="theme-toggle" title={themeLabel}>
+          <ThemeIcon size={17} /><span>{themeLabel}</span>
+        </button>
         <div className="user">
           <Avatar name={`${user.firstName} ${user.lastName}`} size={28} />
           <div style={{ fontSize: '.78rem', fontWeight: 700, lineHeight: 1.2 }}>
             {user.firstName}
             <small style={{ display: 'block', fontWeight: 500, color: 'var(--ink-3)', fontSize: '.66rem' }}>{roleLabel(user.roles)}</small>
           </div>
-          <button onClick={signOut} title="Sign out" style={{ marginLeft: 'auto', background: 'none', border: 0, color: 'var(--ink-3)', fontSize: '1rem' }}>⎋</button>
+          <button onClick={signOut} title="Sign out" style={{ marginLeft: 'auto', background: 'none', border: 0, color: 'var(--ink-3)', fontSize: '1rem', cursor: 'pointer' }}>⎋</button>
         </div>
       </aside>
 
@@ -85,6 +92,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <IconCog size={17} /><span>Settings</span>
                 </NavLink>
               )}
+              <button onClick={toggle} className="m-menu-link" style={{ border: 0, cursor: 'pointer', textAlign: 'left' }}>
+                <ThemeIcon size={17} /><span>{themeLabel}</span>
+              </button>
               <button onClick={() => { setMenu(false); signOut(); }} className="m-signout">Sign out</button>
             </div>
           </>
