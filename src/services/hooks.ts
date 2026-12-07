@@ -123,7 +123,10 @@ export function useAllAppraisals(enabled: boolean) {
   const [loading, setLoading] = useState(enabled);
   useEffect(() => {
     if (!enabled) { setAppraisals([]); setLoading(false); return; }
-    return api.subscribeAllAppraisals((a) => { setAppraisals(a); setLoading(false); });
+    return api.subscribeAllAppraisals(
+      (a) => { setAppraisals(a); setLoading(false); },
+      () => { setAppraisals([]); setLoading(false); },
+    );
   }, [enabled]);
   return { appraisals, loading };
 }

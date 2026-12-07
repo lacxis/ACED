@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Button } from '@/components/ui';
-import { canConfigure, myReports, isAppraised } from '@/domain/permissions';
+import { canConfigure, myReports, isAppraised, seesCompanyWide } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { qualitativeTemplate, STAGE_LABEL } from '@/domain/appraisal';
 import { parseAppraisalDocx } from '@/services/docx';
@@ -25,20 +25,37 @@ export function AppraisalsPage() {
   const { user } = useAuth();
   const { staff } = useStaff();
   const isHR = user ? canConfigure(user.roles) : false;
-  const reportUids = useMemo(() => (user ? myReports(user.uid, staff).map((s) => s.uid) : []), [user, staff]);
+  const companyWide = user ? seesCompanyWide(user.roles) : false; // admin or executive
+  const reportUids = useMemo(() => (user && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : []), [user, companyWide, staff]);
 
   const my = useMyAppraisals(user?.uid ?? '');
-  const pmItems = usePmAppraisals(user?.uid ?? '', !!user).filter((a) => a.stage === 'pm');
-  const mgrItems = useManagerAppraisals(reportUids).filter((a) => a.stage === 'manager');
-  const hrAll = useAllAppraisals(isHR);
+  // Company-wide roles (admin/exec) read the whole collection; everyone else only
+  // their own PM assignments and their direct reports.
+  const all = useAllAppraisals(companyWide);
+  const pmItems = usePmAppraisals(user?.uid ?? '', !!user && !companyWide);
+  const mgrItems = useManagerAppraisals(reportUids);
 
   const [open, setOpen] = useState<Appraisal | null>(null);
   const [assigning, setAssigning] = useState(false);
   if (!user) return null;
 
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
-  const toScore = [...pmItems, ...mgrItems];
-  const hrPending = hrAll.appraisals.filter((a) => a.stage === 'hr');
+  const appraiseeIsAdmin = (a: Appraisal) => !!staff.find((s) => s.uid === a.uid)?.roles?.admin;
+
+  // Pool of appraisals this person can see, de-duplicated.
+  const seen = new Set<string>();
+  const pool = (companyWide ? all.appraisals : [...pmItems, ...mgrItems]).filter((a) => {
+    const k = `${a.uid}/${a.id}`; if (seen.has(k)) return false; seen.add(k); return true;
+  });
+
+  // Can I act on this appraisal AT ITS CURRENT STAGE? One gate, so a multi-role
+  // person is only ever offered the stage that is actually theirs right now.
+  const iActNow = (a: Appraisal) =>
+    a.stage === 'pm' ? user.uid === a.pmUid
+      : a.stage === 'manager' ? user.uid === a.lineManagerUid
+        : a.stage === 'hr' ? (appraiseeIsAdmin(a) ? !!user.roles.executive : !!user.roles.admin)
+          : false;
+  const toScore = pool.filter(iActNow);
 
   return (
     <>
@@ -52,13 +69,7 @@ export function AppraisalsPage() {
 
       {toScore.length > 0 && (
         <Section title="Awaiting your input">
-          {toScore.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta="Score" />)}
-        </Section>
-      )}
-
-      {isHR && hrPending.length > 0 && (
-        <Section title="Awaiting HR sign-off">
-          {hrPending.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta="Sign off" />)}
+          {toScore.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta={a.stage === 'hr' ? 'Sign off' : 'Score'} />)}
         </Section>
       )}
 
@@ -68,11 +79,11 @@ export function AppraisalsPage() {
           : my.appraisals.map((a) => <Row key={a.id} a={a} who="You" onOpen={() => setOpen(a)} cta={a.stage === 'employee' ? 'Fill in' : 'View'} />)}
       </Section>
 
-      {isHR && (
+      {companyWide && (
         <Section title="All appraisals">
-          {hrAll.loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-            : hrAll.appraisals.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>None started yet.</div>
-            : hrAll.appraisals.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta="Open" />)}
+          {all.loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
+            : all.appraisals.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>None started yet.</div>
+            : all.appraisals.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta="Open" />)}
         </Section>
       )}
 

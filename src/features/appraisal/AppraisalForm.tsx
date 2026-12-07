@@ -1,6 +1,5 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button } from '@/components/ui';
-import { canConfigure } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL } from '@/domain/appraisal';
 import * as api from '@/services/db';
@@ -25,14 +24,19 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const isHR = canConfigure(me.roles);
-  const roleHere: 'employee' | 'pm' | 'manager' | 'hr' | 'viewer' =
-    me.uid === a.uid ? 'employee' : me.uid === a.pmUid ? 'pm' : me.uid === a.lineManagerUid ? 'manager' : isHR ? 'hr' : 'viewer';
+  // The person being appraised. HR/Admin are appraised like anyone else; when the
+  // appraisee IS an admin, an executive (not another admin) signs off, to avoid self-sign-off.
+  const appraisee = staff.find((s) => s.uid === a.uid);
+  const appraiseeIsAdmin = !!appraisee?.roles?.admin;
+  const canSignOff = appraiseeIsAdmin ? !!me.roles.executive : !!me.roles.admin;
 
-  const editEmployee = roleHere === 'employee' && a.stage === 'employee';
-  const editPm = roleHere === 'pm' && a.stage === 'pm';
-  const editManager = roleHere === 'manager' && a.stage === 'manager';
-  const editHr = roleHere === 'hr' && a.stage === 'hr';
+  // Editability is driven by the CURRENT stage and whether the viewer holds that
+  // stage's role — never by a fixed precedence. This is what lets one person who is
+  // both (say) project manager and line manager act at each stage in turn.
+  const editEmployee = a.stage === 'employee' && me.uid === a.uid;
+  const editPm = a.stage === 'pm' && me.uid === a.pmUid;
+  const editManager = a.stage === 'manager' && me.uid === a.lineManagerUid;
+  const editHr = a.stage === 'hr' && canSignOff;
   const anyEdit = editEmployee || editPm || editManager || editHr;
 
   const nameOf = (uid?: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : '—'; };
@@ -48,7 +52,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   function recipientsFor(stage: AppraisalStage): Employee[] {
     if (stage === 'pm' && draft.pmUid) return staff.filter((s) => s.uid === draft.pmUid);
     if (stage === 'manager' && draft.lineManagerUid) return staff.filter((s) => s.uid === draft.lineManagerUid);
-    if (stage === 'hr') return staff.filter((s) => s.roles?.admin);
+    if (stage === 'hr') return appraiseeIsAdmin ? staff.filter((s) => s.roles?.executive) : staff.filter((s) => s.roles?.admin);
     if (stage === 'complete') return staff.filter((s) => s.uid === draft.uid);
     return [];
   }

@@ -74,11 +74,12 @@
     },
 
     "appraisals": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true)",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid)",
         "$id": {
           ".read": "auth != null && data.child('pmUid').val() === auth.uid",
-          ".write": "auth != null && ( root.child('roles').child(auth.uid).child('admin').val() === true || auth.uid === $uid || data.child('pmUid').val() === auth.uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid )",
+          ".write": "auth != null && ( root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true || auth.uid === $uid || data.child('pmUid').val() === auth.uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid )",
           ".validate": "newData.hasChildren(['uid','stage'])"
         }
       }

@@ -343,14 +343,14 @@ export function subscribeMyAppraisals(uid: string, cb: (a: Appraisal[]) => void)
   return onValue(ref(database, apprOf(uid)), (s) => cb(toApprList(uid, s.val())));
 }
 
-/** All appraisals, flattened — HR/admin only. */
-export function subscribeAllAppraisals(cb: (a: Appraisal[]) => void): Unsub {
+/** All appraisals, flattened — admins and executives only. */
+export function subscribeAllAppraisals(cb: (a: Appraisal[]) => void, onError?: (e: Error) => void): Unsub {
   return onValue(ref(database, 'appraisals'), (s) => {
     const byUser: Record<string, Record<string, Omit<Appraisal, 'id' | 'uid'>>> = s.val() ?? {};
     const all: Appraisal[] = [];
     for (const uid of Object.keys(byUser)) all.push(...toApprList(uid, byUser[uid]));
     cb(all);
-  });
+  }, (e) => onError?.(e));
 }
 
 /** A line manager's reports' appraisals. */
