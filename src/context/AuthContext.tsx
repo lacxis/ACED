@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  signOut as fbSignOut, type User as FbUser,
+  sendPasswordResetEmail, signOut as fbSignOut, type User as FbUser,
 } from 'firebase/auth';
 import type { Employee } from '@/types';
 import { auth } from '@/firebase/config';
@@ -16,6 +16,7 @@ interface AuthState {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (firstName: string, lastName: string, email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   completeProfile: (p: { firstName: string; lastName: string; department: string; position: string }) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -76,10 +77,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await saveProfile(fbUser.uid, { ...p, email: fbUser.email ?? '', status: 'active' });
   }
 
+  async function resetPassword(email: string) {
+    try { await sendPasswordResetEmail(auth, email.trim()); }
+    catch (err) { throw new Error(friendly(err)); }
+  }
+
   async function signOut() { await fbSignOut(auth); }
 
   return (
-    <Ctx.Provider value={{ user, fbUser, status, loading: status === 'loading', signIn, signUp, completeProfile, signOut }}>
+    <Ctx.Provider value={{ user, fbUser, status, loading: status === 'loading', signIn, signUp, completeProfile, resetPassword, signOut }}>
       {children}
     </Ctx.Provider>
   );

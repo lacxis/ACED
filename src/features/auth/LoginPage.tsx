@@ -6,7 +6,7 @@ import { IconArrow } from '@/lib/icons';
 type Mode = 'signin' | 'signup';
 
 export function LoginPage() {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, resetPassword } = useAuth();
   const [mode, setMode] = useState<Mode>('signin');
   const [firstName, setFirst] = useState('');
   const [lastName, setLast] = useState('');
@@ -14,7 +14,15 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
+
+  async function forgot() {
+    setError(''); setInfo('');
+    if (!email.trim()) { setError('Enter your email above first, then tap “Forgot password”.'); return; }
+    try { await resetPassword(email); setInfo('Password reset link sent — check your email inbox.'); }
+    catch (e) { setError((e as Error).message); }
+  }
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
@@ -75,7 +83,15 @@ export function LoginPage() {
             </button>
           </div>
 
+          {mode === 'signin' && (
+            <div style={{ textAlign: 'right', marginTop: '.5rem' }}>
+              <button type="button" onClick={forgot} style={{ background: 'none', border: 0, color: 'var(--ink-2)', fontSize: '.74rem', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>
+                Forgot password?
+              </button>
+            </div>
+          )}
           {error && <p style={{ color: 'var(--red)', fontSize: '.78rem', marginTop: '.8rem' }}>{error}</p>}
+          {info && <p style={{ color: 'var(--green)', fontSize: '.78rem', marginTop: '.8rem' }}>{info}</p>}
 
           <div style={{ marginTop: '1rem' }}>
             <Button full disabled={busy}>
