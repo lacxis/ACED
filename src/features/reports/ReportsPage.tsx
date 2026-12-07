@@ -79,6 +79,40 @@ export function ReportsPage() {
         <Tile label="Leave days" value={String(totals.leaveDays)} sub="approved" tint="var(--purple)" />
       </div>
 
+      {!loading && rows.length > 0 && (totals.office + totals.wfh + totals.client + totals.leaveDays + totals.absent) > 0 && (
+        <Card style={{ marginBottom: '1.05rem' }}>
+          <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Where the month went</div>
+          <StackedBar segments={[
+            { label: 'Office', value: totals.office, color: 'var(--green)' },
+            { label: 'WFH', value: totals.wfh, color: 'var(--blue)' },
+            { label: 'Client', value: totals.client, color: 'var(--teal)' },
+            { label: 'Leave', value: totals.leaveDays, color: 'var(--purple)' },
+            { label: 'Absent', value: totals.absent, color: 'var(--red)' },
+          ]} />
+        </Card>
+      )}
+
+      {!loading && rows.length > 0 && (
+        <Card style={{ marginBottom: '1.05rem' }}>
+          <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Attendance by person</div>
+          <div style={{ display: 'grid', gap: '.6rem' }}>
+            {[...rows].sort((a, b) => rate(b.stats.present, b.stats.absent) - rate(a.stats.present, a.stats.absent)).map(({ s, stats }) => {
+              const r = rate(stats.present, stats.absent);
+              const c = r >= 90 ? 'var(--green)' : r >= 75 ? 'var(--amber)' : 'var(--red)';
+              return (
+                <div key={s.uid} style={{ display: 'flex', alignItems: 'center', gap: '.7rem' }}>
+                  <div style={{ width: 120, flexShrink: 0, fontSize: '.78rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.firstName} {s.lastName}</div>
+                  <div style={{ flex: 1, height: 10, borderRadius: 20, background: 'var(--soft)', overflow: 'hidden' }}>
+                    <div style={{ width: `${r}%`, height: '100%', background: c, borderRadius: 20, transition: 'width .6s ease' }} />
+                  </div>
+                  <div className="tnum" style={{ width: 40, textAlign: 'right', fontSize: '.78rem', fontWeight: 700 }}>{r}%</div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
       <Card>
         <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Per employee</div>
         {loading ? <SkeletonList rows={4} />
@@ -104,6 +138,26 @@ export function ReportsPage() {
           Counts cover working days from the 1st to {to === today ? 'today' : 'month end'}. Days on approved leave are excluded from present/absent.
         </div>
       </Card>
+    </>
+  );
+}
+
+function StackedBar({ segments }: { segments: { label: string; value: number; color: string }[] }) {
+  const total = segments.reduce((a, s) => a + s.value, 0) || 1;
+  return (
+    <>
+      <div style={{ display: 'flex', height: 18, borderRadius: 20, overflow: 'hidden', background: 'var(--soft)' }}>
+        {segments.filter((s) => s.value > 0).map((s) => (
+          <div key={s.label} style={{ width: `${(s.value / total) * 100}%`, background: s.color, transition: 'width .6s ease' }} title={`${s.label}: ${s.value}`} />
+        ))}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem 1rem', marginTop: '.8rem' }}>
+        {segments.map((s) => (
+          <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', fontSize: '.74rem', fontWeight: 600, color: 'var(--ink-2)' }}>
+            <span style={{ width: 9, height: 9, borderRadius: 3, background: s.color }} />{s.label} <b style={{ color: 'var(--ink)' }}>{s.value}</b>
+          </span>
+        ))}
+      </div>
     </>
   );
 }
