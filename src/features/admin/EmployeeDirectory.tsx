@@ -206,7 +206,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
 
   return (
     <div style={overlay} onClick={onClose}>
-      <div style={drawer} onClick={(ev) => ev.stopPropagation()}>
+      <div style={drawer} className="drawer-panel" onClick={(ev) => ev.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '.7rem', marginBottom: '1rem' }}>
           <IconUsers size={20} />
           <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>Edit employee</div>
@@ -283,5 +283,5 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
 
 function F({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.73rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const inp: React.CSSProperties = { width: '100%', padding: '.58rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
-const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(10,15,34,.45)', zIndex: 50, display: 'flex', justifyContent: 'flex-end' };
+const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(10,15,34,.5)', backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', zIndex: 50, display: 'flex', justifyContent: 'flex-end' };
 const drawer: React.CSSProperties = { width: 'min(440px, 100%)', height: '100%', background: 'var(--card)', padding: '1.3rem', overflowY: 'auto', boxShadow: '-20px 0 50px rgba(0,0,0,.2)' };

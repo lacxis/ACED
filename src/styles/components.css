@@ -56,6 +56,34 @@ input[type="checkbox"] { accent-color: var(--orange); }
   .m-menu-link:hover { background: var(--line); }
 }
 
+/* ---- Modal ---- */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center;
+  align-items: flex-start; overflow-y: auto; padding: 1rem;
+  background: rgba(10,15,34,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  animation: aced-fade .18s ease both;
+}
+.modal-sheet {
+  width: 100%; margin: auto; position: relative;
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+  padding: 1.35rem; box-shadow: var(--sh-hover);
+  animation: aced-pop .24s cubic-bezier(.2,.7,.3,1) both;
+}
+.modal-close {
+  position: absolute; top: .9rem; right: .95rem; z-index: 2;
+  width: 32px; height: 32px; border-radius: 10px; border: 0; cursor: pointer;
+  background: var(--soft); color: var(--ink-2); font-size: 1.3rem; line-height: 1;
+  display: flex; align-items: center; justify-content: center; transition: background var(--tr), color var(--tr);
+}
+.modal-close:hover { background: var(--line); color: var(--ink); }
+@keyframes aced-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes aced-pop { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.drawer-panel { animation: aced-slide-in .26s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes aced-slide-in { from { transform: translateX(28px); opacity: .4; } to { transform: translateX(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay, .modal-sheet, .drawer-panel { animation: none; }
+}
+
 /* ---- Loading skeletons ---- */
 .skeleton {
   position: relative; overflow: hidden;

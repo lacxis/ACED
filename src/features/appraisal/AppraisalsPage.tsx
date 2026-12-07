@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
+import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader, Modal } from '@/components/ui';
 import { IconAward } from '@/lib/icons';
 import { canConfigure, myReports, isAppraised, seesCompanyWide } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
@@ -171,11 +171,9 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
   }
 
   return (
-    <div style={overlay} onClick={onClose}>
-      <div style={sheet} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: '1rem' }}>
+    <Modal onClose={onClose} width={760}>
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: '1rem', paddingRight: '2rem' }}>
           <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>Start an appraisal</div>
-          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 0, fontSize: '1.4rem', color: 'var(--ink-3)', cursor: 'pointer' }}>×</button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem' }}>
@@ -222,14 +220,11 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={send} disabled={busy}>{busy ? 'Starting…' : 'Send to employee'}</Button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
 function L({ label, children }: { label: string; children: React.ReactNode }) {
   return <div><div style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.25rem' }}>{label}</div>{children}</div>;
 }
-const overlay: CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(10,15,34,.5)', zIndex: 60, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', overflowY: 'auto', padding: '1rem' };
-const sheet: CSSProperties = { width: 'min(760px, 100%)', background: 'var(--card)', borderRadius: 18, padding: '1.3rem', margin: 'auto' };
 const inp: CSSProperties = { width: '100%', padding: '.5rem .65rem', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.82rem', color: 'var(--ink)' };

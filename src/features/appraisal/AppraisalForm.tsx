@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { Card, Badge, Button } from '@/components/ui';
+import { Card, Badge, Button, Modal } from '@/components/ui';
 import { businessDate } from '@/domain/time';
 import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL } from '@/domain/appraisal';
 import * as api from '@/services/db';
@@ -94,12 +94,10 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
     : editManager ? 'Submit to HR' : editHr ? 'Complete & send to employee' : '';
 
   return (
-    <div style={overlay} onClick={onClose}>
-      <div style={sheet} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.3rem' }}>
+    <Modal onClose={onClose} width={860}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.3rem', paddingRight: '2rem' }}>
           <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>Appraisal — {empName}</div>
           <Badge status={a.stage === 'complete' ? 'present' : 'late'} label={STAGE_LABEL[a.stage]} />
-          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 0, fontSize: '1.4rem', color: 'var(--ink-3)', cursor: 'pointer' }}>×</button>
         </div>
         <div className="muted" style={{ fontSize: '.78rem', marginBottom: '1rem' }}>{draft.cycleName} · {draft.period || '—'}</div>
 
@@ -192,8 +190,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
           <Button variant="ghost" onClick={onClose}>{anyEdit ? 'Cancel' : 'Close'}</Button>
           {anyEdit && <Button onClick={submit} disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -218,8 +215,6 @@ function AreaList({ label, items, editable, onChange }: { label: string; items: 
   );
 }
 
-const overlay: CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(10,15,34,.5)', zIndex: 60, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', overflowY: 'auto', padding: '1rem' };
-const sheet: CSSProperties = { width: 'min(860px, 100%)', background: 'var(--card)', borderRadius: 18, padding: '1.3rem', margin: 'auto' };
 const sectionTitle: CSSProperties = { fontWeight: 800, fontSize: '.9rem', marginBottom: '.7rem' };
 const lbl: CSSProperties = { fontSize: '.7rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.25rem' };
 const inp: CSSProperties = { width: '100%', padding: '.5rem .65rem', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.82rem', color: 'var(--ink)' };

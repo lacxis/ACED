@@ -1,4 +1,4 @@
-import type { ReactNode, CSSProperties, ComponentType } from 'react';
+import { useEffect, type ReactNode, type CSSProperties, type ComponentType } from 'react';
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const ini = name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -68,6 +68,26 @@ export function Tile({ label, value, sub, tint }: { label: string; value: string
       <div style={{ fontWeight: 800, fontSize: '1.85rem', marginTop: '.5rem', letterSpacing: '-.02em' }}>{value}</div>
       {sub && <div style={{ fontSize: '.73rem', marginTop: '.42rem', color: 'var(--ink-3)', fontWeight: 600 }}>{sub}</div>}
     </Card>
+  );
+}
+
+/** A centred modal sheet: blurred backdrop, entrance animation, Esc-to-close, scroll-lock. */
+export function Modal({ children, onClose, width = 720 }: { children: ReactNode; onClose: () => void; width?: number }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-sheet" style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+        {children}
+      </div>
+    </div>
   );
 }
 
