@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement } from '@/types';
+import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
@@ -109,6 +109,43 @@ export function useApprovalCount(companyWide: boolean, reportUids: string[], isA
   const corr = useAllCorrections(isAdmin);
   const leaves = companyWide ? all.leaves : scoped.leaves;
   return leaves.filter((l) => l.status === 'pending').length + corr.corrections.filter((c) => c.status === 'pending').length;
+}
+
+export function useMyAppraisals(uid: string) {
+  const [appraisals, setAppraisals] = useState<Appraisal[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => api.subscribeMyAppraisals(uid, (a) => { setAppraisals(a); setLoading(false); }), [uid]);
+  return { appraisals, loading };
+}
+
+export function useAllAppraisals(enabled: boolean) {
+  const [appraisals, setAppraisals] = useState<Appraisal[]>([]);
+  const [loading, setLoading] = useState(enabled);
+  useEffect(() => {
+    if (!enabled) { setAppraisals([]); setLoading(false); return; }
+    return api.subscribeAllAppraisals((a) => { setAppraisals(a); setLoading(false); });
+  }, [enabled]);
+  return { appraisals, loading };
+}
+
+export function useManagerAppraisals(reportUids: string[]) {
+  const key = reportUids.join(',');
+  const [appraisals, setAppraisals] = useState<Appraisal[]>([]);
+  useEffect(() => {
+    if (!reportUids.length) { setAppraisals([]); return; }
+    return api.subscribeManagerAppraisals(reportUids, setAppraisals);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return appraisals;
+}
+
+export function usePmAppraisals(pmUid: string, enabled: boolean) {
+  const [appraisals, setAppraisals] = useState<Appraisal[]>([]);
+  useEffect(() => {
+    if (!enabled || !pmUid) { setAppraisals([]); return; }
+    return api.subscribePmAppraisals(pmUid, setAppraisals);
+  }, [pmUid, enabled]);
+  return appraisals;
 }
 
 export function useAnnouncements() {

@@ -1,6 +1,6 @@
 import type { Employee } from '@/types';
 
-export type NotifyKind = 'leave' | 'correction';
+export type NotifyKind = 'leave' | 'correction' | 'appraisal';
 
 /** Best-effort email to an approver via the Netlify function. Never throws —
  *  a failed/absent mail setup must not block submitting the request. */

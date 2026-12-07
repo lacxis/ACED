@@ -5,7 +5,7 @@ import {
 import { db, auth } from '@/firebase/config';
 import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest, LeaveStatus,
-  AttendanceSettings, CorrectionRequest, Announcement,
+  AttendanceSettings, CorrectionRequest, Announcement, Appraisal, AppraisalStage,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
@@ -326,6 +326,82 @@ export async function postAnnouncement(draft: Omit<Announcement, 'id'>): Promise
 }
 export async function deleteAnnouncement(id: string): Promise<void> {
   await set(ref(database, `announcements/${id}`), null);
+}
+
+// ---------- Appraisals ----------
+
+const apprPath = (uid: string, id: string) => `appraisals/${uid}/${id}`;
+const apprOf = (uid: string) => `appraisals/${uid}`;
+const apprIndex = (pmUid: string) => `appraisalIndex/${pmUid}`;
+
+function toApprList(uid: string, val: Record<string, Omit<Appraisal, 'id' | 'uid'>> | null): Appraisal[] {
+  if (!val) return [];
+  return Object.entries(val).map(([id, a]) => ({ ...a, id, uid } as Appraisal));
+}
+
+export function subscribeMyAppraisals(uid: string, cb: (a: Appraisal[]) => void): Unsub {
+  return onValue(ref(database, apprOf(uid)), (s) => cb(toApprList(uid, s.val())));
+}
+
+/** All appraisals, flattened — HR/admin only. */
+export function subscribeAllAppraisals(cb: (a: Appraisal[]) => void): Unsub {
+  return onValue(ref(database, 'appraisals'), (s) => {
+    const byUser: Record<string, Record<string, Omit<Appraisal, 'id' | 'uid'>>> = s.val() ?? {};
+    const all: Appraisal[] = [];
+    for (const uid of Object.keys(byUser)) all.push(...toApprList(uid, byUser[uid]));
+    cb(all);
+  });
+}
+
+/** A line manager's reports' appraisals. */
+export function subscribeManagerAppraisals(reportUids: string[], cb: (a: Appraisal[]) => void): Unsub {
+  const buckets: Record<string, Appraisal[]> = {};
+  const emit = () => cb(Object.values(buckets).flat());
+  const unsubs = reportUids.map((uid) => onValue(ref(database, apprOf(uid)), (s) => { buckets[uid] = toApprList(uid, s.val()); emit(); }));
+  return () => unsubs.forEach((u) => u());
+}
+
+/** A project manager's assigned appraisals (via the index), live per appraisal. */
+export function subscribePmAppraisals(pmUid: string, cb: (a: Appraisal[]) => void): Unsub {
+  const subs: Record<string, Unsub> = {};
+  const data: Record<string, Appraisal> = {};
+  const emit = () => cb(Object.values(data));
+  const indexUnsub = onValue(ref(database, apprIndex(pmUid)), (s) => {
+    const idx: Record<string, string> = s.val() ?? {};
+    for (const emp of Object.keys(subs)) if (!(emp in idx)) { subs[emp](); delete subs[emp]; delete data[emp]; }
+    for (const [emp, cid] of Object.entries(idx)) {
+      if (subs[emp]) continue;
+      subs[emp] = onValue(ref(database, apprPath(emp, cid)), (snap) => {
+        const v = snap.val();
+        if (v) data[emp] = { ...v, id: cid, uid: emp }; else delete data[emp];
+        emit();
+      });
+    }
+    emit();
+  });
+  return () => { indexUnsub(); Object.values(subs).forEach((u) => u()); };
+}
+
+export async function createAppraisal(a: Appraisal): Promise<void> {
+  const { id, uid } = a;
+  const updates: Record<string, unknown> = { [apprPath(uid, id)]: a };
+  if (a.pmUid) updates[`appraisalIndex/${a.pmUid}/${uid}`] = id;
+  await update(ref(database), updates);
+  await logAudit('appraisal.created', { uid, cycle: id });
+}
+
+export async function saveAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) if (v !== undefined) clean[k] = v;
+  await update(ref(database, apprPath(uid, id)), clean);
+}
+
+/** Move to the next stage, stamp it, and log the audit entry. */
+export async function advanceAppraisal(
+  uid: string, id: string, patch: Partial<Appraisal>, toStage: AppraisalStage, action: string,
+): Promise<void> {
+  await saveAppraisal(uid, id, { ...patch, stage: toStage });
+  await logAudit(action, { uid, cycle: id, stage: toStage });
 }
 
 // ---------- Audit (append-only) ----------

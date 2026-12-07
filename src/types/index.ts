@@ -62,3 +62,40 @@ export interface CorrectionRequest {
   decidedBy?: string;
   createdAt: string;
 }
+
+// ---------- Appraisals (quarterly performance review) ----------
+
+/** Who still has the form. employee → pm → manager → hr → complete. */
+export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'hr' | 'complete';
+
+/** A Section-2 key-result row, scored 0–5 by staff, project manager and line manager. */
+export interface KpiRow { kra: string; kpi: string; target: string; staff?: number; pm?: number; manager?: number; }
+/** A Section-3 qualitative item, scored 0–5 by staff and line manager. */
+export interface QualItem { item: string; staff?: number; manager?: number; }
+export interface QualSection { key: string; title: string; items: QualItem[]; }
+
+export interface Appraisal {
+  id: string;            // = cycle id, e.g. "2026-Q4"
+  uid: string;           // employee
+  cycleName: string;     // e.g. "Q4 2026"
+  period: string;        // e.g. "July to November 2026"
+  stage: AppraisalStage;
+  // participants
+  pmUid?: string;
+  lineManagerUid?: string;
+  hrUid?: string;
+  // personal (prefilled from profile where known)
+  position?: string; qualification?: string; yearsInPosition?: string;
+  // scored content
+  kpis: KpiRow[];
+  qualitative: QualSection[];
+  // line-manager narrative
+  strengths?: string[]; improvements?: string[];
+  employeeComment?: string;
+  lineManagerRecommendation?: string;
+  hrSignOff?: string;
+  // outcome
+  finalScore?: number; finalGrade?: string;
+  createdAt: string;
+  submittedEmployeeAt?: string; submittedPmAt?: string; submittedManagerAt?: string; completedAt?: string;
+}

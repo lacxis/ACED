@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar } from '@/components/ui';
-import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart } from '@/lib/icons';
+import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward } from '@/lib/icons';
 import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, myReports } from '@/domain/permissions';
 import { useStaff, useApprovalCount } from '@/services/hooks';
 
@@ -19,6 +19,7 @@ function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[]
     items.push({ to: '/directory', icon: IconUsers, label: 'Directory', short: 'People' });
   }
   items.push({ to: '/leave', icon: IconLeaf, label: 'Leave', short: 'Leave' });
+  items.push({ to: '/appraisals', icon: IconAward, label: 'Appraisals', short: 'Appraise' });
   if (manages || seesCompanyWide(roles)) items.push({ to: '/reports', icon: IconChart, label: 'Reports', short: 'Reports' });
   items.push({ to: '/notifications', icon: IconBell, label: 'Notifications', short: 'Alerts' });
   if (canConfigure(roles)) items.push({ to: '/settings', icon: IconCog, label: 'Settings', short: 'Settings' });

@@ -10,6 +10,7 @@ import { EmployeeDirectory } from '@/features/admin/EmployeeDirectory';
 import { SettingsPage } from '@/features/admin/SettingsPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
 
 function Shell() {
   const { user, status } = useAuth();
@@ -25,6 +26,7 @@ function Shell() {
         <Route path="/attendance" element={<AttendancePage />} />
         <Route path="/directory" element={<EmployeeDirectory />} />
         <Route path="/leave" element={<LeavePage />} />
+        <Route path="/appraisals" element={<AppraisalsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
