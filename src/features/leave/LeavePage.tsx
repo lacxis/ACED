@@ -50,9 +50,24 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
   return (
     <>
       <div className="grid-3" style={{ marginBottom: '1.05rem' }}>
-        {leaveTypes.slice(0, 3).map((t) => (
-          <Tile key={t.id} label={t.name} value={String(remainingBalance(t.days, leaves, t.name))} sub={`of ${t.days} days left`} tint="var(--orange)" />
-        ))}
+        {leaveTypes.slice(0, 3).map((t) => {
+          const left = remainingBalance(t.days, leaves, t.name);
+          const used = Math.max(0, t.days - left);
+          const pct = t.days ? Math.round((left / t.days) * 100) : 0;
+          const tint = pct <= 20 ? 'var(--red)' : pct <= 50 ? 'var(--amber)' : 'var(--green)';
+          return (
+            <Card key={t.id}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <span style={{ fontSize: '.78rem', color: 'var(--ink-2)', fontWeight: 700 }}>{t.name}</span>
+                <span className="muted" style={{ fontSize: '.7rem' }}>{used}/{t.days} used</span>
+              </div>
+              <div style={{ fontWeight: 800, fontSize: '1.85rem', letterSpacing: '-.02em', margin: '.35rem 0 .5rem' }}>{left}<span style={{ fontSize: '.8rem', fontWeight: 700, color: 'var(--ink-3)' }}> left</span></div>
+              <div style={{ height: 7, borderRadius: 20, background: 'var(--soft)', overflow: 'hidden' }}>
+                <div style={{ width: `${pct}%`, height: '100%', background: tint, borderRadius: 20, transition: 'width .6s ease' }} />
+              </div>
+            </Card>
+          );
+        })}
       </div>
       <div className="row">
         <Card style={{ flex: 1 }}>

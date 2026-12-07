@@ -114,13 +114,22 @@ export function EmployeeDashboard() {
         <Card>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave balance</div>
           <div className="grid-3">
-            {leaveTypes.slice(0, 3).map((t) => (
-              <div key={t.id} style={{ textAlign: 'center' }}>
-                <div style={{ fontWeight: 800, fontSize: '1.6rem' }}>{remainingBalance(t.days, leaves, t.name)}</div>
-                <div style={{ fontSize: '.78rem', fontWeight: 700, marginTop: '.2rem' }}>{t.name}</div>
-                <small className="muted">days left</small>
-              </div>
-            ))}
+            {leaveTypes.slice(0, 3).map((t) => {
+              const left = remainingBalance(t.days, leaves, t.name);
+              const pct = t.days ? Math.round((left / t.days) * 100) : 0;
+              const tint = pct <= 20 ? 'var(--red)' : pct <= 50 ? 'var(--amber)' : 'var(--green)';
+              return (
+                <div key={t.id}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '.3rem' }}>
+                    <span style={{ fontSize: '.78rem', fontWeight: 700 }}>{t.name}</span>
+                    <span className="muted" style={{ fontSize: '.72rem' }}><b style={{ color: 'var(--ink)' }}>{left}</b>/{t.days}</span>
+                  </div>
+                  <div style={{ height: 7, borderRadius: 20, background: 'var(--soft)', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: tint, borderRadius: 20, transition: 'width .6s ease' }} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </Card>
       </div>
