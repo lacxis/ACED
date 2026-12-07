@@ -14,6 +14,12 @@ import { AppraisalForm } from './AppraisalForm';
 import type { Appraisal, Employee, KpiRow } from '@/types';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || 'cycle';
+const QUARTERS = [
+  { q: 'Q1', range: 'January to March' },
+  { q: 'Q2', range: 'April to June' },
+  { q: 'Q3', range: 'July to September' },
+  { q: 'Q4', range: 'October to December' },
+];
 
 export function AppraisalsPage() {
   const { user } = useAuth();
@@ -107,7 +113,14 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
   const [cycleName, setCycleName] = useState('');
   const [period, setPeriod] = useState('');
   const [pmUid, setPmUid] = useState('');
+  const [periodEdited, setPeriodEdited] = useState(false);
   const [kpis, setKpis] = useState<KpiRow[]>([]);
+  const cycleOptions = useMemo(() => { const y = new Date().getFullYear(); return [y, y + 1].flatMap((yr) => QUARTERS.map((x) => `${x.q} ${yr}`)); }, []);
+  const periodOptions = useMemo(() => { const y = new Date().getFullYear(); return [y, y + 1].flatMap((yr) => QUARTERS.map((x) => `${x.range} ${yr}`)); }, []);
+  function onCycle(v: string) {
+    setCycleName(v);
+    if (!periodEdited) { const m = v.trim().match(/^Q([1-4])\s+(\d{4})$/i); if (m) setPeriod(`${QUARTERS[+m[1] - 1].range} ${m[2]}`); }
+  }
   const [parsed, setParsed] = useState<{ position?: string; qualification?: string; yearsInPosition?: string }>({});
   const [parsing, setParsing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -161,8 +174,14 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem' }}>
           <L label="Employee"><select value={empUid} onChange={(e) => setEmpUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
           <L label="Project manager"><select value={pmUid} onChange={(e) => setPmUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => s.uid !== empUid).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
-          <L label="Cycle name"><input value={cycleName} onChange={(e) => setCycleName(e.target.value)} placeholder="Q4 2026" style={inp} /></L>
-          <L label="Period being appraised"><input value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="July to November 2026" style={inp} /></L>
+          <L label="Cycle name">
+            <input list="apprCycleOpts" value={cycleName} onChange={(e) => onCycle(e.target.value)} placeholder="Q4 2026" style={inp} />
+            <datalist id="apprCycleOpts">{cycleOptions.map((o) => <option key={o} value={o} />)}</datalist>
+          </L>
+          <L label="Period being appraised">
+            <input list="apprPeriodOpts" value={period} onChange={(e) => { setPeriod(e.target.value); setPeriodEdited(true); }} placeholder="July to September 2026" style={inp} />
+            <datalist id="apprPeriodOpts">{periodOptions.map((o) => <option key={o} value={o} />)}</datalist>
+          </L>
         </div>
         {emp && <div className="muted" style={{ fontSize: '.74rem', marginTop: '.5rem' }}>Line manager: {staff.find((s) => s.uid === emp.reportingManager) ? `${staff.find((s) => s.uid === emp.reportingManager)!.firstName} ${staff.find((s) => s.uid === emp.reportingManager)!.lastName}` : 'none set — it will go straight to HR'}</div>}
 
