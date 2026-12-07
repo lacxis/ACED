@@ -170,9 +170,27 @@ export function LeavePage() {
         <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>Leave</div>
         <div style={{ color: 'var(--ink-2)', fontSize: '.8rem', marginTop: 3 }}>Apply for your own leave{manages ? ", and review your team’s requests." : ' and track your balances.'}</div>
       </div>
+      <LeaveFlow />
       <MyLeave me={user} staff={staff} settings={settings} />
       {manages && <ApprovalQueue me={user} staff={staff} />}
     </>
+  );
+}
+
+function LeaveFlow() {
+  const steps = ['You request', 'Line manager or admin reviews', 'Approved or rejected', 'Balance updates'];
+  return (
+    <Card style={{ marginBottom: '1.05rem' }}>
+      <div style={{ fontWeight: 800, fontSize: '.84rem', marginBottom: '.7rem' }}>How approval works</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.4rem', flexWrap: 'wrap' }}>
+        {steps.map((s, i) => (
+          <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem' }}>
+            <span style={{ fontSize: '.74rem', fontWeight: 700, padding: '.35rem .7rem', borderRadius: 20, background: i === steps.length - 1 ? 'var(--green-t)' : 'var(--soft)', color: i === steps.length - 1 ? 'var(--green)' : 'var(--ink)' }}>{s}</span>
+            {i < steps.length - 1 && <span style={{ color: 'var(--ink-3)', fontWeight: 700 }}>→</span>}
+          </span>
+        ))}
+      </div>
+    </Card>
   );
 }
 

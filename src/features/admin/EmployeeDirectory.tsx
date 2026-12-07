@@ -19,6 +19,7 @@ export function EmployeeDirectory() {
   const { staff, loading } = useStaff();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Employee | null>(null);
+  const [view, setView] = useState<'grid' | 'org'>('grid');
   if (!user) return null;
 
   const isAdmin = canConfigure(user.roles);
@@ -46,6 +47,18 @@ export function EmployeeDirectory() {
         </div>
       )}
 
+      <div style={{ display: 'inline-flex', gap: '.3rem', background: 'var(--soft)', padding: '.25rem', borderRadius: 11, marginBottom: '1.05rem' }}>
+        {(['grid', 'org'] as const).map((v) => (
+          <button key={v} onClick={() => setView(v)} style={{
+            border: 0, borderRadius: 9, padding: '.4rem .9rem', fontWeight: 700, fontSize: '.76rem', cursor: 'pointer',
+            background: view === v ? 'var(--card)' : 'transparent', color: view === v ? 'var(--ink)' : 'var(--ink-2)',
+            boxShadow: view === v ? 'var(--sh)' : 'none',
+          }}>{v === 'grid' ? 'Directory' : 'Reporting lines'}</button>
+        ))}
+      </div>
+
+      {view === 'org' ? <OrgChart staff={scope} /> : (
+      <>
       <div style={{ position: 'relative', marginBottom: '1.05rem', maxWidth: 360 }}>
         <span style={{ position: 'absolute', left: 12, top: 11, color: 'var(--ink-3)' }}><IconSearch size={16} /></span>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people"
@@ -83,9 +96,68 @@ export function EmployeeDirectory() {
           ))}
         </div>
       )}
+      </>
+      )}
 
       {editing && <Editor employee={editing} staff={staff} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Reporting lines: each line manager with their direct reports, plus the unassigned. */
+function OrgChart({ staff }: { staff: Employee[] }) {
+  const byId = (uid: string) => staff.find((s) => s.uid === uid);
+  const reportsOf = (uid: string) => staff.filter((s) => s.reportingManager === uid);
+  const managerUids = Array.from(new Set(staff.map((s) => s.reportingManager).filter((m): m is string => !!m && !!byId(m))));
+  const unassigned = staff.filter((s) => !s.reportingManager);
+
+  if (!managerUids.length) {
+    return (
+      <Card>
+        <div style={{ fontWeight: 800, fontSize: '.9rem', marginBottom: '.5rem' }}>No reporting lines yet</div>
+        <div className="muted" style={{ fontSize: '.8rem' }}>
+          Assign a line manager to each person (Edit a profile in the Directory) and the structure will appear here.
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <div style={{ display: 'grid', gap: '1.05rem' }}>
+      {managerUids.map((muid) => {
+        const m = byId(muid)!;
+        return (
+          <Card key={muid}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '.7rem', marginBottom: '.8rem' }}>
+              <Avatar name={`${m.firstName} ${m.lastName}`} size={42} />
+              <div><div style={{ fontWeight: 800, fontSize: '.9rem' }}>{m.firstName} {m.lastName}</div><div className="muted" style={{ fontSize: '.72rem' }}>{m.position || 'Line manager'} · {reportsOf(muid).length} report{reportsOf(muid).length !== 1 ? 's' : ''}</div></div>
+            </div>
+            <div style={{ display: 'grid', gap: '.4rem', paddingLeft: '.6rem', borderLeft: '2px solid var(--line)' }}>
+              {reportsOf(muid).map((r) => (
+                <div key={r.uid} style={{ display: 'flex', alignItems: 'center', gap: '.55rem' }}>
+                  <span style={{ width: 14, height: 2, background: 'var(--line)' }} />
+                  <Avatar name={`${r.firstName} ${r.lastName}`} size={28} />
+                  <span style={{ fontSize: '.8rem', fontWeight: 600 }}>{r.firstName} {r.lastName}</span>
+                  <span className="muted" style={{ fontSize: '.72rem' }}>{r.position}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })}
+      {unassigned.length > 0 && (
+        <Card>
+          <div style={{ fontWeight: 800, fontSize: '.86rem', marginBottom: '.6rem' }}>No line manager</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem' }}>
+            {unassigned.map((s) => (
+              <span key={s.uid} style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', background: 'var(--soft)', borderRadius: 20, padding: '.25rem .6rem .25rem .3rem' }}>
+                <Avatar name={`${s.firstName} ${s.lastName}`} size={24} />
+                <span style={{ fontSize: '.76rem', fontWeight: 600 }}>{s.firstName} {s.lastName}</span>
+              </span>
+            ))}
+          </div>
+        </Card>
+      )}
+    </div>
   );
 }
 

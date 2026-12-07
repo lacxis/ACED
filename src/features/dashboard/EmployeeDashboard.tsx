@@ -5,7 +5,9 @@ import { clocksIn, seesCompanyWide } from '@/domain/permissions';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
 import { remainingBalance } from '@/domain/leave';
+import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes } from '@/services/hooks';
+import type { AttendanceRecord, LeaveRequest, AttendanceSettings } from '@/types';
 
 const LOC_LABEL = { office: 'Office', home: 'Work from home', client_site: 'Client site' } as const;
 
@@ -83,6 +85,12 @@ export function EmployeeDashboard() {
         </div>
       )}
 
+      {iClockIn && (
+        <div style={{ marginTop: '1.05rem' }}>
+          <WeekStrip history={history} leaves={leaves} settings={settings} today={today} />
+        </div>
+      )}
+
       <div style={{ marginTop: '1.05rem' }}>
         <Card>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave balance</div>
@@ -113,4 +121,55 @@ function daysBetweenInclusive(a: string, b: string): string[] {
   const cur = new Date(`${a}T12:00:00Z`); const end = new Date(`${b}T12:00:00Z`);
   while (cur <= end) { out.push(cur.toISOString().slice(0, 10)); cur.setUTCDate(cur.getUTCDate() + 1); }
   return out;
+}
+function addDays(dateStr: string, n: number): string {
+  const d = new Date(`${dateStr}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+function WeekStrip({ history, leaves, settings, today }: {
+  history: { date: string; rec: AttendanceRecord }[]; leaves: LeaveRequest[]; settings: AttendanceSettings; today: string;
+}) {
+  const monday = mondayOf(today);
+  const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
+  const recMap: Record<string, AttendanceRecord> = Object.fromEntries(history.map((h) => [h.date, h.rec]));
+  const leaveSet = approvedLeaveDates(leaves, days[0], days[4], settings);
+
+  function cell(date: string): { color: string; label: string; h: number } {
+    if (date > today || !isWorkingDay(date, settings)) return { color: 'var(--line)', label: '—', h: 18 };
+    if (leaveSet.has(date)) return { color: 'var(--ink-3)', label: 'Leave', h: 34 };
+    const rec = recMap[date] ?? null;
+    const st = deriveStatus(rec, date, settings, { dayEnded: true });
+    if (st === 'late') return { color: 'var(--amber)', label: 'Late', h: 54 };
+    if (st === 'present') {
+      const loc = rec?.workLocation;
+      return loc === 'home' ? { color: 'var(--blue)', label: 'WFH', h: 62 }
+        : loc === 'client_site' ? { color: 'var(--purple)', label: 'Client', h: 62 }
+        : { color: 'var(--green)', label: 'Office', h: 62 };
+    }
+    if (st === 'absent') return { color: 'var(--red)', label: 'Absent', h: 26 };
+    return { color: 'var(--line)', label: '—', h: 18 };
+  }
+
+  return (
+    <Card>
+      <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>This week</div>
+      <div style={{ display: 'flex', gap: '.5rem' }}>
+        {days.map((date, i) => {
+          const c = cell(date);
+          const isToday = date === today;
+          return (
+            <div key={date} style={{ flex: 1, textAlign: 'center' }}>
+              <div style={{ height: 66, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                <div style={{ width: '58%', height: c.h, background: c.color, borderRadius: 8, transition: 'height .5s ease', outline: isToday ? '2px solid var(--orange)' : 'none', outlineOffset: 2 }} title={c.label} />
+              </div>
+              <div style={{ fontSize: '.68rem', fontWeight: 800, marginTop: '.4rem', color: isToday ? 'var(--orange)' : 'var(--ink-2)' }}>{DOW[i]}</div>
+              <div style={{ fontSize: '.6rem', color: 'var(--ink-3)' }}>{c.label}</div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
 }
