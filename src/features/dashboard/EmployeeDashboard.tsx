@@ -141,15 +141,18 @@ function WeekStrip({ history, todayRec, leaves, settings, today }: {
 
   function cell(date: string): { color: string; label: string; h: number } {
     if (date > today || !isWorkingDay(date, settings)) return { color: 'var(--line)', label: '—', h: 18 };
-    if (leaveSet.has(date)) return { color: 'var(--ink-3)', label: 'Leave', h: 30 };
     const rec = recMap[date] ?? null;
+    // Actual attendance wins over a leave marker — if the person worked that day,
+    // show the work, not "Leave".
     // At a client, or a confirmed WFH day, or clocked in AND out -> complete (green).
     if (rec?.declared || (rec?.clockIn && rec?.clockOut)) {
       const label = rec?.workLocation === 'client_site' ? 'Client' : rec?.workLocation === 'home' ? 'WFH' : 'Present';
       return { color: 'var(--green)', label, h: 62 };
     }
-    // Clocked in but not out -> incomplete (orange).
-    if (rec?.clockIn && !rec?.clockOut) return { color: 'var(--orange)', label: 'No clock-out', h: 44 };
+    // Clocked in but not out yet -> in progress (orange). Turns green at clock-out.
+    if (rec?.clockIn && !rec?.clockOut) return { color: 'var(--orange)', label: 'Clocked in', h: 44 };
+    // On approved leave (and not working) -> leave.
+    if (leaveSet.has(date)) return { color: 'var(--ink-3)', label: 'Leave', h: 30 };
     // Nothing recorded -> absent (grey).
     return { color: 'var(--ink-3)', label: 'Absent', h: 26 };
   }

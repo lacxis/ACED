@@ -33,7 +33,7 @@ export function Badge({ status, label }: { status: string; label: string }) {
 
 export function Card({ children, style, className }: { children: ReactNode; style?: CSSProperties; className?: string }) {
   return (
-    <div className={className ? `rise ${className}` : 'rise'} style={{
+    <div className={`rise card-hover${className ? ` ${className}` : ''}`} style={{
       background: 'var(--card)', borderRadius: 'var(--r)', border: '1px solid var(--line)',
       boxShadow: 'var(--sh)', padding: '1.2rem', ...style,
     }}>{children}</div>
@@ -59,15 +59,8 @@ export function Button({ children, variant = 'primary', onClick, full, disabled,
 }) {
   const primary = variant === 'primary';
   return (
-    <button onClick={onClick} disabled={disabled} type={type} style={{
-      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '.45rem',
-      fontWeight: 700, fontSize: '.83rem', padding: '.62rem 1.05rem', borderRadius: 13, border: 0,
-      width: full ? '100%' : undefined, cursor: disabled ? 'default' : 'pointer',
-      opacity: disabled ? 0.65 : 1,
-      background: primary ? 'linear-gradient(135deg,var(--orange),var(--orange-2))' : 'var(--card)',
-      color: primary ? '#fff' : 'var(--ink)',
-      boxShadow: primary ? '0 7px 16px rgba(240,122,26,.3)' : 'none',
-      borderWidth: primary ? 0 : 1, borderStyle: 'solid', borderColor: 'var(--line)',
-    }}>{children}</button>
+    <button onClick={onClick} disabled={disabled} type={type}
+      className={`btn ${primary ? 'btn-primary' : 'btn-ghost'}`}
+      style={{ width: full ? '100%' : undefined }}>{children}</button>
   );
 }

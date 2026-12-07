@@ -1,0 +1,79 @@
+/* Shared interactive polish — hover, focus, motion. Lifts every screen at once. */
+
+/* ---- Buttons ---- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  font-family: inherit; font-weight: 700; font-size: .83rem;
+  padding: .62rem 1.05rem; border-radius: 13px; border: 1px solid transparent;
+  cursor: pointer; transition: transform var(--tr), box-shadow var(--tr), background var(--tr), filter var(--tr);
+  will-change: transform;
+}
+.btn-primary {
+  color: #fff; border: 0;
+  background: linear-gradient(135deg, var(--orange), var(--orange-2));
+  box-shadow: var(--sh-orange);
+}
+.btn-ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--sh-sm); }
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 22px rgba(240,122,26,.38); filter: saturate(1.05); }
+  .btn-ghost:hover:not(:disabled) { transform: translateY(-1px); background: var(--soft); box-shadow: var(--sh); }
+}
+.btn:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.btn:disabled { opacity: .6; cursor: default; }
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* ---- Cards: gentle lift on hover (desktop pointers only) ---- */
+@media (hover: hover) {
+  .card-hover { transition: transform var(--tr), box-shadow var(--tr); }
+  .card-hover:hover { transform: translateY(-2px); box-shadow: var(--sh-hover); }
+}
+
+/* ---- Form controls: consistent focus ring ---- */
+input, select, textarea { transition: border-color var(--tr), box-shadow var(--tr), background var(--tr); }
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--orange); box-shadow: var(--ring);
+}
+input[type="checkbox"] { accent-color: var(--orange); }
+
+/* ---- Sidebar nav hover ---- */
+@media (hover: hover) {
+  .nav-item { transition: background var(--tr), color var(--tr); }
+  .nav-item:not(.active):hover { background: var(--soft); color: var(--ink); }
+}
+
+/* ---- Bottom nav: active indicator + tap feedback ---- */
+.bottom-nav a { position: relative; transition: color var(--tr); }
+.bottom-nav a svg { transition: transform var(--tr); }
+.bottom-nav a.active svg { transform: translateY(-1px) scale(1.08); }
+.bottom-nav a.active::before {
+  content: ''; position: absolute; top: -1px; left: 50%; transform: translateX(-50%);
+  width: 20px; height: 3px; border-radius: 0 0 3px 3px; background: var(--orange);
+}
+.bottom-nav a:active { transform: scale(.94); }
+
+/* ---- Links / chips hover ---- */
+@media (hover: hover) {
+  .m-menu-link:hover { background: var(--line); }
+}
+
+/* ---- Text selection ---- */
+::selection { background: rgba(240,122,26,.22); }
+
+/* ---- Refined scrollbars (desktop) ---- */
+@media (hover: hover) {
+  * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background: var(--line); border-radius: 20px; border: 3px solid var(--canvas); }
+  *::-webkit-scrollbar-thumb:hover { background: var(--ink-3); }
+  *::-webkit-scrollbar-track { background: transparent; }
+}
+
+/* ---- Staggered entrance for grids of cards ---- */
+.grid-3 > .rise:nth-child(2), .grid-4 > .rise:nth-child(2) { animation-delay: .04s; }
+.grid-3 > .rise:nth-child(3), .grid-4 > .rise:nth-child(3) { animation-delay: .08s; }
+.grid-3 > .rise:nth-child(4), .grid-4 > .rise:nth-child(4) { animation-delay: .12s; }
+.grid-3 > .rise:nth-child(5), .grid-4 > .rise:nth-child(5) { animation-delay: .16s; }
+.grid-3 > .rise:nth-child(6), .grid-4 > .rise:nth-child(6) { animation-delay: .20s; }
+@media (prefers-reduced-motion: reduce) {
+  .grid-3 > .rise, .grid-4 > .rise { animation-delay: 0s !important; }
+}
