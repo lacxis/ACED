@@ -202,7 +202,7 @@ export function LeavePage() {
 }
 
 function LeaveFlow() {
-  const steps = ['You request', 'Line manager or admin reviews', 'Approved or rejected', 'Balance updates'];
+  const steps = ['You request', 'Line manager approves', 'HR approves', 'Balance updates'];
   return (
     <Card style={{ marginBottom: '1.05rem' }}>
       <div style={{ fontWeight: 800, fontSize: '.84rem', marginBottom: '.7rem' }}>How approval works</div>
@@ -214,6 +214,7 @@ function LeaveFlow() {
           </span>
         ))}
       </div>
+      <div className="muted" style={{ fontSize: '.72rem', marginTop: '.6rem' }}>Both stages are required. A rejection at either stage stops the request. If you have no line manager, it goes straight to HR.</div>
     </Card>
   );
 }
