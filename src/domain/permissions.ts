@@ -16,6 +16,9 @@ export const hasRole = (roles: RoleSet, r: Role) => roles[r] === true;
 /** Everyone clocks in unless they are an executive. */
 export const clocksIn = (roles: RoleSet) => !roles.executive;
 
+/** Everyone is appraised except executives (HR/Admin included). */
+export const isAppraised = (roles: RoleSet) => !roles.executive;
+
 export const isAdmin = (roles: RoleSet) => !!roles.admin;
 
 /** Company-wide visibility: admins (read-write) and executives (read-only). */
