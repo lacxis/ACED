@@ -1,4 +1,4 @@
-import type { ReactNode, CSSProperties } from 'react';
+import type { ReactNode, CSSProperties, ComponentType } from 'react';
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const ini = name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -50,6 +50,46 @@ export function Tile({ label, value, sub, tint }: { label: string; value: string
       <div style={{ fontWeight: 800, fontSize: '1.85rem', marginTop: '.5rem', letterSpacing: '-.02em' }}>{value}</div>
       {sub && <div style={{ fontSize: '.73rem', marginTop: '.42rem', color: 'var(--ink-3)', fontWeight: 600 }}>{sub}</div>}
     </Card>
+  );
+}
+
+/** A friendly empty state: soft icon badge, title, hint and an optional action. */
+export function EmptyState({ icon: Icon, title, hint, action }: {
+  icon?: ComponentType<{ size?: number }>; title: string; hint?: string; action?: ReactNode;
+}) {
+  return (
+    <div style={{ textAlign: 'center', padding: '2.2rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '.5rem' }}>
+      {Icon && (
+        <div style={{ width: 52, height: 52, borderRadius: 16, background: 'var(--soft)', color: 'var(--ink-3)', display: 'grid', placeItems: 'center', marginBottom: '.2rem' }}>
+          <Icon size={24} />
+        </div>
+      )}
+      <div style={{ fontWeight: 800, fontSize: '.95rem', color: 'var(--ink)' }}>{title}</div>
+      {hint && <div style={{ fontSize: '.8rem', color: 'var(--ink-3)', maxWidth: '32ch', lineHeight: 1.5 }}>{hint}</div>}
+      {action && <div style={{ marginTop: '.5rem' }}>{action}</div>}
+    </div>
+  );
+}
+
+/** A shimmering placeholder block for loading states. */
+export function Skeleton({ h = 14, w = '100%', r = 8, style }: { h?: number | string; w?: number | string; r?: number; style?: CSSProperties }) {
+  return <span className="skeleton" style={{ display: 'block', height: h, width: w, borderRadius: r, ...style }} />;
+}
+
+/** A few skeleton rows standing in for a list/table while it loads. */
+export function SkeletonList({ rows = 3 }: { rows?: number }) {
+  return (
+    <div style={{ display: 'grid', gap: '.8rem' }}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}>
+          <Skeleton h={38} w={38} r={11} />
+          <div style={{ flex: 1, display: 'grid', gap: '.4rem' }}>
+            <Skeleton h={12} w={`${55 + (i % 3) * 12}%`} />
+            <Skeleton h={10} w={`${30 + (i % 2) * 15}%`} />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

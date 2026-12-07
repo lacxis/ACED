@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
-import { Card, Badge, Button } from '@/components/ui';
+import { Card, Badge, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { IconBrief, IconClock } from '@/lib/icons';
 import { businessDate, fmt12 } from '@/domain/time';
 import { useMyCorrections, useAllCorrections, useAllEarlyOut, useEarlyOutFor } from '@/services/hooks';
 import { seesCompanyWide, myReports } from '@/domain/permissions';
@@ -104,8 +105,8 @@ export function CorrectionQueue({ me, staff }: { me: Employee; staff: Employee[]
         Approving a request updates that day's record. {pending.length} awaiting review.
       </div>
       <Card>
-        {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-          : corrections.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No correction requests.</div>
+        {loading ? <SkeletonList rows={2} />
+          : corrections.length === 0 ? <EmptyState icon={IconBrief} title="No correction requests" hint="Requests to fix a day’s times will appear here for review." />
           : (
           <div style={{ overflowX: 'auto' }}>
             <table style={table}>
@@ -157,7 +158,7 @@ export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }
         Approving lets the person clock out before close of work today. {pending.length} awaiting review.
       </div>
       <Card>
-        {items.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No early clock-out requests.</div> : (
+        {items.length === 0 ? <EmptyState icon={IconClock} title="No early clock-out requests" hint="When someone asks to leave before 5pm, it shows up here." /> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={table}>
               <thead><tr><Th>Employee</Th><Th>Day</Th><Th>Reason</Th><Th>Status</Th><Th /></tr></thead>

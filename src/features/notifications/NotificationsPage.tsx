@@ -1,7 +1,8 @@
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Button, Badge } from '@/components/ui';
+import { Card, Button, Badge, EmptyState, SkeletonList } from '@/components/ui';
+import { IconBell } from '@/lib/icons';
 import { managesPeople, seesCompanyWide, canConfigure, myReports } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import {
@@ -111,8 +112,8 @@ function Announcements({ isAdmin, authorName }: { isAdmin: boolean; authorName: 
         </div>
       )}
 
-      {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-        : announcements.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No announcements yet.</div>
+      {loading ? <SkeletonList rows={2} />
+        : announcements.length === 0 ? <EmptyState icon={IconBell} title="No announcements" hint="Company announcements will show up here." />
         : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '.7rem' }}>
           {announcements.map((a) => (

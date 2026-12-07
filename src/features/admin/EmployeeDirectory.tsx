@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Avatar, Button } from '@/components/ui';
+import { Card, Avatar, Button, EmptyState, SkeletonList } from '@/components/ui';
 import { canConfigure, roleLabel, seesCompanyWide, myReports } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 import * as api from '@/services/db';
@@ -76,8 +76,8 @@ export function EmployeeDirectory() {
         )}
       </div>
 
-      {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-        : list.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No people to show yet.</div>
+      {loading ? <div className="grid-3">{[0, 1, 2].map((i) => <Card key={i}><SkeletonList rows={1} /></Card>)}</div>
+        : list.length === 0 ? <Card><EmptyState icon={IconUsers} title={query ? 'No matches' : 'No people yet'} hint={query ? 'Try a different search.' : 'New staff appear here once they create an account from the sign-in screen.'} /></Card>
         : (
         <div className="grid-3">
           {list.map((s) => (

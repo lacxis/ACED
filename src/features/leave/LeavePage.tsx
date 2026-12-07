@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Tile, Button } from '@/components/ui';
+import { Card, Badge, Tile, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
@@ -68,8 +69,8 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
         </Card>
         <Card style={{ flex: 1.3 }}>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>My requests</div>
-          {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-            : leaves.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No leave requests yet.</div>
+          {loading ? <SkeletonList rows={2} />
+            : leaves.length === 0 ? <EmptyState icon={IconLeaf} title="No leave requests yet" hint="Apply above and you’ll be able to track approvals here." />
             : (
             <div style={{ overflowX: 'auto' }}>
               <table style={table}>
@@ -135,8 +136,8 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
       </div>
       <Card>
         <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave requests</div>
-        {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-          : requests.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No requests to review.</div>
+        {loading ? <SkeletonList rows={2} />
+          : requests.length === 0 ? <EmptyState icon={IconLeaf} title="Nothing to review" hint="Leave requests from your team will appear here for approval." />
           : (
           <div style={{ overflowX: 'auto' }}>
             <table style={table}>

@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Button } from '@/components/ui';
+import { Card, Badge, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { IconAward } from '@/lib/icons';
 import { canConfigure, myReports, isAppraised, seesCompanyWide } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { qualitativeTemplate, STAGE_LABEL } from '@/domain/appraisal';
@@ -74,15 +75,15 @@ export function AppraisalsPage() {
       )}
 
       <Section title="My appraisals">
-        {my.loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-          : my.appraisals.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>You have no appraisals yet.</div>
+        {my.loading ? <Card><SkeletonList rows={2} /></Card>
+          : my.appraisals.length === 0 ? <Card><EmptyState icon={IconAward} title="No appraisals yet" hint="When HR starts your quarterly review, it will appear here for you to fill in." /></Card>
           : my.appraisals.map((a) => <Row key={a.id} a={a} who="You" onOpen={() => setOpen(a)} cta={a.stage === 'employee' ? 'Fill in' : 'View'} />)}
       </Section>
 
       {companyWide && (
         <Section title="All appraisals">
-          {all.loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-            : all.appraisals.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>None started yet.</div>
+          {all.loading ? <Card><SkeletonList rows={3} /></Card>
+            : all.appraisals.length === 0 ? <Card><EmptyState icon={IconAward} title="No appraisals started" hint="Use “Start an appraisal” to upload a form and send it to an employee." /></Card>
             : all.appraisals.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta="Open" />)}
         </Section>
       )}

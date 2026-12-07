@@ -56,6 +56,20 @@ input[type="checkbox"] { accent-color: var(--orange); }
   .m-menu-link:hover { background: var(--line); }
 }
 
+/* ---- Loading skeletons ---- */
+.skeleton {
+  position: relative; overflow: hidden;
+  background: var(--soft);
+}
+.skeleton::after {
+  content: ''; position: absolute; inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.14), transparent);
+  animation: aced-shimmer 1.3s infinite;
+}
+@keyframes aced-shimmer { 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
+
 /* ---- Text selection ---- */
 ::selection { background: rgba(240,122,26,.22); }
 

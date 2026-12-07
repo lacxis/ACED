@@ -1,12 +1,12 @@
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Tile } from '@/components/ui';
+import { Card, Badge, Tile, EmptyState, SkeletonList } from '@/components/ui';
 import { ClockCard } from './ClockCard';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { fmt12, durationLabel, businessDate } from '@/domain/time';
 import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canConfigure } from '@/domain/permissions';
 import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
 import { MyCorrections, CorrectionQueue, EarlyOutQueue } from './Corrections';
-import { IconPin, IconHome, IconBrief } from '@/lib/icons';
+import { IconPin, IconHome, IconBrief, IconClock, IconUsers } from '@/lib/icons';
 import type { WorkLocation, Employee, AttendanceSettings, AttendanceRecord } from '@/types';
 
 function LocationCell({ loc }: { loc: WorkLocation }) {
@@ -20,8 +20,8 @@ function MyHistory({ uid, settings }: { uid: string; settings: AttendanceSetting
   return (
     <Card>
       <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Recent attendance</div>
-      {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-        : history.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No attendance recorded yet. Clock in above to start.</div>
+      {loading ? <SkeletonList rows={3} />
+        : history.length === 0 ? <EmptyState icon={IconClock} title="No attendance yet" hint="Clock in above and your days will start showing up here." />
         : (
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
@@ -77,8 +77,8 @@ function Register({ me, staff, settings }: { me: Employee; staff: Employee[]; se
           <div style={{ fontWeight: 800, fontSize: '.96rem' }}>{companyWide ? "Today's register" : 'My team today'}</div>
           {isReadOnly(me.roles) && <span className="muted" style={{ fontSize: '.7rem', fontWeight: 700, background: 'var(--soft)', padding: '.2rem .55rem', borderRadius: 20 }}>Read-only</span>}
         </div>
-        {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-          : rows.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No one reports to you yet.</div>
+        {loading ? <SkeletonList rows={4} />
+          : rows.length === 0 ? <EmptyState icon={IconUsers} title={companyWide ? 'No one to show' : 'No direct reports'} hint={companyWide ? 'Staff appear here once they have accounts.' : 'People who report to you will show up here.'} />
           : (
           <div style={{ overflowX: 'auto' }}>
             <table style={tableStyle}>

@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Tile, Button } from '@/components/ui';
+import { Card, Tile, Button, EmptyState, SkeletonList } from '@/components/ui';
+import { IconChart } from '@/lib/icons';
 import { clocksIn, seesCompanyWide, myReports } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { workingDates, approvedLeaveDates, monthStats, type MonthStats } from '@/domain/reports';
@@ -83,8 +84,8 @@ export function ReportsPage() {
 
       <Card>
         <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Per employee</div>
-        {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
-          : rows.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No one in scope for this report.</div>
+        {loading ? <SkeletonList rows={4} />
+          : rows.length === 0 ? <EmptyState icon={IconChart} title="Nothing to report" hint="No one is in scope for this report yet." />
           : (
           <div style={{ overflowX: 'auto' }}>
             <table style={table}>
