@@ -1,13 +1,15 @@
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Tile } from '@/components/ui';
 import { businessDate, businessTime, durationLabel, fmt12 } from '@/domain/time';
-import { clocksIn, seesCompanyWide } from '@/domain/permissions';
+import { clocksIn, seesCompanyWide, canConfigure } from '@/domain/permissions';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
 import { remainingBalance } from '@/domain/leave';
 import { approvedLeaveDates } from '@/domain/reports';
-import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes } from '@/services/hooks';
-import type { AttendanceRecord, LeaveRequest, AttendanceSettings } from '@/types';
+import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes, useStaff, useTodayFor, useApprovalCount } from '@/services/hooks';
+import { IconArrow } from '@/lib/icons';
+import type { AttendanceRecord, LeaveRequest, AttendanceSettings, Employee } from '@/types';
 
 const LOC_LABEL = { office: 'Office', home: 'Work from home', client_site: 'Client site' } as const;
 
@@ -15,6 +17,7 @@ export function EmployeeDashboard() {
   const { user } = useAuth();
   const settings = useSettings();
   const leaveTypes = useLeaveTypes();
+  const { staff } = useStaff();
   const today = businessDate();
   const { rec } = useRecord(user?.uid ?? '', today);
   const { history } = useHistory(user?.uid ?? '');
@@ -22,6 +25,7 @@ export function EmployeeDashboard() {
   if (!user) return null;
 
   const iClockIn = clocksIn(user.roles);
+  const companyWide = seesCompanyWide(user.roles);
   const status = deriveStatus(rec, today, settings, { dayEnded: false });
   const clockedIn = !!rec?.clockIn && !rec?.clockOut;
   const done = !!rec?.clockOut;
@@ -77,6 +81,12 @@ export function EmployeeDashboard() {
         </div>
       )}
 
+      {companyWide && (
+        <div style={{ marginTop: '1.05rem' }}>
+          <CompanyPulse staff={staff} settings={settings} today={today} isAdmin={canConfigure(user.roles)} />
+        </div>
+      )}
+
       {iClockIn && (
         <div className="grid-3" style={{ marginTop: '1.05rem' }}>
           <Tile label="Today" value={STATUS_LABEL[status]} sub={rec?.clockIn ? `in at ${fmt12(rec.clockIn)}` : rec?.declared ? (rec.workLocation === 'home' ? 'working from home' : 'at a client') : 'not clocked in'} tint="var(--green)" />
@@ -88,6 +98,12 @@ export function EmployeeDashboard() {
       {iClockIn && (
         <div style={{ marginTop: '1.05rem' }}>
           <WeekStrip history={history} todayRec={rec} leaves={leaves} settings={settings} today={today} />
+        </div>
+      )}
+
+      {iClockIn && (
+        <div style={{ marginTop: '1.05rem' }}>
+          <MonthCard history={history} todayRec={rec} settings={settings} today={today} />
         </div>
       )}
 
@@ -106,6 +122,100 @@ export function EmployeeDashboard() {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Company pulse for admins/executives: how today looks + what's awaiting them. */
+function CompanyPulse({ staff, settings, today, isAdmin }: { staff: Employee[]; settings: AttendanceSettings; today: string; isAdmin: boolean }) {
+  const uids = staff.filter((s) => clocksIn(s.roles) && !s.archived).map((s) => s.uid);
+  const { map, loading } = useTodayFor(uids, today);
+  const pending = useApprovalCount(true, [], isAdmin);
+  const working = isWorkingDay(today, settings);
+
+  const recs = uids.map((u) => map[u] ?? null);
+  const present = recs.filter((r) => r && (r.clockIn || r.declared)).length;
+  const remote = recs.filter((r) => r && r.workLocation !== 'office').length;
+  const notIn = uids.length - present;
+
+  return (
+    <>
+      <div className="grid-4">
+        <Tile label="On the clock" value={loading ? '—' : working ? `${present}/${uids.length}` : '—'} sub={working ? 'present today' : 'non-working day'} tint="var(--green)" />
+        <Tile label="Working remotely" value={loading ? '—' : String(remote)} sub="home or client" tint="var(--blue)" />
+        <Tile label="Not in yet" value={loading || !working ? '—' : String(notIn)} sub={working ? 'no clock-in' : '—'} tint="var(--red)" />
+        <Tile label="Awaiting you" value={String(pending)} sub="to approve" tint="var(--orange)" />
+      </div>
+      <div style={{ display: 'flex', gap: '.6rem', marginTop: '.8rem', flexWrap: 'wrap' }}>
+        <QuickLink to="/attendance" label="Today’s register" />
+        <QuickLink to="/leave" label="Leave approvals" />
+        <QuickLink to="/reports" label="Reports" />
+      </div>
+    </>
+  );
+}
+
+function QuickLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link to={to} style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, padding: '.55rem .9rem', fontWeight: 700, fontSize: '.78rem', color: 'var(--ink)', boxShadow: 'var(--sh-sm)' }}>
+      {label} <IconArrow size={15} />
+    </Link>
+  );
+}
+
+/** A compact month view: key stats plus a sparkline of recent working days. */
+function MonthCard({ history, todayRec, settings, today }: { history: { date: string; rec: AttendanceRecord }[]; todayRec: AttendanceRecord | null; settings: AttendanceSettings; today: string }) {
+  const month = today.slice(0, 7);
+  const recMap: Record<string, AttendanceRecord> = Object.fromEntries(history.map((h) => [h.date, h.rec]));
+  if (todayRec) recMap[today] = todayRec;
+
+  const monthDays = Object.keys(recMap).filter((d) => d.startsWith(month));
+  const presentDays = monthDays.filter((d) => { const r = recMap[d]; return r.declared || r.clockIn; }).length;
+  const timed = monthDays.map((d) => recMap[d]).filter((r) => r.clockIn);
+  const onTime = timed.filter((r) => r.clockIn! <= settings.lateThreshold).length;
+  const onTimeRate = timed.length ? Math.round((onTime / timed.length) * 100) : null;
+
+  // Last 12 working days as a sparkline.
+  const days: string[] = [];
+  const cur = new Date(`${today}T12:00:00Z`);
+  while (days.length < 12) {
+    const ds = cur.toISOString().slice(0, 10);
+    if (isWorkingDay(ds, settings)) days.unshift(ds);
+    cur.setUTCDate(cur.getUTCDate() - 1);
+  }
+  const barFor = (d: string) => {
+    const r = recMap[d];
+    if (r?.declared || (r?.clockIn && r?.clockOut)) return { h: 100, c: 'var(--green)' };
+    if (r?.clockIn) return { h: 62, c: 'var(--orange)' };
+    return { h: 22, c: 'var(--line)' };
+  };
+
+  return (
+    <Card>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '.6rem', marginBottom: '.9rem' }}>
+        <div style={{ fontWeight: 800, fontSize: '.96rem' }}>This month</div>
+        <div className="muted" style={{ fontSize: '.74rem' }}>{new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'Africa/Lagos' }).format(new Date(`${today}T12:00:00Z`))}</div>
+      </div>
+      <div className="grid-3" style={{ marginBottom: '1.1rem' }}>
+        <MiniStat value={String(presentDays)} label="days present" />
+        <MiniStat value={onTimeRate === null ? '—' : `${onTimeRate}%`} label="on time" />
+        <MiniStat value={String(timed.length)} label="office days" />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 46 }}>
+        {days.map((d) => { const b = barFor(d); return (
+          <div key={d} title={d} style={{ flex: 1, height: `${b.h}%`, minHeight: 4, background: b.c, borderRadius: 4, outline: d === today ? '2px solid var(--orange)' : 'none', outlineOffset: 1, transition: 'height .5s ease' }} />
+        ); })}
+      </div>
+      <div className="muted" style={{ fontSize: '.68rem', marginTop: '.5rem' }}>Last 12 working days · green = full day, amber = clocked in only</div>
+    </Card>
+  );
+}
+
+function MiniStat({ value, label }: { value: string; label: string }) {
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <div style={{ fontWeight: 800, fontSize: '1.6rem', letterSpacing: '-.02em' }}>{value}</div>
+      <small className="muted" style={{ fontSize: '.73rem' }}>{label}</small>
+    </div>
   );
 }
 
