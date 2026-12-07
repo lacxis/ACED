@@ -12,6 +12,21 @@ import { ReportsPage } from '@/features/reports/ReportsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
 
+function Deactivated() {
+  const { signOut } = useAuth();
+  return (
+    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '1.5rem', textAlign: 'center' }}>
+      <div style={{ maxWidth: 380 }}>
+        <div style={{ fontWeight: 800, fontSize: '1.2rem', marginBottom: '.5rem' }}>Account deactivated</div>
+        <div style={{ color: 'var(--ink-2)', fontSize: '.86rem', marginBottom: '1.2rem' }}>
+          Your ACED Attendance access has been archived. If you think this is a mistake, please contact HR.
+        </div>
+        <button onClick={signOut} style={{ background: 'var(--navy)', color: '#fff', border: 0, borderRadius: 11, padding: '.7rem 1.4rem', fontWeight: 700, fontSize: '.86rem', cursor: 'pointer' }}>Sign out</button>
+      </div>
+    </div>
+  );
+}
+
 function Shell() {
   const { user, status } = useAuth();
   if (status === 'loading') {
@@ -19,6 +34,7 @@ function Shell() {
   }
   if (status === 'signed_out') return <LoginPage />;
   if (status === 'no_profile' || !user) return <ProfileSetup />;
+  if (user.archived) return <Deactivated />;
   return (
     <AppShell>
       <Routes>

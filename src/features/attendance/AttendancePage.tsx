@@ -5,7 +5,7 @@ import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { fmt12, durationLabel, businessDate } from '@/domain/time';
 import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canConfigure } from '@/domain/permissions';
 import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
-import { MyCorrections, CorrectionQueue } from './Corrections';
+import { MyCorrections, CorrectionQueue, EarlyOutQueue } from './Corrections';
 import { IconPin, IconHome, IconBrief } from '@/lib/icons';
 import type { WorkLocation, Employee, AttendanceSettings, AttendanceRecord } from '@/types';
 
@@ -50,7 +50,7 @@ function MyHistory({ uid, settings }: { uid: string; settings: AttendanceSetting
 function Register({ me, staff, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
   const today = businessDate();
   const companyWide = seesCompanyWide(me.roles);
-  const scope = companyWide ? staff.filter((s) => clocksIn(s.roles)) : myReports(me.uid, staff);
+  const scope = (companyWide ? staff.filter((s) => clocksIn(s.roles)) : myReports(me.uid, staff)).filter((s) => !s.archived);
   const { map, loading } = useTodayFor(scope.map((s) => s.uid), today);
 
   const rows = scope.map((s) => {
@@ -117,10 +117,11 @@ export function AttendancePage() {
           {iClockIn ? 'Clock in and out' : 'Team attendance'}{iClockIn && manages ? ', and keep an eye on your team.' : '.'}
         </div>
       </div>
-      {iClockIn && <ClockCard uid={user.uid} />}
+      {iClockIn && <ClockCard me={user} staff={staff} />}
       {iClockIn && !manages && <div style={{ marginTop: '1.05rem' }}><MyHistory uid={user.uid} settings={settings} /></div>}
       {manages && <Register me={user} staff={staff} settings={settings} />}
       {iClockIn && <div style={{ marginTop: '1.05rem' }}><MyCorrections me={user} staff={staff} /></div>}
+      {(manages || canConfigure(user.roles)) && <EarlyOutQueue me={user} staff={staff} />}
       {canConfigure(user.roles) && <CorrectionQueue me={user} staff={staff} />}
     </>
   );

@@ -14,6 +14,8 @@ export interface UserPrivate {
 }
 export interface Employee extends UserPublic {
   uid: string; roles: RoleSet; reportingManager?: string;
+  /** Soft-deleted: hidden from active lists, blocked from using the app, data preserved. */
+  archived?: boolean;
 }
 
 export interface ClientRef { clientId: string; projectRef?: string; siteLabel?: string; }
@@ -61,6 +63,15 @@ export interface CorrectionRequest {
   status: LeaveStatus;          // reuses pending|approved|rejected|cancelled
   decidedBy?: string;
   createdAt: string;
+}
+
+export type EarlyOutStatus = 'pending' | 'approved' | 'rejected';
+/** A request to clock out before close of work (5pm). Must be approved before the
+ *  clock-out is allowed. One per person per day: earlyOut/{uid}/{date}. */
+export interface EarlyOut {
+  uid: string; date: string;
+  status: EarlyOutStatus; reason: string; requestedAt: string;
+  decidedBy?: string; decidedByName?: string; decidedAt?: string;
 }
 
 // ---------- Appraisals (quarterly performance review) ----------

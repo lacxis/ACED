@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal } from '@/types';
+import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
@@ -102,13 +102,44 @@ export function useAllCorrections(enabled: boolean) {
   return { corrections, loading };
 }
 
+export function useMyEarlyOut(uid: string, date: string) {
+  const [req, setReq] = useState<EarlyOut | null>(null);
+  useEffect(() => api.subscribeMyEarlyOut(uid, date, setReq), [uid, date]);
+  return req;
+}
+
+export function useAllEarlyOut(enabled: boolean) {
+  const [items, setItems] = useState<EarlyOut[]>([]);
+  useEffect(() => {
+    if (!enabled) { setItems([]); return; }
+    return api.subscribeAllEarlyOut(setItems, () => setItems([]));
+  }, [enabled]);
+  return items;
+}
+
+export function useEarlyOutFor(reportUids: string[]) {
+  const key = reportUids.join(',');
+  const [items, setItems] = useState<EarlyOut[]>([]);
+  useEffect(() => {
+    if (!reportUids.length) { setItems([]); return; }
+    return api.subscribeEarlyOutFor(reportUids, setItems);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return items;
+}
+
 /** Count of items awaiting this person's approval (for the bell badge). */
 export function useApprovalCount(companyWide: boolean, reportUids: string[], isAdmin: boolean): number {
   const all = useAllLeaves(companyWide);
   const scoped = useLeavesFor(reportUids);
   const corr = useAllCorrections(isAdmin);
+  const earlyAll = useAllEarlyOut(companyWide);
+  const earlyScoped = useEarlyOutFor(companyWide ? [] : reportUids);
   const leaves = companyWide ? all.leaves : scoped.leaves;
-  return leaves.filter((l) => l.status === 'pending').length + corr.corrections.filter((c) => c.status === 'pending').length;
+  const early = companyWide ? earlyAll : earlyScoped;
+  return leaves.filter((l) => l.status === 'pending').length
+    + corr.corrections.filter((c) => c.status === 'pending').length
+    + early.filter((e) => e.status === 'pending').length;
 }
 
 export function useMyAppraisals(uid: string) {

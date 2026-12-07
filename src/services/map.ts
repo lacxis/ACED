@@ -4,7 +4,7 @@ import type { Employee, RoleSet, LeaveRequest, CorrectionRequest } from '@/types
 export interface PublicRow {
   firstName: string; lastName: string; email: string;
   phone?: string; department?: string; position?: string;
-  reportingManager?: string; status?: string;
+  reportingManager?: string; status?: string; archived?: boolean;
 }
 
 /** Merge a public profile row + roles map into the app's Employee. Pure. */
@@ -19,6 +19,7 @@ export function toEmployee(uid: string, pub: PublicRow, roles: RoleSet): Employe
     position: pub.position ?? '',
     roles: roles ?? {},
     reportingManager: pub.reportingManager,
+    archived: pub.archived === true,
   };
 }
 

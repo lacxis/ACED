@@ -20,10 +20,13 @@ export function EmployeeDirectory() {
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Employee | null>(null);
   const [view, setView] = useState<'grid' | 'org'>('grid');
+  const [showArchived, setShowArchived] = useState(false);
   if (!user) return null;
 
   const isAdmin = canConfigure(user.roles);
-  const scope = seesCompanyWide(user.roles) ? staff : myReports(user.uid, staff);
+  const scopeAll = seesCompanyWide(user.roles) ? staff : myReports(user.uid, staff);
+  const scope = scopeAll.filter((s) => showArchived ? true : !s.archived);
+  const archivedCount = scopeAll.filter((s) => s.archived).length;
   const list = useMemo(
     () => scope.filter((s) => `${s.firstName} ${s.lastName} ${s.department} ${s.position}`.toLowerCase().includes(query.toLowerCase())),
     [scope, query],
@@ -59,10 +62,18 @@ export function EmployeeDirectory() {
 
       {view === 'org' ? <OrgChart staff={scope} /> : (
       <>
-      <div style={{ position: 'relative', marginBottom: '1.05rem', maxWidth: 360 }}>
-        <span style={{ position: 'absolute', left: 12, top: 11, color: 'var(--ink-3)' }}><IconSearch size={16} /></span>
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people"
-          style={{ width: '100%', padding: '.6rem .7rem .6rem 2.1rem', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--card)', fontFamily: 'inherit', fontSize: '.84rem' }} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem', marginBottom: '1.05rem', flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', flex: 1, maxWidth: 360, minWidth: 200 }}>
+          <span style={{ position: 'absolute', left: 12, top: 11, color: 'var(--ink-3)' }}><IconSearch size={16} /></span>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people"
+            style={{ width: '100%', padding: '.6rem .7rem .6rem 2.1rem', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--card)', fontFamily: 'inherit', fontSize: '.84rem' }} />
+        </div>
+        {isAdmin && archivedCount > 0 && (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', fontSize: '.76rem', fontWeight: 700, color: 'var(--ink-2)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} style={{ width: 'auto' }} />
+            Show archived ({archivedCount})
+          </label>
+        )}
       </div>
 
       {loading ? <div className="muted" style={{ fontSize: '.8rem' }}>Loading…</div>
@@ -70,11 +81,14 @@ export function EmployeeDirectory() {
         : (
         <div className="grid-3">
           {list.map((s) => (
-            <Card key={s.uid} style={{ cursor: isAdmin ? 'pointer' : 'default' }}>
+            <Card key={s.uid} style={{ cursor: isAdmin ? 'pointer' : 'default', opacity: s.archived ? 0.6 : 1 }}>
               <div onClick={() => isAdmin && setEditing({ ...s })} style={{ display: 'flex', gap: '.8rem', alignItems: 'center' }}>
                 <Avatar name={`${s.firstName} ${s.lastName}`} size={46} />
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: '.9rem' }}>{s.firstName} {s.lastName}</div>
+                  <div style={{ fontWeight: 800, fontSize: '.9rem', display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+                    {s.firstName} {s.lastName}
+                    {s.archived && <span style={{ fontSize: '.6rem', fontWeight: 800, color: 'var(--red)', background: 'var(--red-t)', borderRadius: 20, padding: '.12rem .45rem', textTransform: 'uppercase', letterSpacing: '.04em' }}>Archived</span>}
+                  </div>
                   <div className="muted" style={{ fontSize: '.74rem' }}>{s.position || '—'}</div>
                   <div className="muted" style={{ fontSize: '.72rem', marginTop: 2 }}>{s.department || '—'}</div>
                 </div>
@@ -165,7 +179,19 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
   const [e, setE] = useState<Employee>(employee);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmDel, setConfirmDel] = useState(false);
   const set = (patch: Partial<Employee>) => setE((cur) => ({ ...cur, ...patch }));
+
+  async function archiveToggle() {
+    setBusy(true); setError('');
+    try { await api.setArchived(e.uid, !e.archived); onClose(); }
+    catch { setError('Could not update access. You need an admin role.'); setBusy(false); }
+  }
+  async function doDelete() {
+    setBusy(true); setError('');
+    try { await api.deleteEmployee(e.uid); onClose(); }
+    catch { setError('Could not delete. You need an admin role.'); setBusy(false); }
+  }
   const toggleRole = (r: Role) => setE((cur) => {
     const roles: RoleSet = { ...cur.roles };
     if (roles[r]) delete roles[r]; else roles[r] = true;
@@ -218,11 +244,38 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
         <F label="Reports to (line manager)">
           <select value={e.reportingManager ?? ''} onChange={(x) => set({ reportingManager: x.target.value || undefined })} style={inp}>
             <option value="">— None —</option>
-            {staff.filter((s) => s.uid !== e.uid).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}
+            {staff.filter((s) => s.uid !== e.uid && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}
           </select>
         </F>
         <div className="muted" style={{ fontSize: '.7rem', marginTop: '-.3rem', marginBottom: '.9rem' }}>
           Their line manager approves their leave and sees their attendance.
+        </div>
+
+        <div style={{ paddingTop: '.9rem', borderTop: '1px solid var(--line)', marginBottom: '.9rem' }}>
+          <div style={{ fontWeight: 800, fontSize: '.82rem', marginBottom: '.5rem' }}>Access</div>
+          <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+            <button onClick={archiveToggle} disabled={busy} style={{ border: '1px solid var(--line)', background: 'var(--soft)', borderRadius: 10, padding: '.5rem .9rem', fontWeight: 700, fontSize: '.78rem', color: 'var(--ink)', cursor: 'pointer' }}>
+              {busy ? '…' : e.archived ? 'Restore access' : 'Archive employee'}
+            </button>
+            {!confirmDel && (
+              <button onClick={() => setConfirmDel(true)} style={{ border: 0, background: 'none', color: 'var(--red)', fontWeight: 700, fontSize: '.78rem', cursor: 'pointer' }}>Delete…</button>
+            )}
+          </div>
+          <div className="muted" style={{ fontSize: '.7rem', marginTop: '.5rem' }}>
+            Archiving hides them from active lists and blocks their sign-in, while keeping all their history. It can be undone.
+          </div>
+          {confirmDel && (
+            <div style={{ marginTop: '.7rem', background: 'var(--red-t)', borderRadius: 11, padding: '.75rem' }}>
+              <div style={{ fontSize: '.76rem', fontWeight: 800, color: 'var(--red)', marginBottom: '.4rem' }}>Permanently delete this profile?</div>
+              <div className="muted" style={{ fontSize: '.72rem', marginBottom: '.6rem' }}>
+                Their attendance, leave and appraisal history stays, but their profile and roles are removed and they disappear from the app. Their login must be removed separately in the Firebase console. This can’t be undone here — prefer Archive unless this record was created in error.
+              </div>
+              <div style={{ display: 'flex', gap: '.5rem' }}>
+                <button onClick={doDelete} disabled={busy} style={{ border: 0, background: 'var(--red)', color: '#fff', borderRadius: 10, padding: '.5rem .9rem', fontWeight: 700, fontSize: '.78rem', cursor: 'pointer' }}>{busy ? 'Deleting…' : 'Delete permanently'}</button>
+                <button onClick={() => setConfirmDel(false)} style={{ border: '1px solid var(--line)', background: 'var(--card)', borderRadius: 10, padding: '.5rem .9rem', fontWeight: 700, fontSize: '.78rem', color: 'var(--ink)', cursor: 'pointer' }}>Cancel</button>
+              </div>
+            </div>
+          )}
         </div>
 
         {error && <div style={{ fontSize: '.76rem', color: 'var(--red)', marginBottom: '.7rem' }}>{error}</div>}

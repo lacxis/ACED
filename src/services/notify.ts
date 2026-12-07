@@ -1,6 +1,6 @@
 import type { Employee } from '@/types';
 
-export type NotifyKind = 'leave' | 'correction' | 'appraisal';
+export type NotifyKind = 'leave' | 'correction' | 'appraisal' | 'earlyout';
 
 /** Best-effort email to an approver via the Netlify function. Never throws —
  *  a failed/absent mail setup must not block submitting the request. */
@@ -34,4 +34,9 @@ export function leaveApprovers(me: Employee, staff: Employee[]): Employee[] {
 /** Corrections are reviewed by admins. */
 export function correctionApprovers(staff: Employee[]): Employee[] {
   return staff.filter((s) => s.roles?.admin);
+}
+
+/** Early clock-out is reviewed by the person's line manager, else all admins. */
+export function earlyOutApprovers(me: Employee, staff: Employee[]): Employee[] {
+  return leaveApprovers(me, staff);
 }

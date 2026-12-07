@@ -1,10 +1,11 @@
 import { useState, useEffect, type CSSProperties } from 'react';
-import type { WorkLocation, AttendanceSettings } from '@/types';
+import type { WorkLocation, AttendanceSettings, Employee, EarlyOut } from '@/types';
 import { businessDate, businessTime, fmt12, fmt12s, durationLabel, nowParts, hmToMinutes } from '@/domain/time';
 import { scheduledLocation, isWfhDay, isWorkingDay } from '@/domain/schedule';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
-import { useRecord, useSettings, useClients } from '@/services/hooks';
+import { useRecord, useSettings, useClients, useMyEarlyOut } from '@/services/hooks';
 import * as api from '@/services/db';
+import { notifyApprovers, earlyOutApprovers } from '@/services/notify';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
 const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
@@ -53,11 +54,13 @@ function Timeline({ settings, nowMin, clockInMin }: { settings: AttendanceSettin
   );
 }
 
-export function ClockCard({ uid }: { uid: string }) {
+export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
+  const uid = me.uid;
   const settings = useSettings();
   const clients = useClients();
   const today = businessDate();
   const { rec, loading } = useRecord(uid, today);
+  const earlyOut = useMyEarlyOut(uid, today);
 
   const [now, setNow] = useState(nowParts());
   useEffect(() => { const t = setInterval(() => setNow(nowParts()), 1000); return () => clearInterval(t); }, []);
@@ -79,6 +82,10 @@ export function ClockCard({ uid }: { uid: string }) {
   const nowMin = now.sod / 60;
   const lateMin = hmToMinutes(settings.lateThreshold);
   const untilLate = lateMin * 60 - now.sod; // seconds
+  // Clock-out is blocked before close of work unless an early-out was approved.
+  const beforeClose = nowMin < hmToMinutes(settings.workEnd);
+  const earlyApproved = earlyOut?.status === 'approved';
+  const canClockOut = !beforeClose || earlyApproved;
 
   async function wrap(fn: () => Promise<void>, fail: string) {
     setBusy(true); setError(''); setOkMsg('');
@@ -134,7 +141,19 @@ export function ClockCard({ uid }: { uid: string }) {
   } else if (done) {
     body = <><Timeline settings={settings} nowMin={nowMin} clockInMin={hmToMinutes(rec!.clockIn!)} /><div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.3rem' }}><div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 700 }}><IconCheck size={18} /> Done for today</div></div></>;
   } else if (clockedIn) {
-    body = <><Timeline settings={settings} nowMin={nowMin} clockInMin={hmToMinutes(rec!.clockIn!)} /><div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.4rem' }}><button onClick={doClockOut} disabled={busy} className="pulse-out" style={circleBtn('out')}>{busy ? '…' : 'Clock Out'}</button></div></>;
+    body = (
+      <>
+        <Timeline settings={settings} nowMin={nowMin} clockInMin={hmToMinutes(rec!.clockIn!)} />
+        {canClockOut ? (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: '1.4rem', gap: '.6rem' }}>
+            {earlyApproved && beforeClose && <div style={{ fontSize: '.74rem', color: '#9ff0b4', fontWeight: 700 }}>Early clock-out approved — you’re cleared to leave.</div>}
+            <button onClick={doClockOut} disabled={busy} className="pulse-out" style={circleBtn('out')}>{busy ? '…' : 'Clock Out'}</button>
+          </div>
+        ) : (
+          <EarlyOutGate me={me} staff={staff} uid={uid} date={today} req={earlyOut} workEnd={settings.workEnd} />
+        )}
+      </>
+    );
   } else if (!workingToday) {
     body = <Confirmed label="Rest day" sub="No attendance to record today — enjoy your day off." />;
   } else {
@@ -174,6 +193,61 @@ export function ClockCard({ uid }: { uid: string }) {
       {body}
       {error && <div style={{ marginTop: '.8rem', fontSize: '.76rem', color: '#ffd5c2', textAlign: 'center' }}>{error}</div>}
       {okMsg && <div style={{ marginTop: '.8rem', fontSize: '.78rem', color: '#bff0c8', fontWeight: 700, textAlign: 'center' }}>{okMsg}</div>}
+    </div>
+  );
+}
+
+/** Shown when someone is clocked in but it's before close of work. */
+function EarlyOutGate({ me, staff, uid, date, req, workEnd }: {
+  me: Employee; staff: Employee[]; uid: string; date: string; req: EarlyOut | null; workEnd: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit() {
+    if (!reason.trim()) { setError('Please give a brief reason.'); return; }
+    setBusy(true); setError('');
+    try {
+      await api.requestEarlyOut(uid, date, reason.trim());
+      notifyApprovers(earlyOutApprovers(me, staff), 'earlyout', `${me.firstName} ${me.lastName}`,
+        `${me.firstName} ${me.lastName} is asking to clock out early today — reason: ${reason.trim()}`);
+      setAsking(false); setReason('');
+    } catch { setError('Could not send the request. Try again.'); }
+    finally { setBusy(false); }
+  }
+  async function cancel() { setBusy(true); try { await api.cancelEarlyOut(uid, date); } finally { setBusy(false); } }
+
+  const box: CSSProperties = { marginTop: '1.3rem', background: 'rgba(255,255,255,.1)', borderRadius: 14, padding: '1rem' };
+
+  if (req?.status === 'pending') {
+    return (
+      <div style={box}>
+        <div style={{ fontWeight: 800, fontSize: '.9rem' }}>Early clock-out requested</div>
+        <div style={{ fontSize: '.76rem', color: 'rgba(255,255,255,.72)', marginTop: '.3rem' }}>Waiting for your approver. You can clock out once it’s approved, or at {fmt12(workEnd)}.</div>
+        <button onClick={cancel} disabled={busy} style={{ marginTop: '.8rem', background: 'rgba(255,255,255,.14)', color: '#fff', border: 0, borderRadius: 10, padding: '.5rem .9rem', fontWeight: 700, fontSize: '.76rem', cursor: 'pointer' }}>{busy ? '…' : 'Cancel request'}</button>
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <div style={{ fontWeight: 800, fontSize: '.9rem' }}>Clock-out opens at {fmt12(workEnd)}</div>
+      <div style={{ fontSize: '.76rem', color: 'rgba(255,255,255,.72)', marginTop: '.3rem' }}>
+        {req?.status === 'rejected' ? 'Your earlier request was declined. You can ask again below.' : 'To leave before close of work, request approval from your line manager.'}
+      </div>
+      {!asking ? (
+        <button onClick={() => setAsking(true)} style={{ marginTop: '.8rem', background: 'linear-gradient(135deg,var(--orange),var(--orange-2))', color: '#fff', border: 0, borderRadius: 11, padding: '.6rem 1.1rem', fontWeight: 700, fontSize: '.8rem', cursor: 'pointer' }}>Request early clock-out</button>
+      ) : (
+        <div style={{ marginTop: '.8rem' }}>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (e.g. medical appointment)" style={field} />
+          <div style={{ display: 'flex', gap: '.5rem', marginTop: '.6rem' }}>
+            <button onClick={submit} disabled={busy} style={{ background: 'linear-gradient(135deg,var(--orange),var(--orange-2))', color: '#fff', border: 0, borderRadius: 10, padding: '.55rem 1rem', fontWeight: 700, fontSize: '.78rem', cursor: 'pointer' }}>{busy ? '…' : 'Send request'}</button>
+            <button onClick={() => { setAsking(false); setError(''); }} style={{ background: 'rgba(255,255,255,.14)', color: '#fff', border: 0, borderRadius: 10, padding: '.55rem 1rem', fontWeight: 700, fontSize: '.78rem', cursor: 'pointer' }}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {error && <div style={{ marginTop: '.6rem', fontSize: '.74rem', color: '#ffd5c2' }}>{error}</div>}
     </div>
   );
 }

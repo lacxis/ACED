@@ -183,8 +183,8 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem' }}>
-          <L label="Employee"><select value={empUid} onChange={(e) => setEmpUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => isAppraised(s.roles)).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
-          <L label="Project manager"><select value={pmUid} onChange={(e) => setPmUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => s.uid !== empUid).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
+          <L label="Employee"><select value={empUid} onChange={(e) => setEmpUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => isAppraised(s.roles) && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
+          <L label="Project manager"><select value={pmUid} onChange={(e) => setPmUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => s.uid !== empUid && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
           <L label="Cycle name">
             <input list="apprCycleOpts" value={cycleName} onChange={(e) => onCycle(e.target.value)} placeholder="Q4 2026" style={inp} />
             <datalist id="apprCycleOpts">{cycleOptions.map((o) => <option key={o} value={o} />)}</datalist>

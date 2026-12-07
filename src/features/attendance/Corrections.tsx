@@ -1,7 +1,8 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button } from '@/components/ui';
 import { businessDate, fmt12 } from '@/domain/time';
-import { useMyCorrections, useAllCorrections } from '@/services/hooks';
+import { useMyCorrections, useAllCorrections, useAllEarlyOut, useEarlyOutFor } from '@/services/hooks';
+import { seesCompanyWide, myReports } from '@/domain/permissions';
 import * as api from '@/services/db';
 import { notifyApprovers, correctionApprovers } from '@/services/notify';
 import type { Employee } from '@/types';
@@ -121,6 +122,56 @@ export function CorrectionQueue({ me, staff }: { me: Employee; staff: Employee[]
                       <div style={{ display: 'flex', gap: '.4rem' }}>
                         <button onClick={() => decide(c.uid, c.id, 'approved')} style={{ ...pillBtn, background: 'var(--green-t)', color: 'var(--green)' }}>Approve</button>
                         <button onClick={() => decide(c.uid, c.id, 'rejected')} style={{ ...pillBtn, background: 'var(--red-t)', color: 'var(--red)' }}>Reject</button>
+                      </div>
+                    )}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/** Line managers (their reports) and admins (everyone) review early clock-out requests. */
+export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
+  const companyWide = seesCompanyWide(me.roles);
+  const reportUids = companyWide ? [] : myReports(me.uid, staff).map((s) => s.uid);
+  const all = useAllEarlyOut(companyWide);
+  const scoped = useEarlyOutFor(reportUids);
+  const items = companyWide ? all : scoped;
+  const myName = `${me.firstName} ${me.lastName}`;
+  const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
+  const decide = (uid: string, date: string, approve: boolean) =>
+    api.decideEarlyOut(uid, date, approve, me.uid, myName).catch(() => {});
+  const pending = items.filter((e) => e.status === 'pending');
+
+  if (!companyWide && reportUids.length === 0) return null;
+
+  return (
+    <div style={{ marginTop: '1.4rem' }}>
+      <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: '.2rem' }}>Early clock-out requests</div>
+      <div className="muted" style={{ fontSize: '.78rem', marginBottom: '.9rem' }}>
+        Approving lets the person clock out before close of work today. {pending.length} awaiting review.
+      </div>
+      <Card>
+        {items.length === 0 ? <div className="muted" style={{ fontSize: '.8rem' }}>No early clock-out requests.</div> : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={table}>
+              <thead><tr><Th>Employee</Th><Th>Day</Th><Th>Reason</Th><Th>Status</Th><Th /></tr></thead>
+              <tbody>
+                {items.map((e) => (
+                  <tr key={`${e.uid}/${e.date}`}>
+                    <Td><b style={{ fontSize: '.8rem' }}>{nameOf(e.uid)}</b></Td>
+                    <Td>{fmtDate(e.date)}</Td>
+                    <Td><span style={{ fontSize: '.76rem', color: 'var(--ink-2)' }}>{e.reason}</span></Td>
+                    <Td><Badge status={statusBadge(e.status)} label={cap(e.status)} /></Td>
+                    <Td>{e.status === 'pending' && (
+                      <div style={{ display: 'flex', gap: '.4rem' }}>
+                        <button onClick={() => decide(e.uid, e.date, true)} style={{ ...pillBtn, background: 'var(--green-t)', color: 'var(--green)' }}>Approve</button>
+                        <button onClick={() => decide(e.uid, e.date, false)} style={{ ...pillBtn, background: 'var(--red-t)', color: 'var(--red)' }}>Reject</button>
                       </div>
                     )}</Td>
                   </tr>

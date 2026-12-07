@@ -5,7 +5,7 @@ import {
 import { db, auth } from '@/firebase/config';
 import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest, LeaveStatus,
-  AttendanceSettings, CorrectionRequest, Announcement, Appraisal, AppraisalStage,
+  AttendanceSettings, CorrectionRequest, Announcement, Appraisal, AppraisalStage, EarlyOut,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
@@ -268,6 +268,63 @@ export async function decideCorrection(
   });
 }
 
+// ---------- Early clock-out requests (earlyOut/{uid}/{date}) ----------
+
+const earlyPath = (uid: string, date: string) => `earlyOut/${uid}/${date}`;
+
+function toEarlyList(uid: string, val: Record<string, Omit<EarlyOut, 'uid' | 'date'>> | null): EarlyOut[] {
+  if (!val) return [];
+  return Object.entries(val).map(([date, r]) => ({ ...r, uid, date }));
+}
+
+/** This person's early-out request for a given day (for the clock card). */
+export function subscribeMyEarlyOut(uid: string, date: string, cb: (r: EarlyOut | null) => void): Unsub {
+  return onValue(ref(database, earlyPath(uid, date)), (s) => {
+    const v = s.val(); cb(v ? { ...v, uid, date } : null);
+  });
+}
+
+/** All early-out requests (admin / executive). */
+export function subscribeAllEarlyOut(cb: (r: EarlyOut[]) => void, onError?: (e: Error) => void): Unsub {
+  return onValue(ref(database, 'earlyOut'), (s) => {
+    const byUser: Record<string, Record<string, Omit<EarlyOut, 'uid' | 'date'>>> = s.val() ?? {};
+    const all: EarlyOut[] = [];
+    for (const uid of Object.keys(byUser)) all.push(...toEarlyList(uid, byUser[uid]));
+    all.sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1));
+    cb(all);
+  }, (e) => onError?.(e));
+}
+
+/** A line manager's reports' early-out requests. */
+export function subscribeEarlyOutFor(reportUids: string[], cb: (r: EarlyOut[]) => void): Unsub {
+  const buckets: Record<string, EarlyOut[]> = {};
+  const emit = () => cb(Object.values(buckets).flat().sort((a, b) => (a.requestedAt < b.requestedAt ? 1 : -1)));
+  const unsubs = reportUids.map((uid) => onValue(ref(database, `earlyOut/${uid}`), (s) => { buckets[uid] = toEarlyList(uid, s.val()); emit(); }));
+  return () => unsubs.forEach((u) => u());
+}
+
+export async function requestEarlyOut(uid: string, date: string, reason: string): Promise<void> {
+  await set(ref(database, earlyPath(uid, date)), {
+    status: 'pending', reason, requestedAt: new Date().toISOString(),
+  });
+  await logAudit('earlyOut.requested', { uid, date });
+}
+
+export async function cancelEarlyOut(uid: string, date: string): Promise<void> {
+  await set(ref(database, earlyPath(uid, date)), null);
+}
+
+/** Approve or reject an early clock-out. Line manager or admin. */
+export async function decideEarlyOut(
+  ownerUid: string, date: string, approve: boolean, byUid: string, byName: string,
+): Promise<void> {
+  await update(ref(database, earlyPath(ownerUid, date)), {
+    status: approve ? 'approved' : 'rejected',
+    decidedBy: byUid, decidedByName: byName, decidedAt: new Date().toISOString(),
+  });
+  await logAudit(approve ? 'earlyOut.approved' : 'earlyOut.rejected', { uid: ownerUid, date, by: byUid });
+}
+
 // ---------- Admin: profile + roles ----------
 
 export async function saveProfile(
@@ -284,6 +341,22 @@ export async function saveProfile(
 export async function setRoles(uid: string, roles: RoleSet): Promise<void> {
   // Store only the true flags; RTDB treats an empty object as deletion.
   await set(ref(database, P.roleOf(uid)), cleanRoles(roles));
+}
+
+/** Archive (reversible) or restore an employee. Preserves ALL of their data. */
+export async function setArchived(uid: string, archived: boolean): Promise<void> {
+  await update(ref(database, P.userPublic(uid)), { archived: archived ? true : null });
+  await logAudit(archived ? 'employee.archived' : 'employee.restored', { uid });
+}
+
+/**
+ * Permanently remove an employee's profile + roles. Attendance history, leave,
+ * corrections and appraisals are intentionally left in place (data preservation);
+ * the login account itself must be removed from the Firebase console separately.
+ */
+export async function deleteEmployee(uid: string): Promise<void> {
+  await update(ref(database), { [P.userPublic(uid)]: null, [P.roleOf(uid)]: null });
+  await logAudit('employee.deleted', { uid });
 }
 
 // ---------- Settings ----------

@@ -87,7 +87,7 @@ export function EmployeeDashboard() {
 
       {iClockIn && (
         <div style={{ marginTop: '1.05rem' }}>
-          <WeekStrip history={history} leaves={leaves} settings={settings} today={today} />
+          <WeekStrip history={history} todayRec={rec} leaves={leaves} settings={settings} today={today} />
         </div>
       )}
 
@@ -128,12 +128,15 @@ function addDays(dateStr: string, n: number): string {
 }
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-function WeekStrip({ history, leaves, settings, today }: {
-  history: { date: string; rec: AttendanceRecord }[]; leaves: LeaveRequest[]; settings: AttendanceSettings; today: string;
+function WeekStrip({ history, todayRec, leaves, settings, today }: {
+  history: { date: string; rec: AttendanceRecord }[]; todayRec: AttendanceRecord | null; leaves: LeaveRequest[]; settings: AttendanceSettings; today: string;
 }) {
   const monday = mondayOf(today);
   const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
   const recMap: Record<string, AttendanceRecord> = Object.fromEntries(history.map((h) => [h.date, h.rec]));
+  // The live record for today is authoritative — a client/WFH declaration made just
+  // now should colour the strip immediately, not wait for the history snapshot to refetch.
+  if (todayRec) recMap[today] = todayRec;
   const leaveSet = approvedLeaveDates(leaves, days[0], days[4], settings);
 
   function cell(date: string): { color: string; label: string; h: number } {

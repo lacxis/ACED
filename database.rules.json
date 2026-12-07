@@ -18,6 +18,9 @@
         "reportingManager": {
           ".validate": "root.child('roles').child(auth.uid).child('admin').val() === true || !newData.exists() || newData.val() === data.val()"
         },
+        "archived": {
+          ".validate": "(root.child('roles').child(auth.uid).child('admin').val() === true && newData.isBoolean()) || !newData.exists()"
+        },
         "$other": { ".validate": false }
       }
     },
@@ -69,6 +72,19 @@
           ".write": "auth != null && ( ( auth.uid === $uid && (!data.exists() || data.child('status').val() === 'pending') && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'cancelled') ) || root.child('roles').child(auth.uid).child('admin').val() === true )",
           ".validate": "newData.hasChildren(['date','reason','status'])",
           "status": { ".validate": "newData.val() === 'pending' || newData.val() === 'approved' || newData.val() === 'rejected' || newData.val() === 'cancelled'" }
+        }
+      }
+    },
+
+    "earlyOut": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true)",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true)",
+        "$date": {
+          ".write": "auth != null && ( ( auth.uid === $uid && (!newData.exists() || newData.child('status').val() === 'pending') ) || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || root.child('roles').child(auth.uid).child('admin').val() === true )",
+          ".validate": "newData.hasChildren(['status','reason','requestedAt'])",
+          "status": { ".validate": "newData.val() === 'pending' || newData.val() === 'approved' || newData.val() === 'rejected'" },
+          "reason": { ".validate": "newData.isString() && newData.val().length <= 300" }
         }
       }
     },

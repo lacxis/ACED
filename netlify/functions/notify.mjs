@@ -26,9 +26,11 @@ export async function handler(event) {
   }
 
   const base = process.env.DEPLOY_PRIME_URL || process.env.URL || '';
-  const path = kind === 'correction' ? '/attendance' : kind === 'appraisal' ? '/appraisals' : '/leave';
+  const path = kind === 'correction' || kind === 'earlyout' ? '/attendance' : kind === 'appraisal' ? '/appraisals' : '/leave';
   const link = base + path;
-  const title = kind === 'correction' ? 'Attendance correction request' : kind === 'appraisal' ? 'Performance appraisal' : 'Leave request';
+  const title = kind === 'correction' ? 'Attendance correction request'
+    : kind === 'earlyout' ? 'Early clock-out request'
+    : kind === 'appraisal' ? 'Performance appraisal' : 'Leave request';
   const from = process.env.MAIL_FROM || 'ACED Attendance <onboarding@resend.dev>';
 
   const html = `
