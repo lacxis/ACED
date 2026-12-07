@@ -7,7 +7,7 @@ import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { scheduledLocation, isWfhDay, isWorkingDay, isHoliday, holidayName } from '@/domain/schedule';
 import { remainingBalance } from '@/domain/leave';
 import { approvedLeaveDates } from '@/domain/reports';
-import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes, useStaff, useTodayFor, useApprovalCount } from '@/services/hooks';
+import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes, useStaff, useTodayFor, useApprovalCount, useLeaveEntitlements } from '@/services/hooks';
 import { IconArrow } from '@/lib/icons';
 import type { AttendanceRecord, LeaveRequest, AttendanceSettings, Employee } from '@/types';
 
@@ -17,6 +17,7 @@ export function EmployeeDashboard() {
   const { user } = useAuth();
   const settings = useSettings();
   const leaveTypes = useLeaveTypes();
+  const entitlements = useLeaveEntitlements(user?.uid ?? '');
   const { staff } = useStaff();
   const today = businessDate();
   const { rec } = useRecord(user?.uid ?? '', today);
@@ -118,14 +119,15 @@ export function EmployeeDashboard() {
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave balance</div>
           <div className="grid-3">
             {leaveTypes.slice(0, 3).map((t) => {
-              const left = remainingBalance(t.days, leaves, t.name);
-              const pct = t.days ? Math.round((left / t.days) * 100) : 0;
+              const total = entitlements[t.id] ?? t.days;
+              const left = remainingBalance(total, leaves, t.name);
+              const pct = total ? Math.round((left / total) * 100) : 0;
               const tint = pct <= 20 ? 'var(--red)' : pct <= 50 ? 'var(--amber)' : 'var(--green)';
               return (
                 <div key={t.id}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '.3rem' }}>
                     <span style={{ fontSize: '.78rem', fontWeight: 700 }}>{t.name}</span>
-                    <span className="muted" style={{ fontSize: '.72rem' }}><b style={{ color: 'var(--ink)' }}>{left}</b>/{t.days}</span>
+                    <span className="muted" style={{ fontSize: '.72rem' }}><b style={{ color: 'var(--ink)' }}>{left}</b>/{total}</span>
                   </div>
                   <div style={{ height: 7, borderRadius: 20, background: 'var(--soft)', overflow: 'hidden' }}>
                     <div style={{ width: `${pct}%`, height: '100%', background: tint, borderRadius: 20, transition: 'width .6s ease' }} />

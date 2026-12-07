@@ -378,6 +378,15 @@ export async function saveLeaveTypes(list: LeaveType[]): Promise<void> {
   await set(ref(database, 'settings/leaveTypes'), list);
 }
 
+/** Per-employee leave day allowances, by leave-type id. Overrides the global default. */
+export function subscribeLeaveEntitlements(uid: string, cb: (m: Record<string, number>) => void): Unsub {
+  return onValue(ref(database, `leaveEntitlements/${uid}`), (s) => cb(s.val() ?? {}));
+}
+export async function saveLeaveEntitlements(uid: string, map: Record<string, number>): Promise<void> {
+  await set(ref(database, `leaveEntitlements/${uid}`), map);
+  await logAudit('leave.entitlements_set', { uid });
+}
+
 export function subscribeClients(cb: (c: string[] | null) => void): Unsub {
   return onValue(ref(database, 'settings/clients'), (snap) => cb(snap.val()));
 }

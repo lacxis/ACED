@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Avatar, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { canConfigure, roleLabel, seesCompanyWide, myReports } from '@/domain/permissions';
-import { useStaff } from '@/services/hooks';
+import { useStaff, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
 import { IconUsers, IconSearch } from '@/lib/icons';
 import type { Employee, Role, RoleSet } from '@/types';
@@ -244,6 +244,8 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
           Their line manager approves their leave and sees their attendance.
         </div>
 
+        <EntitlementsSection uid={e.uid} />
+
         <div style={{ paddingTop: '.9rem', borderTop: '1px solid var(--line)', marginBottom: '.9rem' }}>
           <div style={{ fontWeight: 800, fontSize: '.82rem', marginBottom: '.5rem' }}>Access</div>
           <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
@@ -283,5 +285,48 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
 
 function F({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.73rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const inp: React.CSSProperties = { width: '100%', padding: '.58rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
+function EntitlementsSection({ uid }: { uid: string }) {
+  const types = useLeaveTypes();
+  const saved = useLeaveEntitlements(uid);
+  const [draft, setDraft] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    const seed: Record<string, number> = {};
+    for (const t of types) seed[t.id] = saved[t.id] ?? t.days;
+    setDraft(seed);
+  }, [types, saved]);
+
+  async function save() {
+    setBusy(true); setOk(false);
+    const map: Record<string, number> = {};
+    for (const t of types) map[t.id] = Math.max(0, Number(draft[t.id]) || 0);
+    try { await api.saveLeaveEntitlements(uid, map); setOk(true); setTimeout(() => setOk(false), 2500); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div style={{ paddingTop: '.9rem', borderTop: '1px solid var(--line)', marginBottom: '.9rem' }}>
+      <div style={{ fontWeight: 800, fontSize: '.82rem', marginBottom: '.2rem' }}>Leave allowances</div>
+      <div className="muted" style={{ fontSize: '.7rem', marginBottom: '.6rem' }}>Days per year for this person. Defaults to the company allowance; change it for carry-over or an individual arrangement.</div>
+      <div style={{ display: 'grid', gap: '.45rem' }}>
+        {types.map((t) => (
+          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+            <span style={{ flex: 1, fontSize: '.82rem', fontWeight: 600 }}>{t.name}</span>
+            <input type="number" min={0} value={draft[t.id] ?? t.days}
+              onChange={(ev) => setDraft((d) => ({ ...d, [t.id]: Number(ev.target.value) }))}
+              style={{ width: 80, padding: '.45rem .6rem', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' }} />
+            <span className="muted" style={{ fontSize: '.72rem', width: 34 }}>days</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: '.7rem', display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+        <Button variant="ghost" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save allowances'}</Button>
+        {ok && <span style={{ fontSize: '.74rem', color: 'var(--green)', fontWeight: 700 }}>Saved ✓</span>}
+      </div>
+    </div>
+  );
+}
+
 const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(10,15,34,.5)', backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', zIndex: 50, display: 'flex', justifyContent: 'flex-end' };
 const drawer: React.CSSProperties = { width: 'min(440px, 100%)', height: '100%', background: 'var(--card)', padding: '1.3rem', overflowY: 'auto', boxShadow: '-20px 0 50px rgba(0,0,0,.2)' };

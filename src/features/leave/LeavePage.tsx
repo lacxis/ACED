@@ -5,7 +5,7 @@ import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
-import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes } from '@/services/hooks';
+import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, leaveApprovers } from '@/services/notify';
 import type { Employee, AttendanceSettings, LeaveRequest } from '@/types';
@@ -17,6 +17,7 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
   const uid = me.uid;
   const { leaves, loading } = useMyLeaves(uid);
   const leaveTypes = useLeaveTypes();
+  const entitlements = useLeaveEntitlements(uid);
   const [type, setType] = useState('');
   useEffect(() => { if (!type && leaveTypes.length) setType(leaveTypes[0].id); }, [leaveTypes, type]);
   const [start, setStart] = useState('');
@@ -52,15 +53,16 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
     <>
       <div className="grid-3" style={{ marginBottom: '1.05rem' }}>
         {leaveTypes.slice(0, 3).map((t) => {
-          const left = remainingBalance(t.days, leaves, t.name);
-          const used = Math.max(0, t.days - left);
-          const pct = t.days ? Math.round((left / t.days) * 100) : 0;
+          const total = entitlements[t.id] ?? t.days;
+          const left = remainingBalance(total, leaves, t.name);
+          const used = Math.max(0, total - left);
+          const pct = total ? Math.round((left / total) * 100) : 0;
           const tint = pct <= 20 ? 'var(--red)' : pct <= 50 ? 'var(--amber)' : 'var(--green)';
           return (
             <Card key={t.id}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <span style={{ fontSize: '.78rem', color: 'var(--ink-2)', fontWeight: 700 }}>{t.name}</span>
-                <span className="muted" style={{ fontSize: '.7rem' }}>{used}/{t.days} used</span>
+                <span className="muted" style={{ fontSize: '.7rem' }}>{used}/{total} used</span>
               </div>
               <div style={{ fontWeight: 800, fontSize: '1.85rem', letterSpacing: '-.02em', margin: '.35rem 0 .5rem' }}>{left}<span style={{ fontSize: '.8rem', fontWeight: 700, color: 'var(--ink-3)' }}> left</span></div>
               <div style={{ height: 7, borderRadius: 20, background: 'var(--soft)', overflow: 'hidden' }}>

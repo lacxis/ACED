@@ -51,6 +51,13 @@
       }
     },
 
+    "leaveEntitlements": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true)",
+        ".write": "auth != null && root.child('roles').child(auth.uid).child('admin').val() === true"
+      }
+    },
+
     "leaves": {
       ".read": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true || root.child('roles').child(auth.uid).child('executive').val() === true)",
       "$uid": {

@@ -201,6 +201,12 @@ export function useLeaveTypes(): LeaveType[] {
   return types;
 }
 
+export function useLeaveEntitlements(uid: string): Record<string, number> {
+  const [map, setMap] = useState<Record<string, number>>({});
+  useEffect(() => { if (!uid) { setMap({}); return; } return api.subscribeLeaveEntitlements(uid, setMap); }, [uid]);
+  return map;
+}
+
 export function useClients(): string[] {
   const [clients, setClients] = useState<string[]>([]);
   useEffect(() => api.subscribeClients((c) => setClients(c ?? [])), []);
