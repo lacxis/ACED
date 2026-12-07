@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
-import { Avatar } from '@/components/ui';
+import { Avatar, Logo } from '@/components/ui';
 import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon } from '@/lib/icons';
 import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, myReports } from '@/domain/permissions';
 import { useStaff, useApprovalCount } from '@/services/hooks';
@@ -46,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand">ACED <small>Attendance</small></div>
+        <div style={{ padding: '.2rem .4rem 1rem' }}><Logo size={36} /></div>
         {items.map((it) => (
           <NavLink key={it.to} to={it.to} end={it.to === '/'}
             className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
@@ -67,8 +67,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="mobile-top">
-        <span className="m-logo">ACED</span>
-        <div className="m-title">Attendance<small>{roleLabel(user.roles)} · {user.department}</small></div>
+        <Logo size={32} sub={false} onDark />
+        <button onClick={toggle} className="m-icon-btn" title={themeLabel} aria-label={themeLabel}>
+          <ThemeIcon size={19} />
+        </button>
         <NavLink to="/notifications" className="m-bell" title="Notifications">
           <IconBell size={20} />
           {attention > 0 && <span className="m-badge">{attention}</span>}
@@ -92,9 +94,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <IconCog size={17} /><span>Settings</span>
                 </NavLink>
               )}
-              <button onClick={toggle} className="m-menu-link" style={{ border: 0, cursor: 'pointer', textAlign: 'left' }}>
-                <ThemeIcon size={17} /><span>{themeLabel}</span>
-              </button>
               <button onClick={() => { setMenu(false); signOut(); }} className="m-signout">Sign out</button>
             </div>
           </>

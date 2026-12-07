@@ -60,8 +60,13 @@
   }
   .mobile-top .m-title { font-weight: 800; font-size: .95rem; }
   .mobile-top .m-title small { display: block; font-weight: 500; font-size: .64rem; opacity: .72; }
+  .mobile-top .m-icon-btn {
+    margin-left: auto; width: 36px; height: 36px; border-radius: 11px; border: 0;
+    background: rgba(255,255,255,.12); color: #fff; display: flex; align-items: center;
+    justify-content: center; cursor: pointer; flex-shrink: 0;
+  }
   .mobile-top .m-bell {
-    position: relative; margin-left: auto; width: 36px; height: 36px; border-radius: 11px;
+    position: relative; width: 36px; height: 36px; border-radius: 11px;
     background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center;
     color: #fff; text-decoration: none;
   }

@@ -12,6 +12,24 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   );
 }
 
+/** ACED brand mark — orange tile + wordmark. `onDark` for navy surfaces. */
+export function Logo({ size = 36, sub = true, onDark = false }: { size?: number; sub?: boolean; onDark?: boolean }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+      <div style={{
+        width: size, height: size, borderRadius: size * 0.26, flexShrink: 0,
+        background: 'linear-gradient(135deg,var(--orange),var(--orange-2))', color: '#fff',
+        display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: size * 0.5,
+        boxShadow: '0 3px 10px rgba(240,122,26,.4)',
+      }}>A</div>
+      <div style={{ lineHeight: 1.08, minWidth: 0 }}>
+        <div style={{ fontWeight: 800, fontSize: '1.02rem', letterSpacing: '-.01em', color: onDark ? '#fff' : 'var(--ink)' }}>ACED</div>
+        {sub && <div style={{ fontSize: '.6rem', fontWeight: 600, letterSpacing: '.02em', color: onDark ? 'rgba(255,255,255,.62)' : 'var(--ink-3)', whiteSpace: 'nowrap' }}>Business Solutions Consulting</div>}
+      </div>
+    </div>
+  );
+}
+
 const BADGE: Record<string, [string, string]> = {
   present: ['var(--green)', 'var(--green-t)'], late: ['var(--amber)', 'var(--amber-t)'],
   absent: ['var(--red)', 'var(--red-t)'], clocked_in: ['var(--blue)', 'var(--blue-t)'],

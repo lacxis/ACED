@@ -66,7 +66,7 @@ export function ReportsPage() {
     <>
       <PageHeader title="Reports" subtitle={`${companyWide ? 'Company attendance' : 'Your team'} · ${monthLabel(month)}`}
         action={
-          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => setMonth(e.target.value)} style={inp} />
             <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
           </div>
@@ -162,7 +162,7 @@ function StackedBar({ segments }: { segments: { label: string; value: number; co
   );
 }
 
-const inp: CSSProperties = { padding: '.5rem .65rem', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)', fontFamily: 'inherit', fontSize: '.82rem', color: 'var(--ink)' };
+const inp: CSSProperties = { padding: '.5rem .65rem', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)', fontFamily: 'inherit', fontSize: '.82rem', color: 'var(--ink)', minWidth: 168, colorScheme: 'inherit' };
 const table: CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: '.8rem', minWidth: 520 };
 function Th({ children }: { children?: React.ReactNode }) { return <th style={{ textAlign: 'left', fontSize: '.64rem', textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--ink-3)', fontWeight: 800, padding: '.5rem .55rem' }}>{children}</th>; }
 function Td({ children }: { children?: React.ReactNode }) { return <td style={{ padding: '.6rem .55rem', borderTop: '1px solid var(--line-2)', color: 'var(--ink)' }}>{children}</td>; }

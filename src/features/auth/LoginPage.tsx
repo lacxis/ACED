@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui';
+import { Button, Logo } from '@/components/ui';
 import { IconArrow } from '@/lib/icons';
 
 type Mode = 'signin' | 'signup';
@@ -40,7 +40,7 @@ export function LoginPage() {
   return (
     <div className="login-split">
       <div className="login-art" style={{ background: 'linear-gradient(150deg,var(--navy),var(--navy-2))', color: '#fff', padding: '2.6rem', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.2rem' }}>ACED Attendance</div>
+        <Logo size={40} onDark />
         <h1 style={{ fontWeight: 800, fontSize: '2.05rem', lineHeight: 1.14, marginTop: 'auto', maxWidth: '15ch', letterSpacing: '-.02em' }}>
           Attendance, the seamless way.
         </h1>
@@ -50,7 +50,7 @@ export function LoginPage() {
       </div>
       <div style={{ background: 'var(--card)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2.6rem' }}>
         <form onSubmit={submit} style={{ width: '100%', maxWidth: 350 }}>
-          <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--navy)', marginBottom: '1.2rem' }}>ACED</div>
+          <div style={{ marginBottom: '1.4rem' }}><Logo size={38} /></div>
           <h2 style={{ fontWeight: 800, fontSize: '1.5rem' }}>{mode === 'signin' ? 'Welcome back' : 'Create your account'}</h2>
           <p style={{ color: 'var(--ink-2)', fontSize: '.84rem', margin: '.3rem 0 1.5rem' }}>
             {mode === 'signin' ? 'Sign in to your ACED Attendance account' : 'Use your ACED work email address'}
