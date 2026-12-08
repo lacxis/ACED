@@ -9,8 +9,8 @@ const base = (over: Partial<Appraisal> = {}): Appraisal => ({
   id: 'q4', uid: 'emp', cycleName: 'Q4 2026', period: '', stage: 'employee',
   pmUid: 'pm', lineManagerUid: 'mgr', kpis: [], qualitative: [], createdAt: '2026-12-01', ...over,
 });
-const actor = (uid: string, roles: { admin?: boolean; executive?: boolean } = {}) =>
-  ({ uid, isAdmin: !!roles.admin, isExecutive: !!roles.executive });
+const actor = (uid: string, roles: { hr?: boolean; executive?: boolean } = {}) =>
+  ({ uid, isHr: !!roles.hr, isExecutive: !!roles.executive });
 
 describe('gradeForPercent', () => {
   it('maps percentages to the ACED grade bands', () => {
@@ -63,15 +63,15 @@ describe('appraisalEditFlags — role + stage gating', () => {
     // at manager stage: now acts as manager
     expect(appraisalEditFlags({ ...a, stage: 'manager' }, x, false)).toMatchObject({ pm: false, manager: true });
   });
-  it('HR sign-off goes to an admin for a normal employee', () => {
+  it('sign-off requires HR for a normal employee (a plain admin cannot)', () => {
     const a = base({ stage: 'hr' });
-    expect(appraisalEditFlags(a, actor('hr', { admin: true }), false).hr).toBe(true);
+    expect(appraisalEditFlags(a, actor('hr', { hr: true }), false).hr).toBe(true);
     expect(appraisalEditFlags(a, actor('exec', { executive: true }), false).hr).toBe(false);
   });
-  it('HR sign-off goes to an executive (not an admin) when the appraisee is an admin', () => {
+  it('sign-off goes to an executive (not HR) when the appraisee is themselves HR', () => {
     const a = base({ stage: 'hr' });
     expect(appraisalEditFlags(a, actor('exec', { executive: true }), true).hr).toBe(true);
-    expect(appraisalEditFlags(a, actor('hr', { admin: true }), true).hr).toBe(false);
+    expect(appraisalEditFlags(a, actor('hr', { hr: true }), true).hr).toBe(false);
   });
 });
 
@@ -80,7 +80,7 @@ describe('canActOnAppraisalNow — review queue', () => {
     const a = base({ stage: 'pm' });
     expect(canActOnAppraisalNow(a, actor('pm'), false)).toBe(true);
     expect(canActOnAppraisalNow(a, actor('mgr'), false)).toBe(false);
-    expect(canActOnAppraisalNow(a, actor('hr', { admin: true }), false)).toBe(false);
+    expect(canActOnAppraisalNow(a, actor('hr', { hr: true }), false)).toBe(false);
   });
   it('never surfaces the employee self-fill stage in the review queue', () => {
     const a = base({ stage: 'employee' });

@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button, Modal } from '@/components/ui';
 import { businessDate } from '@/domain/time';
+import { isHR } from '@/domain/permissions';
 import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL, appraisalEditFlags, nextAppraisalStage } from '@/domain/appraisal';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
@@ -29,11 +30,11 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   // The person being appraised. HR/Admin are appraised like anyone else; when the
   // appraisee IS an admin, an executive (not another admin) signs off, to avoid self-sign-off.
   const appraisee = staff.find((s) => s.uid === a.uid);
-  const appraiseeIsAdmin = !!appraisee?.roles?.admin;
+  const appraiseeIsHr = !!(appraisee?.roles?.admin && appraisee?.roles?.hr);
 
   // Edit flags come from one pure, tested rule (see domain/appraisal).
-  const actor = { uid: me.uid, isAdmin: !!me.roles.admin, isExecutive: !!me.roles.executive };
-  const flags = appraisalEditFlags(a, actor, appraiseeIsAdmin);
+  const actor = { uid: me.uid, isHr: isHR(me.roles), isExecutive: !!me.roles.executive };
+  const flags = appraisalEditFlags(a, actor, appraiseeIsHr);
   const editEmployee = flags.employee, editPm = flags.pm, editManager = flags.manager, editHr = flags.hr;
   const anyEdit = editEmployee || editPm || editManager || editHr;
 
@@ -50,7 +51,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   function recipientsFor(stage: AppraisalStage): Employee[] {
     if (stage === 'pm' && draft.pmUid) return staff.filter((s) => s.uid === draft.pmUid);
     if (stage === 'manager' && draft.lineManagerUid) return staff.filter((s) => s.uid === draft.lineManagerUid);
-    if (stage === 'hr') return appraiseeIsAdmin ? staff.filter((s) => s.roles?.executive) : staff.filter((s) => s.roles?.admin);
+    if (stage === 'hr') return appraiseeIsHr ? staff.filter((s) => s.roles?.executive) : staff.filter((s) => s.roles?.admin && s.roles?.hr);
     if (stage === 'complete') return staff.filter((s) => s.uid === draft.uid);
     return [];
   }

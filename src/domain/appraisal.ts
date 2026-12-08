@@ -57,26 +57,26 @@ export function qualitativeTemplate(): QualSection[] {
   ];
 }
 
-/** Who is acting, reduced to what the appraisal rules care about. */
-export interface AppraisalActor { uid: string; isAdmin: boolean; isExecutive: boolean; }
+/** Who is acting, reduced to what the appraisal rules care about. isHr = admin+HR. */
+export interface AppraisalActor { uid: string; isHr: boolean; isExecutive: boolean; }
 
 /**
  * Which sections of an appraisal this actor may edit RIGHT NOW. Driven purely by
  * the current stage and the role the actor holds for THIS appraisal — never a
  * fixed precedence, so one person who is (say) both PM and line manager acts at
- * each stage in turn. HR sign-off falls to an executive when the appraisee is an
- * admin (to avoid self-sign-off), otherwise to any admin.
+ * each stage in turn. The final sign-off requires HR, and falls to an executive
+ * when the appraisee is themselves HR (to avoid signing their own).
  */
 export function appraisalEditFlags(
   a: Pick<Appraisal, 'stage' | 'uid' | 'pmUid' | 'lineManagerUid'>,
   actor: AppraisalActor,
-  appraiseeIsAdmin: boolean,
+  appraiseeIsHr: boolean,
 ) {
   return {
     employee: a.stage === 'employee' && actor.uid === a.uid,
     pm: a.stage === 'pm' && actor.uid === a.pmUid,
     manager: a.stage === 'manager' && actor.uid === a.lineManagerUid,
-    hr: a.stage === 'hr' && (appraiseeIsAdmin ? actor.isExecutive : actor.isAdmin),
+    hr: a.stage === 'hr' && (appraiseeIsHr ? actor.isExecutive : actor.isHr),
   };
 }
 
@@ -85,9 +85,9 @@ export function appraisalEditFlags(
 export function canActOnAppraisalNow(
   a: Pick<Appraisal, 'stage' | 'uid' | 'pmUid' | 'lineManagerUid'>,
   actor: AppraisalActor,
-  appraiseeIsAdmin: boolean,
+  appraiseeIsHr: boolean,
 ): boolean {
-  const f = appraisalEditFlags(a, actor, appraiseeIsAdmin);
+  const f = appraisalEditFlags(a, actor, appraiseeIsHr);
   return f.pm || f.manager || f.hr;
 }
 

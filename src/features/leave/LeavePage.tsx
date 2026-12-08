@@ -5,7 +5,7 @@ import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
 import { businessDate } from '@/domain/time';
-import { managesPeople, myReports, canConfigure, seesCompanyWide } from '@/domain/permissions';
+import { managesPeople, myReports, canConfigure, seesCompanyWide, isHR } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, leaveApprovers } from '@/services/notify';
@@ -124,6 +124,7 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
 /** Two-stage approvals: line manager first, then admin (HR). Each stage stamped. */
 function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
   const isAdmin = canConfigure(me.roles);
+  const isHr = isHR(me.roles);
   const reportUids = myReports(me.uid, staff).map((s) => s.uid);
   const all = useAllLeaves(isAdmin);
   const mine = useLeavesFor(isAdmin ? [] : reportUids);
@@ -144,7 +145,7 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
     const s = staffOf(r.uid);
     const isLineManager = !!s?.reportingManager && s.reportingManager === me.uid;
     const hasLineManager = !!s?.reportingManager && !!staffOf(s.reportingManager);
-    return leaveApprovalAction(r, { isAdmin, isLineManager, hasLineManager });
+    return leaveApprovalAction(r, { isAdmin, isHR: isHr, isLineManager, hasLineManager });
   }
 
   const pendingMgr = requests.filter((r) => r.status === 'pending').length;

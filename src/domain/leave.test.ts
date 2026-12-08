@@ -91,24 +91,25 @@ describe('leaveTypesFor (gender eligibility)', () => {
   });
 });
 
-describe('leaveApprovalAction (sick single-stage vs two-stage)', () => {
-  const mgr = { isAdmin: false, isLineManager: true, hasLineManager: true };
-  const admin = { isAdmin: true, isLineManager: false, hasLineManager: true };
-  it('single-stage (sick): a line manager approves in one step', () => {
+describe('leaveApprovalAction (HR final, sick single-stage)', () => {
+  const mgr = { isAdmin: false, isHR: false, isLineManager: true, hasLineManager: true };
+  const plainAdmin = { isAdmin: true, isHR: false, isLineManager: false, hasLineManager: true };
+  const hrAdmin = { isAdmin: true, isHR: true, isLineManager: false, hasLineManager: true };
+  it('single-stage (sick): a line manager OR any admin approves in one step', () => {
     expect(leaveApprovalAction({ status: 'pending', singleStage: true }, mgr)).toBe('final');
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, plainAdmin)).toBe('final');
   });
-  it('single-stage (sick): an admin also approves in one step', () => {
-    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, admin)).toBe('final');
-  });
-  it('two-stage: manager approves to stage 1, then admin finalizes', () => {
+  it('two-stage final needs HR — a plain admin cannot finalize', () => {
     expect(leaveApprovalAction({ status: 'pending' }, mgr)).toBe('manager');
-    expect(leaveApprovalAction({ status: 'manager_approved' }, admin)).toBe('final');
+    expect(leaveApprovalAction({ status: 'manager_approved' }, hrAdmin)).toBe('final');
+    expect(leaveApprovalAction({ status: 'manager_approved' }, plainAdmin)).toBe(null);
     expect(leaveApprovalAction({ status: 'manager_approved' }, mgr)).toBe(null);
   });
-  it('two-stage with no line manager: admin approves in one step', () => {
-    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isLineManager: false, hasLineManager: false })).toBe('final');
+  it('two-stage with no line manager: HR finalizes in one step, a plain admin cannot', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isHR: true, isLineManager: false, hasLineManager: false })).toBe('final');
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isHR: false, isLineManager: false, hasLineManager: false })).toBe(null);
   });
   it('an unrelated person can do nothing', () => {
-    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: false, isLineManager: false, hasLineManager: true })).toBe(null);
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: false, isHR: false, isLineManager: false, hasLineManager: true })).toBe(null);
   });
 });

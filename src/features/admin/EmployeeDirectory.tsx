@@ -13,6 +13,7 @@ const ROLE_INFO: { id: Role; label: string; note: string }[] = [
   { id: 'employee', label: 'Employee', note: 'Clocks in, self-service' },
   { id: 'manager', label: 'Manager', note: 'Approves their direct reports' },
   { id: 'admin', label: 'Admin', note: 'Full system administration' },
+  { id: 'hr', label: 'HR', note: 'With Admin: signs off appraisals & final leave approval' },
   { id: 'executive', label: 'Executive', note: 'No clock-in, company-wide read-only' },
 ];
 

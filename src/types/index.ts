@@ -1,4 +1,4 @@
-export type Role = 'employee' | 'manager' | 'admin' | 'executive';
+export type Role = 'employee' | 'manager' | 'admin' | 'executive' | 'hr';
 export type RoleSet = Partial<Record<Role, boolean>>;
 export type WorkLocation = 'office' | 'home' | 'client_site';
 export type AttendanceStatus =

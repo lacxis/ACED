@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader, Modal } from '@/components/ui';
 import { IconAward } from '@/lib/icons';
-import { canConfigure, myReports, isAppraised, seesCompanyWide } from '@/domain/permissions';
+import { myReports, isAppraised, seesCompanyWide, isHR } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow } from '@/domain/appraisal';
 import { parseAppraisalDocx } from '@/services/docx';
@@ -26,7 +26,7 @@ const QUARTERS = [
 export function AppraisalsPage() {
   const { user } = useAuth();
   const { staff } = useStaff();
-  const isHR = user ? canConfigure(user.roles) : false;
+  const canStartAppraisals = user ? isHR(user.roles) : false; // admin + HR only
   const companyWide = user ? seesCompanyWide(user.roles) : false; // admin or executive
   const reportUids = useMemo(() => (user && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : []), [user, companyWide, staff]);
 
@@ -42,7 +42,7 @@ export function AppraisalsPage() {
   if (!user) return null;
 
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
-  const appraiseeIsAdmin = (a: Appraisal) => !!staff.find((s) => s.uid === a.uid)?.roles?.admin;
+  const appraiseeIsHr = (a: Appraisal) => { const s = staff.find((x) => x.uid === a.uid); return !!(s?.roles?.admin && s?.roles?.hr); };
 
   // Pool of appraisals this person can see, de-duplicated.
   const seen = new Set<string>();
@@ -52,13 +52,13 @@ export function AppraisalsPage() {
 
   // Can I act on this appraisal at its current stage? One gate (pure, tested), so a
   // multi-role person is only ever offered the stage that is actually theirs now.
-  const actor = { uid: user.uid, isAdmin: !!user.roles.admin, isExecutive: !!user.roles.executive };
-  const toScore = pool.filter((a) => canActOnAppraisalNow(a, actor, appraiseeIsAdmin(a)));
+  const actor = { uid: user.uid, isHr: isHR(user.roles), isExecutive: !!user.roles.executive };
+  const toScore = pool.filter((a) => canActOnAppraisalNow(a, actor, appraiseeIsHr(a)));
 
   return (
     <>
       <PageHeader title="Appraisals" subtitle="Quarterly performance review."
-        action={isHR ? <Button onClick={() => setAssigning(true)}>Start an appraisal</Button> : undefined} />
+        action={canStartAppraisals ? <Button onClick={() => setAssigning(true)}>Start an appraisal</Button> : undefined} />
 
       {toScore.length > 0 && (
         <Section title="Awaiting your input">

@@ -21,6 +21,9 @@ export const isAppraised = (roles: RoleSet) => !roles.executive;
 
 export const isAdmin = (roles: RoleSet) => !!roles.admin;
 
+/** HR power (appraisal sign-off, final leave approval) requires BOTH admin and HR. */
+export const isHR = (roles: RoleSet) => !!roles.admin && !!roles.hr;
+
 /** Company-wide visibility: admins (read-write) and executives (read-only). */
 export const seesCompanyWide = (roles: RoleSet) => !!roles.admin || !!roles.executive;
 
@@ -59,8 +62,8 @@ export function myReports<T extends { uid: string; reportingManager?: string }>(
 
 /** A readable label for a role set, e.g. "Manager · Executive". */
 export function roleLabel(roles: RoleSet): string {
-  const order: Role[] = ['admin', 'executive', 'manager', 'employee'];
-  const names: Record<Role, string> = { admin: 'Admin', executive: 'Executive', manager: 'Manager', employee: 'Employee' };
+  const order: Role[] = ['admin', 'hr', 'executive', 'manager', 'employee'];
+  const names: Record<Role, string> = { admin: 'Admin', hr: 'HR', executive: 'Executive', manager: 'Manager', employee: 'Employee' };
   const held = order.filter((r) => roles[r]);
   return held.length ? held.map((r) => names[r]).join(' · ') : 'Employee';
 }
