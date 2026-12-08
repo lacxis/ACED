@@ -4,6 +4,7 @@ import { businessDate } from '@/domain/time';
 import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL, appraisalEditFlags, nextAppraisalStage } from '@/domain/appraisal';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
+import { useToast } from '@/context/ToastContext';
 import type { Appraisal, AppraisalStage, Employee } from '@/types';
 
 type Rater = 'staff' | 'pm' | 'manager';
@@ -21,6 +22,7 @@ function RatingCell({ value, editable, onChange }: { value?: number; editable: b
 
 export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Employee; staff: Employee[]; onClose: () => void }) {
   const [draft, setDraft] = useState<Appraisal>(() => structuredClone(a));
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -81,6 +83,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
         }, 'complete', 'appraisal.completed');
         notifyApprovers(recipientsFor('complete'), 'appraisal', empName, `Your ${draft.cycleName} appraisal is complete. Final score: ${percent}% (${gradeForPercent(percent)}).`);
       }
+      toast(editHr ? 'Appraisal completed' : 'Submitted to the next reviewer');
       onClose();
     } catch { setError('Could not save. Check you have an account and the rules are published, then try again.'); setBusy(false); }
   }

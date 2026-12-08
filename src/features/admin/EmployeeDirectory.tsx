@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Card, Avatar, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { canConfigure, roleLabel, seesCompanyWide, myReports } from '@/domain/permissions';
 import { leaveTypesFor } from '@/domain/leave';
+import { useToast } from '@/context/ToastContext';
 import { useStaff, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
 import { IconUsers, IconSearch } from '@/lib/icons';
@@ -174,16 +175,18 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmDel, setConfirmDel] = useState(false);
+  const toast = useToast();
   const set = (patch: Partial<Employee>) => setE((cur) => ({ ...cur, ...patch }));
 
   async function archiveToggle() {
     setBusy(true); setError('');
-    try { await api.setArchived(e.uid, !e.archived); onClose(); }
+    const next = !e.archived;
+    try { await api.setArchived(e.uid, next); toast(next ? 'Employee archived' : 'Employee restored'); onClose(); }
     catch { setError('Could not update access. You need an admin role.'); setBusy(false); }
   }
   async function doDelete() {
     setBusy(true); setError('');
-    try { await api.deleteEmployee(e.uid); onClose(); }
+    try { await api.deleteEmployee(e.uid); toast('Employee deleted'); onClose(); }
     catch { setError('Could not delete. You need an admin role.'); setBusy(false); }
   }
   const toggleRole = (r: Role) => setE((cur) => {
@@ -202,6 +205,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
         reportingManager: e.reportingManager ?? null, // null clears it when "None" is chosen
       });
       await api.setRoles(e.uid, e.roles);
+      toast('Employee saved');
       onClose();
     } catch { setError('Could not save. You need an admin role, and the person must already have an account.'); setBusy(false); }
   }

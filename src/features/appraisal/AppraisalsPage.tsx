@@ -11,6 +11,7 @@ import { notifyApprovers } from '@/services/notify';
 import {
   useStaff, useMyAppraisals, useAllAppraisals, useManagerAppraisals, usePmAppraisals,
 } from '@/services/hooks';
+import { useToast } from '@/context/ToastContext';
 import { AppraisalForm } from './AppraisalForm';
 import type { Appraisal, Employee, KpiRow } from '@/types';
 
@@ -112,6 +113,7 @@ function Row({ a, who, onOpen, cta }: { a: Appraisal; who: string; onOpen: () =>
 }
 
 function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; onClose: () => void }) {
+  const toast = useToast();
   const [empUid, setEmpUid] = useState('');
   const [cycleName, setCycleName] = useState('');
   const [period, setPeriod] = useState('');
@@ -162,6 +164,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
     try {
       await api.createAppraisal(a);
       notifyApprovers([emp], 'appraisal', `${emp.firstName} ${emp.lastName}`, `Your ${a.cycleName} appraisal is ready to fill in.`);
+      toast(`Appraisal sent to ${emp.firstName}`);
       onClose();
     } catch { setError('Could not start the appraisal. Ensure the rules are published and try again.'); setBusy(false); }
   }

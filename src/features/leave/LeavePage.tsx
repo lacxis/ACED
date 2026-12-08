@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor } from '@/domain/leave';
+import { useToast } from '@/context/ToastContext';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
@@ -15,6 +16,7 @@ const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit'
 /** Everyone can apply for their own leave. */
 function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
   const uid = me.uid;
+  const toast = useToast();
   const { leaves, loading } = useMyLeaves(uid);
   const allTypes = useLeaveTypes();
   const leaveTypes = useMemo(() => leaveTypesFor(allTypes, me.gender), [allTypes, me.gender]);
@@ -43,11 +45,12 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
       notifyApprovers(leaveApprovers(me, staff), 'leave', `${me.firstName} ${me.lastName}`,
         `${draft.type}, ${start} to ${end} (${days} day${days > 1 ? 's' : ''})`);
       setStart(''); setEnd(''); setReason('');
+      toast('Leave request submitted');
     }
     catch { setError('Could not submit. Try again.'); }
     finally { setBusy(false); }
   }
-  const cancel = (id: string) => api.cancelLeave(uid, id).catch(() => {});
+  const cancel = (id: string) => api.cancelLeave(uid, id).then(() => toast('Request withdrawn')).catch(() => {});
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   return (
@@ -129,10 +132,11 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
   const staffOf = (uid: string) => staff.find((x) => x.uid === uid);
   const nameOf = (uid: string) => { const s = staffOf(uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
   const myName = `${me.firstName} ${me.lastName}`;
+  const toast = useToast();
 
-  const mgrApprove = (uid: string, id: string) => api.managerApproveLeave(uid, id, myName).catch(() => {});
-  const finalApprove = (uid: string, id: string) => api.adminApproveLeave(uid, id, myName).catch(() => {});
-  const reject = (uid: string, id: string) => api.rejectLeave(uid, id, myName).catch(() => {});
+  const mgrApprove = (uid: string, id: string) => api.managerApproveLeave(uid, id, myName).then(() => toast('Approved — sent to HR')).catch(() => {});
+  const finalApprove = (uid: string, id: string) => api.adminApproveLeave(uid, id, myName).then(() => toast('Leave approved')).catch(() => {});
+  const reject = (uid: string, id: string) => api.rejectLeave(uid, id, myName).then(() => toast('Leave rejected', 'error')).catch(() => {});
 
   /** What this viewer can do with this request right now. */
   function actionFor(r: LeaveRequest): 'manager' | 'final' | null {
