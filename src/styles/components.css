@@ -118,6 +118,22 @@ input[type="checkbox"] { accent-color: var(--orange); }
 @keyframes aced-shimmer { 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
 
+/* ---- Print: show only the .printable region, drop app chrome ---- */
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  @page { margin: 14mm; }
+  body { background: #fff !important; }
+  .sidebar, .bottom-nav, .mobile-top, .toast-wrap { display: none !important; }
+  body * { visibility: hidden; }
+  .printable, .printable * { visibility: visible; }
+  .printable { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; }
+  .no-print, .modal-close { display: none !important; }
+  .modal-overlay { position: static !important; overflow: visible !important; background: none !important; padding: 0 !important; backdrop-filter: none !important; }
+  .modal-sheet { box-shadow: none !important; border: none !important; max-width: none !important; padding: 0 !important; animation: none !important; }
+  .card { box-shadow: none !important; break-inside: avoid; }
+}
+
 /* ---- Text selection ---- */
 ::selection { background: rgba(240,122,26,.22); }
 

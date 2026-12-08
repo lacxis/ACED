@@ -93,7 +93,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
     : editManager ? 'Submit to HR' : editHr ? 'Complete & send to employee' : '';
 
   return (
-    <Modal onClose={onClose} width={860}>
+    <Modal onClose={onClose} width={860} printable>
         <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.3rem', paddingRight: '2rem' }}>
           <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>Appraisal — {empName}</div>
           <Badge status={a.stage === 'complete' ? 'present' : 'late'} label={STAGE_LABEL[a.stage]} />
@@ -185,8 +185,9 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
         </Card>
 
         {error && <div style={{ color: 'var(--red)', fontSize: '.78rem', marginBottom: '.6rem' }}>{error}</div>}
-        <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', position: 'sticky', bottom: 0, background: 'var(--card)', paddingTop: '.6rem' }}>
+        <div className="no-print" style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', position: 'sticky', bottom: 0, background: 'var(--card)', paddingTop: '.6rem' }}>
           <Button variant="ghost" onClick={onClose}>{anyEdit ? 'Cancel' : 'Close'}</Button>
+          {a.stage === 'complete' && <Button variant="ghost" onClick={() => window.print()}>Print / PDF</Button>}
           {anyEdit && <Button onClick={submit} disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>}
         </div>
     </Modal>

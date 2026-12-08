@@ -68,10 +68,16 @@ export function ReportsPage() {
         action={
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => setMonth(e.target.value)} style={inp} />
+            <Button variant="ghost" onClick={() => window.print()}>Print / PDF</Button>
             <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
           </div>
         } />
 
+      <div className="printable">
+      <div className="print-only" style={{ marginBottom: '1rem' }}>
+        <div style={{ fontWeight: 800, fontSize: '1.2rem' }}>ACED Attendance — {companyWide ? 'Company' : 'Team'} report</div>
+        <div style={{ color: 'var(--ink-2)', fontSize: '.85rem' }}>{monthLabel(month)}</div>
+      </div>
       <div className="grid-4" style={{ marginBottom: '1.05rem' }}>
         <Tile label="Attendance" value={`${rate(totals.present, totals.absent)}%`} sub="present vs absent" tint="var(--green)" />
         <Tile label="Late arrivals" value={String(totals.late)} sub={`after ${settings.lateThreshold}`} tint="var(--amber)" />
@@ -138,6 +144,7 @@ export function ReportsPage() {
           Counts cover working days from the 1st to {to === today ? 'today' : 'month end'}. Days on approved leave are excluded from present/absent.
         </div>
       </Card>
+      </div>
     </>
   );
 }

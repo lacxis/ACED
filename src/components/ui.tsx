@@ -64,7 +64,7 @@ export function Tile({ label, value, sub, tint }: { label: string; value: string
 }
 
 /** A centred modal sheet: blurred backdrop, entrance animation, Esc-to-close, scroll-lock. */
-export function Modal({ children, onClose, width = 720 }: { children: ReactNode; onClose: () => void; width?: number }) {
+export function Modal({ children, onClose, width = 720, printable = false }: { children: ReactNode; onClose: () => void; width?: number; printable?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
@@ -75,7 +75,7 @@ export function Modal({ children, onClose, width = 720 }: { children: ReactNode;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-sheet" style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal-sheet${printable ? ' printable' : ''}`} style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
         {children}
       </div>
