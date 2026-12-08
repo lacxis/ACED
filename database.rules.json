@@ -21,6 +21,9 @@
         "archived": {
           ".validate": "(root.child('roles').child(auth.uid).child('admin').val() === true && newData.isBoolean()) || !newData.exists()"
         },
+        "gender": {
+          ".validate": "newData.val() === 'male' || newData.val() === 'female' || !newData.exists()"
+        },
         "$other": { ".validate": false }
       }
     },

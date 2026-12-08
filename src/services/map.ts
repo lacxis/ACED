@@ -5,6 +5,7 @@ export interface PublicRow {
   firstName: string; lastName: string; email: string;
   phone?: string; department?: string; position?: string;
   reportingManager?: string; status?: string; archived?: boolean;
+  gender?: 'male' | 'female';
 }
 
 /** Merge a public profile row + roles map into the app's Employee. Pure. */
@@ -20,6 +21,7 @@ export function toEmployee(uid: string, pub: PublicRow, roles: RoleSet): Employe
     roles: roles ?? {},
     reportingManager: pub.reportingManager,
     archived: pub.archived === true,
+    gender: pub.gender,
   };
 }
 

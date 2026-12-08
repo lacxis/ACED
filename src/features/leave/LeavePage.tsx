@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconLeaf } from '@/lib/icons';
-import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave } from '@/domain/leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
@@ -16,10 +16,11 @@ const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit'
 function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
   const uid = me.uid;
   const { leaves, loading } = useMyLeaves(uid);
-  const leaveTypes = useLeaveTypes();
+  const allTypes = useLeaveTypes();
+  const leaveTypes = useMemo(() => leaveTypesFor(allTypes, me.gender), [allTypes, me.gender]);
   const entitlements = useLeaveEntitlements(uid);
   const [type, setType] = useState('');
-  useEffect(() => { if (!type && leaveTypes.length) setType(leaveTypes[0].id); }, [leaveTypes, type]);
+  useEffect(() => { if (leaveTypes.length && !leaveTypes.some((t) => t.id === type)) setType(leaveTypes[0].id); }, [leaveTypes, type]);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reason, setReason] = useState('');
@@ -52,7 +53,7 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
   return (
     <>
       <div className="grid-3" style={{ marginBottom: '1.05rem' }}>
-        {leaveTypes.slice(0, 3).map((t) => {
+        {leaveTypes.map((t) => {
           const total = entitlements[t.id] ?? t.days;
           const left = remainingBalance(total, leaves, t.name);
           const used = Math.max(0, total - left);

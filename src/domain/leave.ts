@@ -7,14 +7,27 @@ export function canWithdrawLeave(status: LeaveStatus): boolean {
 }
 
 /** Leave types and their default annual entitlements (configurable in settings). */
-export interface LeaveType { id: string; name: string; days: number; }
+export type LeaveApplicability = 'all' | 'female' | 'male';
+export interface LeaveType { id: string; name: string; days: number; appliesTo?: LeaveApplicability; }
 export const DEFAULT_LEAVE_TYPES: LeaveType[] = [
-  { id: 'annual', name: 'Annual', days: 20 },
-  { id: 'sick', name: 'Sick', days: 12 },
-  { id: 'compassionate', name: 'Compassionate', days: 5 },
-  { id: 'maternity', name: 'Maternity', days: 90 },
-  { id: 'paternity', name: 'Paternity', days: 14 },
+  { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' },
+  { id: 'sick', name: 'Sick', days: 12, appliesTo: 'all' },
+  { id: 'compassionate', name: 'Compassionate', days: 5, appliesTo: 'all' },
+  { id: 'maternity', name: 'Maternity', days: 90, appliesTo: 'female' },
+  { id: 'paternity', name: 'Paternity', days: 14, appliesTo: 'male' },
 ];
+
+/** Leave types available to a person of the given gender. Gender-specific types
+ *  (maternity/paternity) are hidden from those they don't apply to; if gender is
+ *  unknown, all types are shown. */
+export function leaveTypesFor(types: LeaveType[], gender?: 'male' | 'female'): LeaveType[] {
+  return types.filter((t) => {
+    const a = t.appliesTo ?? 'all';
+    if (a === 'all') return true;
+    if (!gender) return true;
+    return a === gender;
+  });
+}
 
 /**
  * Number of working days covered by a leave request, inclusive of both ends,

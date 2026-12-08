@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave } from './leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor } from './leave';
 import { DEFAULT_SETTINGS } from './schedule';
 import type { LeaveRequest } from '@/types';
 
@@ -73,5 +73,20 @@ describe('public holidays', () => {
     const withHol = workingDaysBetween('2026-12-21', '2026-12-25', s);
     const noHol = workingDaysBetween('2026-12-21', '2026-12-25', { ...DEFAULT_SETTINGS, holidays: [] });
     expect(noHol - withHol).toBe(1);
+  });
+});
+
+describe('leaveTypesFor (gender eligibility)', () => {
+  const types = [
+    { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' as const },
+    { id: 'maternity', name: 'Maternity', days: 90, appliesTo: 'female' as const },
+    { id: 'paternity', name: 'Paternity', days: 14, appliesTo: 'male' as const },
+  ];
+  it('hides maternity from men and paternity from women', () => {
+    expect(leaveTypesFor(types, 'male').map((t) => t.id)).toEqual(['annual', 'paternity']);
+    expect(leaveTypesFor(types, 'female').map((t) => t.id)).toEqual(['annual', 'maternity']);
+  });
+  it('shows everything when gender is unknown', () => {
+    expect(leaveTypesFor(types, undefined).map((t) => t.id)).toEqual(['annual', 'maternity', 'paternity']);
   });
 });

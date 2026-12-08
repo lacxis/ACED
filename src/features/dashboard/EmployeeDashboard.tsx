@@ -5,7 +5,7 @@ import { businessDate, businessTime, durationLabel, fmt12 } from '@/domain/time'
 import { clocksIn, seesCompanyWide, canConfigure } from '@/domain/permissions';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { scheduledLocation, isWfhDay, isWorkingDay, isHoliday, holidayName } from '@/domain/schedule';
-import { remainingBalance } from '@/domain/leave';
+import { remainingBalance, leaveTypesFor } from '@/domain/leave';
 import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes, useStaff, useTodayFor, useApprovalCount, useLeaveEntitlements } from '@/services/hooks';
 import { IconArrow } from '@/lib/icons';
@@ -118,7 +118,7 @@ export function EmployeeDashboard() {
         <Card>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Leave balance</div>
           <div className="grid-3">
-            {leaveTypes.slice(0, 3).map((t) => {
+            {leaveTypesFor(leaveTypes, user.gender).slice(0, 3).map((t) => {
               const total = entitlements[t.id] ?? t.days;
               const left = remainingBalance(total, leaves, t.name);
               const pct = total ? Math.round((left / total) * 100) : 0;

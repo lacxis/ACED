@@ -8,6 +8,8 @@ export type AttendanceStatus =
 export interface UserPublic {
   firstName: string; lastName: string; email: string;
   phone?: string; department: string; position: string;
+  /** Used to offer the right leave types (maternity/paternity). */
+  gender?: 'male' | 'female';
 }
 export interface UserPrivate {
   joinDate: string; gender?: string; status: string; reportingManager?: string;

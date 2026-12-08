@@ -8,6 +8,7 @@ export function ProfileSetup() {
   const [lastName, setLast] = useState('');
   const [department, setDept] = useState('');
   const [position, setPos] = useState('');
+  const [gender, setGender] = useState<'' | 'male' | 'female'>('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -15,7 +16,7 @@ export function ProfileSetup() {
     ev.preventDefault();
     if (!firstName.trim() || !lastName.trim()) { setError('Enter your first and last name.'); return; }
     setError(''); setBusy(true);
-    try { await completeProfile({ firstName, lastName, department, position }); }
+    try { await completeProfile({ firstName, lastName, department, position, gender: gender || undefined }); }
     catch { setError('Could not save your profile. Please try again.'); setBusy(false); }
   }
 
@@ -35,6 +36,12 @@ export function ProfileSetup() {
         <input value={department} onChange={(e) => setDept(e.target.value)} style={inp} placeholder="e.g. Project Delivery" />
         <label style={{ ...lbl, marginTop: '.9rem' }}>Position</label>
         <input value={position} onChange={(e) => setPos(e.target.value)} style={inp} placeholder="e.g. Consultant" />
+        <label style={{ ...lbl, marginTop: '.9rem' }}>Gender</label>
+        <select value={gender} onChange={(e) => setGender(e.target.value as '' | 'male' | 'female')} style={inp}>
+          <option value="">Prefer not to say</option>
+          <option value="female">Female</option>
+          <option value="male">Male</option>
+        </select>
         {error && <p style={{ color: 'var(--red)', fontSize: '.78rem', marginTop: '.8rem' }}>{error}</p>}
         <div style={{ marginTop: '1.1rem' }}><Button full disabled={busy}>{busy ? 'Saving…' : 'Continue'}</Button></div>
         <p className="muted" style={{ fontSize: '.74rem', marginTop: '1rem', textAlign: 'center' }}>

@@ -214,11 +214,11 @@ function LeaveSettings() {
 
   const update = (i: number, patch: Partial<LeaveType>) => setDraft((d) => d.map((t, idx) => idx === i ? { ...t, ...patch } : t));
   const remove = (i: number) => setDraft((d) => d.filter((_, idx) => idx !== i));
-  const add = () => setDraft((d) => [...d, { id: `type-${d.length + 1}`, name: '', days: 0 }]);
+  const add = () => setDraft((d) => [...d, { id: `type-${d.length + 1}`, name: '', days: 0, appliesTo: 'all' }]);
 
   async function save() {
     setBusy(true); setError(''); setSaved(false);
-    const clean = draft.filter((t) => t.name.trim()).map((t) => ({ id: slug(t.name) || t.id, name: t.name.trim(), days: Math.max(0, Number(t.days) || 0) }));
+    const clean = draft.filter((t) => t.name.trim()).map((t) => ({ id: slug(t.name) || t.id, name: t.name.trim(), days: Math.max(0, Number(t.days) || 0), appliesTo: t.appliesTo ?? 'all' }));
     if (!clean.length) { setError('Keep at least one leave type.'); setBusy(false); return; }
     try { await api.saveLeaveTypes(clean); setSaved(true); setTimeout(() => setSaved(false), 2500); }
     catch { setError('Could not save. Try again.'); } finally { setBusy(false); }
@@ -227,12 +227,17 @@ function LeaveSettings() {
   return (
     <Card>
       <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.3rem' }}>Leave entitlements</div>
-      <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.8rem' }}>Annual allowance (in working days) for each leave type.</div>
+      <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.8rem' }}>Company default allowance (working days) and who each type applies to. “Applies to” hides e.g. maternity from men.</div>
       <div style={{ display: 'grid', gap: '.5rem' }}>
         {draft.map((t, i) => (
-          <div key={i} style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
-            <input value={t.name} onChange={(e) => update(i, { name: e.target.value })} placeholder="Leave type" style={{ ...inp, flex: 1 }} />
-            <input type="number" min={0} value={t.days} onChange={(e) => update(i, { days: Number(e.target.value) })} style={{ ...inp, width: 84 }} />
+          <div key={i} style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <input value={t.name} onChange={(e) => update(i, { name: e.target.value })} placeholder="Leave type" style={{ ...inp, flex: 1, minWidth: 120 }} />
+            <input type="number" min={0} value={t.days} onChange={(e) => update(i, { days: Number(e.target.value) })} title="Days" style={{ ...inp, width: 74 }} />
+            <select value={t.appliesTo ?? 'all'} onChange={(e) => update(i, { appliesTo: e.target.value as LeaveType['appliesTo'] })} title="Applies to" style={{ ...inp, width: 118 }}>
+              <option value="all">Everyone</option>
+              <option value="female">Women only</option>
+              <option value="male">Men only</option>
+            </select>
             <button onClick={() => remove(i)} title="Remove" style={{ background: 'none', border: 0, color: 'var(--ink-3)', fontSize: '1.2rem', cursor: 'pointer' }}>×</button>
           </div>
         ))}

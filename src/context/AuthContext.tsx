@@ -17,7 +17,7 @@ interface AuthState {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (firstName: string, lastName: string, email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  completeProfile: (p: { firstName: string; lastName: string; department: string; position: string }) => Promise<void>;
+  completeProfile: (p: { firstName: string; lastName: string; department: string; position: string; gender?: 'male' | 'female' }) => Promise<void>;
   signOut: () => Promise<void>;
 }
 const Ctx = createContext<AuthState | null>(null);
@@ -72,9 +72,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) { throw new Error(friendly(err)); }
   }
 
-  async function completeProfile(p: { firstName: string; lastName: string; department: string; position: string }) {
+  async function completeProfile(p: { firstName: string; lastName: string; department: string; position: string; gender?: 'male' | 'female' }) {
     if (!fbUser) return;
-    await saveProfile(fbUser.uid, { ...p, email: fbUser.email ?? '', status: 'active' });
+    await saveProfile(fbUser.uid, { ...p, gender: p.gender ?? null, email: fbUser.email ?? '', status: 'active' });
   }
 
   async function resetPassword(email: string) {

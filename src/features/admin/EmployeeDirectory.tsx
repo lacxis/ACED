@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Avatar, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { canConfigure, roleLabel, seesCompanyWide, myReports } from '@/domain/permissions';
+import { leaveTypesFor } from '@/domain/leave';
 import { useStaff, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
 import { IconUsers, IconSearch } from '@/lib/icons';
@@ -197,6 +198,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
       await api.saveProfile(e.uid, {
         firstName: e.firstName, lastName: e.lastName, email: e.email,
         phone: e.phone ?? '', department: e.department, position: e.position,
+        gender: e.gender ?? null,
         reportingManager: e.reportingManager ?? null, // null clears it when "None" is chosen
       });
       await api.setRoles(e.uid, e.roles);
@@ -222,6 +224,15 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
           <F label="Department"><input value={e.department} onChange={(x) => set({ department: x.target.value })} style={inp} /></F>
           <F label="Position"><input value={e.position} onChange={(x) => set({ position: x.target.value })} style={inp} /></F>
         </div>
+        <div style={{ display: 'flex', gap: '.7rem' }}>
+          <F label="Gender (for leave eligibility)">
+            <select value={e.gender ?? ''} onChange={(x) => set({ gender: (x.target.value || undefined) as 'male' | 'female' | undefined })} style={inp}>
+              <option value="">— Not set —</option>
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+          </F>
+        </div>
 
         <div style={{ margin: '.4rem 0 .3rem', fontWeight: 800, fontSize: '.82rem' }}>Roles</div>
         <div className="muted" style={{ fontSize: '.72rem', marginBottom: '.55rem' }}>A person can hold several. Executives don't clock in.</div>
@@ -244,7 +255,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
           Their line manager approves their leave and sees their attendance.
         </div>
 
-        <EntitlementsSection uid={e.uid} />
+        <EntitlementsSection uid={e.uid} gender={e.gender} />
 
         <div style={{ paddingTop: '.9rem', borderTop: '1px solid var(--line)', marginBottom: '.9rem' }}>
           <div style={{ fontWeight: 800, fontSize: '.82rem', marginBottom: '.5rem' }}>Access</div>
@@ -285,8 +296,9 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
 
 function F({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.73rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const inp: React.CSSProperties = { width: '100%', padding: '.58rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
-function EntitlementsSection({ uid }: { uid: string }) {
-  const types = useLeaveTypes();
+function EntitlementsSection({ uid, gender }: { uid: string; gender?: 'male' | 'female' }) {
+  const allTypes = useLeaveTypes();
+  const types = useMemo(() => leaveTypesFor(allTypes, gender), [allTypes, gender]);
   const saved = useLeaveEntitlements(uid);
   const [draft, setDraft] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
