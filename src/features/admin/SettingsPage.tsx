@@ -284,7 +284,7 @@ function LeaveSettings() {
 
   async function save() {
     setBusy(true); setError(''); setSaved(false);
-    const clean = draft.filter((t) => t.name.trim()).map((t) => ({ id: slug(t.name) || t.id, name: t.name.trim(), days: Math.max(0, Number(t.days) || 0), appliesTo: t.appliesTo ?? 'all' }));
+    const clean = draft.filter((t) => t.name.trim()).map((t) => ({ id: slug(t.name) || t.id, name: t.name.trim(), days: Math.max(0, Number(t.days) || 0), appliesTo: t.appliesTo ?? 'all', singleStage: !!t.singleStage }));
     if (!clean.length) { setError('Keep at least one leave type.'); setBusy(false); return; }
     try { await api.saveLeaveTypes(clean); setSaved(true); setTimeout(() => setSaved(false), 2500); }
     catch { setError('Could not save. Try again.'); } finally { setBusy(false); }
@@ -304,6 +304,9 @@ function LeaveSettings() {
               <option value="female">Women only</option>
               <option value="male">Men only</option>
             </select>
+            <label title="Approved in one step by a manager or admin" style={{ display: 'inline-flex', alignItems: 'center', gap: '.3rem', fontSize: '.72rem', fontWeight: 700, color: 'var(--ink-2)', cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!t.singleStage} onChange={(e) => update(i, { singleStage: e.target.checked })} style={{ width: 'auto' }} />1-step
+            </label>
             <button onClick={() => remove(i)} title="Remove" style={{ background: 'none', border: 0, color: 'var(--ink-3)', fontSize: '1.2rem', cursor: 'pointer' }}>×</button>
           </div>
         ))}

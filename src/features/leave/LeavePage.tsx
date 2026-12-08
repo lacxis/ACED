@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconLeaf } from '@/lib/icons';
-import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor } from '@/domain/leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure, seesCompanyWide } from '@/domain/permissions';
@@ -34,8 +34,9 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
     setError('');
     if (!start || !end) { setError('Pick a start and end date.'); return; }
     if (days < 1) { setError('That range has no working days.'); return; }
+    const chosenType = leaveTypes.find((t) => t.id === type) ?? leaveTypes[0];
     const draft = {
-      type: (leaveTypes.find((t) => t.id === type) ?? leaveTypes[0]).name,
+      type: chosenType.name, singleStage: !!chosenType.singleStage,
       startDate: start, endDate: end, days, reason, status: 'pending' as const, createdAt: businessDate(),
     };
     if (overlaps({ ...draft, id: 'new', uid }, leaves)) { setError('This overlaps leave you already have.'); return; }
@@ -134,19 +135,16 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
   const myName = `${me.firstName} ${me.lastName}`;
   const toast = useToast();
 
-  const mgrApprove = (uid: string, id: string) => api.managerApproveLeave(uid, id, myName).then(() => toast('Approved — sent to HR')).catch(() => {});
+  const mgrApprove = (uid: string, id: string) => api.managerApproveLeave(uid, id, myName).then(() => toast('Approved — sent to admin')).catch(() => {});
   const finalApprove = (uid: string, id: string) => api.adminApproveLeave(uid, id, myName).then(() => toast('Leave approved')).catch(() => {});
   const reject = (uid: string, id: string) => api.rejectLeave(uid, id, myName).then(() => toast('Leave rejected', 'error')).catch(() => {});
 
   /** What this viewer can do with this request right now. */
   function actionFor(r: LeaveRequest): 'manager' | 'final' | null {
     const s = staffOf(r.uid);
-    const isLineMgr = !!s?.reportingManager && s.reportingManager === me.uid;
-    const hasMgr = !!s?.reportingManager && !!staffOf(s.reportingManager);
-    if (r.status === 'pending' && isLineMgr) return 'manager';
-    if (r.status === 'manager_approved' && isAdmin) return 'final';
-    if (r.status === 'pending' && isAdmin && !hasMgr) return 'final';
-    return null;
+    const isLineManager = !!s?.reportingManager && s.reportingManager === me.uid;
+    const hasLineManager = !!s?.reportingManager && !!staffOf(s.reportingManager);
+    return leaveApprovalAction(r, { isAdmin, isLineManager, hasLineManager });
   }
 
   const pendingMgr = requests.filter((r) => r.status === 'pending').length;
@@ -156,11 +154,11 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
     <div style={{ marginTop: '1.4rem' }}>
       <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: '.2rem' }}>Approvals</div>
       <div className="muted" style={{ fontSize: '.78rem', marginBottom: '.9rem' }}>
-        {isAdmin ? 'Line managers approve first; you (HR) give final approval.' : 'Approve your team’s requests — HR then gives final sign-off.'}
+        {isAdmin ? 'Line managers approve first; an admin gives final approval. Sick leave is one step.' : 'Approve your team’s requests — an admin then gives final sign-off (sick leave is one step).'}
       </div>
       <div className="grid-4" style={{ marginBottom: '1.05rem' }}>
         <Tile label="With managers" value={String(pendingMgr)} sub="awaiting manager" tint="var(--amber)" />
-        <Tile label="With HR" value={String(pendingHr)} sub="awaiting final" tint="var(--blue)" />
+        <Tile label="With admin" value={String(pendingHr)} sub="awaiting final" tint="var(--blue)" />
         <Tile label="Approved" value={String(requests.filter((r) => r.status === 'approved').length)} sub="final" tint="var(--green)" />
         <Tile label="Rejected" value={String(requests.filter((r) => r.status === 'rejected').length)} sub="declined" tint="var(--red)" />
       </div>
@@ -206,7 +204,7 @@ function Trail({ r }: { r: LeaveRequest }) {
   return (
     <div style={{ fontSize: '.68rem', color: 'var(--ink-3)', lineHeight: 1.5 }}>
       {r.managerApprovedBy && <div>Mgr: {r.managerApprovedBy}</div>}
-      {r.approvedBy && <div>HR: {r.approvedBy}</div>}
+      {r.approvedBy && <div>Admin: {r.approvedBy}</div>}
       {r.rejectedBy && <div>Rejected: {r.rejectedBy}</div>}
       {!r.managerApprovedBy && !r.approvedBy && !r.rejectedBy && <span>—</span>}
     </div>
@@ -295,7 +293,7 @@ function TeamLeaveCalendar({ me, staff }: { me: Employee; staff: Employee[] }) {
 const navBtn: React.CSSProperties = { width: 28, height: 28, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)', fontSize: '1rem', cursor: 'pointer', lineHeight: 1 };
 
 function LeaveFlow() {
-  const steps = ['You request', 'Line manager approves', 'HR approves', 'Balance updates'];
+  const steps = ['You request', 'Line manager approves', 'Admin approves', 'Balance updates'];
   return (
     <Card style={{ marginBottom: '1.05rem' }}>
       <div style={{ fontWeight: 800, fontSize: '.84rem', marginBottom: '.7rem' }}>How approval works</div>
@@ -307,13 +305,13 @@ function LeaveFlow() {
           </span>
         ))}
       </div>
-      <div className="muted" style={{ fontSize: '.72rem', marginTop: '.6rem' }}>Both stages are required. A rejection at either stage stops the request. If you have no line manager, it goes straight to HR.</div>
+      <div className="muted" style={{ fontSize: '.72rem', marginTop: '.6rem' }}>Both stages are required for most leave; a rejection at either stage stops the request. With no line manager, it goes straight to an admin. Sick leave is a single step — a manager or an admin approves it.</div>
     </Card>
   );
 }
 
 function statusBadge(s: string) { return s === 'approved' ? 'present' : s === 'manager_approved' ? 'clocked_in' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late'; }
-function leaveStatusLabel(s: string) { return s === 'manager_approved' ? 'Pending HR' : s === 'pending' ? 'Pending manager' : s === 'cancelled' ? 'Withdrawn' : cap(s); }
+function leaveStatusLabel(s: string) { return s === 'manager_approved' ? 'Pending admin' : s === 'pending' ? 'Pending manager' : s === 'cancelled' ? 'Withdrawn' : cap(s); }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.74rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const input: React.CSSProperties = { width: '100%', padding: '.6rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };

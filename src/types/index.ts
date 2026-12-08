@@ -41,6 +41,8 @@ export interface LeaveRequest {
   id: string; uid: string; type: string;
   startDate: string; endDate: string; days: number;
   reason?: string; status: LeaveStatus; createdAt: string;
+  /** Single-stage types (e.g. sick) are fully approved by a manager OR an admin in one step. */
+  singleStage?: boolean;
   // Two-stage approval: line manager first, then admin (HR). Each stage stamped for the audit trail.
   managerApprovedBy?: string; managerApprovedAt?: string;
   approvedBy?: string; approvedAt?: string;       // final (HR)

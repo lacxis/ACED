@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor } from './leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from './leave';
 import { DEFAULT_SETTINGS } from './schedule';
 import type { LeaveRequest } from '@/types';
 
@@ -88,5 +88,27 @@ describe('leaveTypesFor (gender eligibility)', () => {
   });
   it('shows everything when gender is unknown', () => {
     expect(leaveTypesFor(types, undefined).map((t) => t.id)).toEqual(['annual', 'maternity', 'paternity']);
+  });
+});
+
+describe('leaveApprovalAction (sick single-stage vs two-stage)', () => {
+  const mgr = { isAdmin: false, isLineManager: true, hasLineManager: true };
+  const admin = { isAdmin: true, isLineManager: false, hasLineManager: true };
+  it('single-stage (sick): a line manager approves in one step', () => {
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, mgr)).toBe('final');
+  });
+  it('single-stage (sick): an admin also approves in one step', () => {
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, admin)).toBe('final');
+  });
+  it('two-stage: manager approves to stage 1, then admin finalizes', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, mgr)).toBe('manager');
+    expect(leaveApprovalAction({ status: 'manager_approved' }, admin)).toBe('final');
+    expect(leaveApprovalAction({ status: 'manager_approved' }, mgr)).toBe(null);
+  });
+  it('two-stage with no line manager: admin approves in one step', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isLineManager: false, hasLineManager: false })).toBe('final');
+  });
+  it('an unrelated person can do nothing', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: false, isLineManager: false, hasLineManager: true })).toBe(null);
   });
 });

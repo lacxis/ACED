@@ -8,14 +8,34 @@ export function canWithdrawLeave(status: LeaveStatus): boolean {
 
 /** Leave types and their default annual entitlements (configurable in settings). */
 export type LeaveApplicability = 'all' | 'female' | 'male';
-export interface LeaveType { id: string; name: string; days: number; appliesTo?: LeaveApplicability; }
+export interface LeaveType { id: string; name: string; days: number; appliesTo?: LeaveApplicability; singleStage?: boolean; }
 export const DEFAULT_LEAVE_TYPES: LeaveType[] = [
   { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' },
-  { id: 'sick', name: 'Sick', days: 12, appliesTo: 'all' },
+  { id: 'sick', name: 'Sick', days: 12, appliesTo: 'all', singleStage: true },
   { id: 'compassionate', name: 'Compassionate', days: 5, appliesTo: 'all' },
   { id: 'maternity', name: 'Maternity', days: 90, appliesTo: 'female' },
   { id: 'paternity', name: 'Paternity', days: 14, appliesTo: 'male' },
 ];
+
+/**
+ * Who can act on a leave request now, and to what status.
+ * - Single-stage types (sick): a line manager OR an admin approves in one step → 'final'.
+ * - Two-stage types: line manager → 'manager' (manager_approved), then admin → 'final' (approved).
+ *   If the person has no line manager, an admin does it in one step.
+ */
+export function leaveApprovalAction(
+  r: { status: LeaveStatus; singleStage?: boolean },
+  a: { isAdmin: boolean; isLineManager: boolean; hasLineManager: boolean },
+): 'final' | 'manager' | null {
+  if (r.status === 'pending') {
+    if (r.singleStage && (a.isLineManager || a.isAdmin)) return 'final';
+    if (a.isLineManager) return 'manager';
+    if (a.isAdmin && !a.hasLineManager) return 'final';
+    return null;
+  }
+  if (r.status === 'manager_approved' && a.isAdmin) return 'final';
+  return null;
+}
 
 /** Leave types available to a person of the given gender. Gender-specific types
  *  (maternity/paternity) are hidden from those they don't apply to; if gender is
