@@ -55,6 +55,9 @@
         "admin": {
           ".validate": "newData.isBoolean()"
         },
+        "hr": {
+          ".validate": "newData.isBoolean()"
+        },
         "executive": {
           ".validate": "newData.isBoolean()"
         },
