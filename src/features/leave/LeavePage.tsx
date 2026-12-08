@@ -5,7 +5,7 @@ import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
 import { businessDate } from '@/domain/time';
-import { managesPeople, myReports, canConfigure } from '@/domain/permissions';
+import { managesPeople, myReports, canConfigure, seesCompanyWide } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, leaveApprovers } from '@/services/notify';
@@ -225,9 +225,74 @@ export function LeavePage() {
       <LeaveFlow />
       <MyLeave me={user} staff={staff} settings={settings} />
       {manages && <ApprovalQueue me={user} staff={staff} />}
+      {manages && <TeamLeaveCalendar me={user} staff={staff} />}
     </>
   );
 }
+
+/** Month timeline of who's on leave — approved (green) and pending (amber). */
+function TeamLeaveCalendar({ me, staff }: { me: Employee; staff: Employee[] }) {
+  const companyWide = seesCompanyWide(me.roles);
+  const reportUids = companyWide ? [] : myReports(me.uid, staff).map((s) => s.uid);
+  const all = useAllLeaves(companyWide);
+  const scoped = useLeavesFor(reportUids);
+  const leaves = (companyWide ? all.leaves : scoped.leaves).filter((l) => l.status === 'approved' || l.status === 'pending' || l.status === 'manager_approved');
+
+  const [month, setMonth] = useState(businessDate().slice(0, 7));
+  const [y, m] = month.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const days = Array.from({ length: daysInMonth }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+  const monthLabel = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(`${month}-15T12:00:00Z`));
+  const shiftMonth = (delta: number) => { const d = new Date(Date.UTC(y, m - 1 + delta, 1)); setMonth(d.toISOString().slice(0, 7)); };
+  const today = businessDate();
+
+  const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
+  const peopleUids = [...new Set(leaves.filter((l) => l.startDate <= `${month}-${daysInMonth}` && l.endDate >= `${month}-01`).map((l) => l.uid))];
+  const dayState = (uid: string, date: string): 'approved' | 'pending' | null => {
+    const hit = leaves.find((l) => l.uid === uid && l.startDate <= date && l.endDate >= date);
+    if (!hit) return null;
+    return hit.status === 'approved' ? 'approved' : 'pending';
+  };
+  const isWeekend = (date: string) => { const wd = new Date(`${date}T12:00:00Z`).getUTCDay(); return wd === 0 || wd === 6; };
+
+  return (
+    <div style={{ marginTop: '1.4rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.2rem' }}>
+        <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>Team leave</div>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '.4rem' }}>
+          <button onClick={() => shiftMonth(-1)} style={navBtn} aria-label="Previous month">‹</button>
+          <span style={{ fontSize: '.8rem', fontWeight: 700, minWidth: 128, textAlign: 'center' }}>{monthLabel}</span>
+          <button onClick={() => shiftMonth(1)} style={navBtn} aria-label="Next month">›</button>
+        </div>
+      </div>
+      <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.9rem' }}>Who’s away this month — <span style={{ color: 'var(--green)', fontWeight: 700 }}>approved</span> and <span style={{ color: 'var(--amber)', fontWeight: 700 }}>pending</span>.</div>
+      <Card>
+        {peopleUids.length === 0 ? <EmptyState icon={IconLeaf} title="No leave this month" hint="Approved and pending leave for your team will show up here." /> : (
+          <div style={{ overflowX: 'auto' }}>
+            <div style={{ minWidth: Math.max(520, 120 + daysInMonth * 22) }}>
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 1, marginBottom: 4, paddingLeft: 120 }}>
+                {days.map((d) => (
+                  <div key={d} style={{ width: 21, textAlign: 'center', fontSize: '.56rem', color: d === today ? 'var(--orange)' : 'var(--ink-3)', fontWeight: d === today ? 800 : 600 }}>{d.slice(8)}</div>
+                ))}
+              </div>
+              {peopleUids.map((uid) => (
+                <div key={uid} style={{ display: 'flex', alignItems: 'center', gap: 1, marginBottom: 3 }}>
+                  <div style={{ width: 120, flexShrink: 0, fontSize: '.76rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 6 }}>{nameOf(uid)}</div>
+                  {days.map((d) => {
+                    const st = dayState(uid, d);
+                    const bg = st === 'approved' ? 'var(--green)' : st === 'pending' ? 'var(--amber)' : isWeekend(d) ? 'var(--line-2)' : 'var(--soft)';
+                    return <div key={d} title={`${nameOf(uid)} · ${d}${st ? ` · ${st}` : ''}`} style={{ width: 21, height: 18, background: bg, borderRadius: 4, outline: d === today ? '1.5px solid var(--orange)' : 'none', outlineOffset: -1 }} />;
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+const navBtn: React.CSSProperties = { width: 28, height: 28, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)', fontSize: '1rem', cursor: 'pointer', lineHeight: 1 };
 
 function LeaveFlow() {
   const steps = ['You request', 'Line manager approves', 'HR approves', 'Balance updates'];
