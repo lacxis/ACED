@@ -207,6 +207,17 @@ export function useLeaveEntitlements(uid: string): Record<string, number> {
   return map;
 }
 
+export function useAudit(enabled: boolean) {
+  const [entries, setEntries] = useState<api.AuditEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!enabled) { setEntries([]); setLoading(false); return; }
+    setLoading(true);
+    return api.subscribeAudit((e) => { setEntries(e); setLoading(false); }, () => { setEntries([]); setLoading(false); });
+  }, [enabled]);
+  return { entries, loading };
+}
+
 export function useClients(): string[] {
   const [clients, setClients] = useState<string[]>([]);
   useEffect(() => api.subscribeClients((c) => setClients(c ?? [])), []);

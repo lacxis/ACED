@@ -1,8 +1,9 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Button, PageHeader } from '@/components/ui';
+import { Card, Button, PageHeader, EmptyState, SkeletonList } from '@/components/ui';
 import { canConfigure } from '@/domain/permissions';
-import { useSettings, useLeaveTypes, useClients } from '@/services/hooks';
+import { useSettings, useLeaveTypes, useClients, useAudit, useStaff } from '@/services/hooks';
+import { IconCog } from '@/lib/icons';
 import * as api from '@/services/db';
 import type { AttendanceSettings, Holiday } from '@/types';
 import type { LeaveType } from '@/domain/leave';
@@ -32,9 +33,74 @@ export function SettingsPage() {
       <ClientSettings />
       <div style={{ height: '1.05rem' }} />
       <GeofenceSettings />
+      <div style={{ height: '1.05rem' }} />
+      <AuditLog />
     </>
   );
 }
+
+const ACTION_LABEL: Record<string, string> = {
+  'leave.applied': 'applied for leave', 'leave.manager_approved': 'approved leave (manager)',
+  'leave.approved': 'approved leave (HR)', 'leave.rejected': 'rejected leave', 'leave.withdrawn': 'withdrew leave',
+  'leave.entitlements_set': 'set leave allowances',
+  'correction.requested': 'requested a correction', 'correction.approved': 'approved a correction', 'correction.rejected': 'rejected a correction',
+  'earlyOut.requested': 'requested early clock-out', 'earlyOut.approved': 'approved early clock-out', 'earlyOut.rejected': 'rejected early clock-out',
+  'employee.archived': 'archived an employee', 'employee.restored': 'restored an employee', 'employee.deleted': 'deleted an employee',
+  'appraisal.created': 'started an appraisal', 'appraisal.employee_submitted': 'submitted self-appraisal',
+  'appraisal.pm_submitted': 'submitted PM scores', 'appraisal.manager_submitted': 'submitted manager scores', 'appraisal.completed': 'completed an appraisal',
+};
+
+function AuditLog() {
+  const { entries, loading } = useAudit(true);
+  const { staff } = useStaff();
+  const [q, setQ] = useState('');
+  const nameOf = (uid?: string) => { if (!uid) return '—'; const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid.slice(0, 6); };
+  const fmt = (ms: number) => ms ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(new Date(ms)) : '—';
+  const label = (a: string) => ACTION_LABEL[a] ?? a.replace(/[._]/g, ' ');
+  const target = (e: { detail?: Record<string, unknown> }) => {
+    const d = e.detail || {};
+    if (typeof d.uid === 'string') return nameOf(d.uid);
+    if (typeof d.date === 'string') return d.date;
+    return '';
+  };
+
+  const filtered = entries.filter((e) => {
+    if (!q.trim()) return true;
+    const hay = `${nameOf(e.actor)} ${label(e.action)} ${target(e)}`.toLowerCase();
+    return hay.includes(q.toLowerCase());
+  });
+
+  return (
+    <Card>
+      <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.3rem' }}>Audit log</div>
+      <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.8rem' }}>Recent actions across the system (last 300). Read-only.</div>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by person or action" style={{ ...inp, maxWidth: 320, marginBottom: '.8rem' }} />
+      {loading ? <SkeletonList rows={4} />
+        : filtered.length === 0 ? <EmptyState icon={IconCog} title={q ? 'No matches' : 'Nothing logged yet'} hint={q ? 'Try a different search.' : 'Approvals, changes and sign-offs will appear here.'} />
+        : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.8rem', minWidth: 420 }}>
+              <thead><tr>
+                <th style={auditTh}>When</th><th style={auditTh}>Who</th><th style={auditTh}>Action</th><th style={auditTh}>On</th>
+              </tr></thead>
+              <tbody>
+                {filtered.map((e) => (
+                  <tr key={e.id}>
+                    <td style={auditTd}><span className="muted" style={{ fontSize: '.74rem' }}>{fmt(e.at)}</span></td>
+                    <td style={auditTd}><b style={{ fontSize: '.78rem' }}>{nameOf(e.actor)}</b></td>
+                    <td style={auditTd}>{label(e.action)}</td>
+                    <td style={auditTd}><span className="muted" style={{ fontSize: '.76rem' }}>{target(e)}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </Card>
+  );
+}
+const auditTh: CSSProperties = { textAlign: 'left', fontSize: '.64rem', textTransform: 'uppercase', letterSpacing: '.05em', color: 'var(--ink-3)', fontWeight: 800, padding: '.4rem .5rem' };
+const auditTd: CSSProperties = { padding: '.45rem .5rem', borderTop: '1px solid var(--line-2)', verticalAlign: 'top' };
 
 function GeofenceSettings() {
   const settings = useSettings();

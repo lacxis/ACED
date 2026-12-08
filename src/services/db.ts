@@ -1,5 +1,6 @@
 import {
   ref, onValue, get, set, update, push, child, serverTimestamp,
+  query, orderByChild, limitToLast,
   type Database,
 } from 'firebase/database';
 import { db, auth } from '@/firebase/config';
@@ -385,6 +386,19 @@ export function subscribeLeaveEntitlements(uid: string, cb: (m: Record<string, n
 export async function saveLeaveEntitlements(uid: string, map: Record<string, number>): Promise<void> {
   await set(ref(database, `leaveEntitlements/${uid}`), map);
   await logAudit('leave.entitlements_set', { uid });
+}
+
+export interface AuditEntry { id: string; actor: string; action: string; at: number; detail?: Record<string, unknown>; }
+
+/** The most recent audit entries, newest first — admins only. */
+export function subscribeAudit(cb: (e: AuditEntry[]) => void, onError?: (e: Error) => void): Unsub {
+  const q = query(ref(database, P.audit()), orderByChild('at'), limitToLast(300));
+  return onValue(q, (s) => {
+    const val: Record<string, Omit<AuditEntry, 'id'>> = s.val() ?? {};
+    const list = Object.entries(val).map(([id, e]) => ({ ...e, id }));
+    list.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+    cb(list);
+  }, (e) => onError?.(e));
 }
 
 export function subscribeClients(cb: (c: string[] | null) => void): Unsub {
