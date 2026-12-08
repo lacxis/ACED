@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Avatar, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
+import { Card, Avatar, Button, EmptyState, SkeletonList, PageHeader, Modal } from '@/components/ui';
 import { canConfigure, roleLabel, seesCompanyWide, myReports } from '@/domain/permissions';
 import { leaveTypesFor } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
@@ -23,6 +23,7 @@ export function EmployeeDirectory() {
   const [editing, setEditing] = useState<Employee | null>(null);
   const [view, setView] = useState<'grid' | 'org'>('grid');
   const [showArchived, setShowArchived] = useState(false);
+  const [importing, setImporting] = useState(false);
   if (!user) return null;
 
   const isAdmin = canConfigure(user.roles);
@@ -37,7 +38,9 @@ export function EmployeeDirectory() {
 
   return (
     <>
-      <PageHeader title="Employees" subtitle={isAdmin ? 'Manage people, roles and reporting lines.' : 'The people you oversee.'} />
+      <PageHeader title="Employees" subtitle={isAdmin ? 'Manage people, roles and reporting lines.' : 'The people you oversee.'}
+        action={isAdmin ? <Button variant="ghost" onClick={() => setImporting(true)}>Import CSV</Button> : undefined} />
+      {importing && <BulkImport onClose={() => setImporting(false)} />}
 
       {isAdmin && (
         <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 12, padding: '.75rem .9rem', marginBottom: '1.05rem', fontSize: '.78rem', color: 'var(--ink-2)' }}>
@@ -300,6 +303,141 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
 
 function F({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginBottom: '.7rem', flex: 1 }}><label style={{ display: 'block', fontSize: '.73rem', fontWeight: 700, color: 'var(--ink-2)', marginBottom: '.3rem' }}>{label}</label>{children}</div>; }
 const inp: React.CSSProperties = { width: '100%', padding: '.58rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--soft)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
+interface ImportRow { firstName: string; lastName: string; email: string; department: string; position: string; gender: '' | 'male' | 'female'; }
+
+function splitCsvLine(line: string): string[] {
+  const out: string[] = []; let cur = ''; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur); return out;
+}
+function parseCsv(text: string): ImportRow[] {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const headers = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+  const col = (row: Record<string, string>, ...names: string[]) => { for (const n of names) if (row[n]) return row[n]; return ''; };
+  return lines.slice(1).map((line) => {
+    const cells = splitCsvLine(line);
+    const row: Record<string, string> = {};
+    headers.forEach((h, i) => { row[h] = (cells[i] ?? '').trim(); });
+    const g = col(row, 'gender').toLowerCase();
+    return {
+      firstName: col(row, 'firstname', 'first name', 'first'),
+      lastName: col(row, 'lastname', 'last name', 'last', 'surname'),
+      email: col(row, 'email', 'e-mail').toLowerCase(),
+      department: col(row, 'department', 'dept'),
+      position: col(row, 'position', 'role', 'title'),
+      gender: (g.startsWith('f') ? 'female' : g.startsWith('m') ? 'male' : '') as ImportRow['gender'],
+    };
+  }).filter((r) => r.email || r.firstName);
+}
+
+type ImportResult = { email: string; status: string; reason?: string };
+
+function BulkImport({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [fileName, setFileName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [results, setResults] = useState<ImportResult[] | null>(null);
+
+  function onFile(file: File) {
+    setError(''); setResults(null); setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      try { const parsed = parseCsv(String(reader.result || '')); setRows(parsed); if (!parsed.length) setError('No rows found. Check the file has a header row and data.'); }
+      catch { setError('Could not read that CSV.'); }
+    };
+    reader.readAsText(file);
+  }
+
+  function template() {
+    const csv = 'firstName,lastName,email,department,position,gender\nJane,Doe,jane.doe@acedconsulting.com,Project Delivery,Consultant,female\nJohn,Smith,john.smith@acedconsulting.com,Finance,Analyst,male';
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'aced-import-template.csv'; a.click(); URL.revokeObjectURL(url);
+  }
+
+  async function runImport() {
+    setBusy(true); setError('');
+    try {
+      const { auth } = await import('@/firebase/config');
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) { setError('You need to be signed in.'); setBusy(false); return; }
+      const res = await fetch('/.netlify/functions/admin-import', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ rows }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error || 'Import failed.'); setBusy(false); return; }
+      setResults(data.results);
+      toast(`${data.created} account${data.created === 1 ? '' : 's'} created`);
+    } catch { setError('Could not reach the import service. Make sure the service account is configured in Netlify.'); }
+    finally { setBusy(false); }
+  }
+
+  const valid = rows.filter((r) => r.firstName && r.lastName && r.email);
+
+  return (
+    <Modal onClose={onClose} width={720}>
+      <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '.3rem', paddingRight: '2rem' }}>Bulk import employees</div>
+      <div className="muted" style={{ fontSize: '.78rem', marginBottom: '1rem' }}>Upload a CSV with columns: firstName, lastName, email, department, position, gender. Each person gets an account and a profile; they set their password via “Forgot password”. Existing emails are updated, not duplicated.</div>
+
+      <div style={{ display: 'flex', gap: '.6rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1rem' }}>
+        <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); }} style={{ fontSize: '.82rem' }} />
+        <button onClick={template} style={{ background: 'none', border: 0, color: 'var(--orange)', fontWeight: 700, fontSize: '.78rem', cursor: 'pointer' }}>Download template</button>
+      </div>
+
+      {rows.length > 0 && !results && (
+        <>
+          <div style={{ fontSize: '.8rem', fontWeight: 700, marginBottom: '.5rem' }}>{fileName} — {valid.length} valid of {rows.length} row{rows.length === 1 ? '' : 's'}</div>
+          <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.76rem' }}>
+              <thead><tr>{['Name', 'Email', 'Dept', 'Position', 'Gender'].map((h) => <th key={h} style={{ textAlign: 'left', padding: '.4rem .5rem', fontSize: '.62rem', textTransform: 'uppercase', color: 'var(--ink-3)', fontWeight: 800, position: 'sticky', top: 0, background: 'var(--card)' }}>{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i} style={{ opacity: r.firstName && r.lastName && r.email ? 1 : 0.45 }}>
+                    <td style={impTd}>{r.firstName} {r.lastName}</td><td style={impTd}>{r.email}</td>
+                    <td style={impTd}>{r.department || '—'}</td><td style={impTd}>{r.position || '—'}</td><td style={impTd}>{r.gender || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {results && (
+        <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, marginTop: '.4rem' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.76rem' }}>
+            <tbody>
+              {results.map((r, i) => (
+                <tr key={i}>
+                  <td style={impTd}>{r.email}</td>
+                  <td style={{ ...impTd, fontWeight: 700, color: r.status === 'created' ? 'var(--green)' : r.status === 'error' ? 'var(--red)' : 'var(--ink-2)' }}>{r.status}</td>
+                  <td style={{ ...impTd, color: 'var(--ink-3)' }}>{r.reason || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {error && <div style={{ color: 'var(--red)', fontSize: '.78rem', marginTop: '.7rem' }}>{error}</div>}
+      <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+        <Button variant="ghost" onClick={onClose}>{results ? 'Done' : 'Cancel'}</Button>
+        {!results && <Button onClick={runImport} disabled={busy || valid.length === 0}>{busy ? 'Importing…' : `Import ${valid.length} employee${valid.length === 1 ? '' : 's'}`}</Button>}
+      </div>
+    </Modal>
+  );
+}
+const impTd: React.CSSProperties = { padding: '.4rem .5rem', borderTop: '1px solid var(--line-2)', whiteSpace: 'nowrap' };
+
 function EntitlementsSection({ uid, gender }: { uid: string; gender?: 'male' | 'female' }) {
   const allTypes = useLeaveTypes();
   const types = useMemo(() => leaveTypesFor(allTypes, gender), [allTypes, gender]);
