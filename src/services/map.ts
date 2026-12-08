@@ -44,6 +44,6 @@ export function toCorrectionList(
 /** Keep only the true role flags; an empty set becomes null (RTDB deletes it). */
 export function cleanRoles(roles: RoleSet): RoleSet | null {
   const clean: RoleSet = {};
-  (['employee', 'manager', 'admin', 'executive'] as const).forEach((r) => { if (roles[r]) clean[r] = true; });
+  (['employee', 'manager', 'admin', 'hr', 'executive'] as const).forEach((r) => { if (roles[r]) clean[r] = true; });
   return Object.keys(clean).length ? clean : null;
 }
