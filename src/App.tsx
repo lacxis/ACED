@@ -1,33 +1,53 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { ThemeProvider } from '@/context/ThemeContext';
+import { ToastProvider } from '@/context/ToastContext';
 import { AppShell } from '@/layouts/AppShell';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { ProfileSetup } from '@/features/auth/ProfileSetup';
 import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
+import { LeavePage } from '@/features/leave/LeavePage';
+import { EmployeeDirectory } from '@/features/admin/EmployeeDirectory';
+import { SettingsPage } from '@/features/admin/SettingsPage';
+import { ReportsPage } from '@/features/reports/ReportsPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
 
-function Placeholder({ title }: { title: string }) {
+function Deactivated() {
+  const { signOut } = useAuth();
   return (
-    <div>
-      <div style={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-.02em' }}>{title}</div>
-      <p className="muted" style={{ fontSize: '.85rem', marginTop: '.4rem' }}>
-        This screen is next in the build. The Seamless design for it is already approved.
-      </p>
+    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '1.5rem', textAlign: 'center' }}>
+      <div style={{ maxWidth: 380 }}>
+        <div style={{ fontWeight: 800, fontSize: '1.2rem', marginBottom: '.5rem' }}>Account deactivated</div>
+        <div style={{ color: 'var(--ink-2)', fontSize: '.86rem', marginBottom: '1.2rem' }}>
+          Your ACED Attendance access has been archived. If you think this is a mistake, please contact HR.
+        </div>
+        <button onClick={signOut} style={{ background: 'var(--navy)', color: '#fff', border: 0, borderRadius: 11, padding: '.7rem 1.4rem', fontWeight: 700, fontSize: '.86rem', cursor: 'pointer' }}>Sign out</button>
+      </div>
     </div>
   );
 }
 
 function Shell() {
-  const { user, loading } = useAuth();
-  if (loading) return <div style={{ padding: '2rem' }}>Loading…</div>;
-  if (!user) return <LoginPage />;
+  const { user, status } = useAuth();
+  if (status === 'loading') {
+    return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'var(--ink-2)' }}>Loading…</div>;
+  }
+  if (status === 'signed_out') return <LoginPage />;
+  if (status === 'no_profile' || !user) return <ProfileSetup />;
+  if (user.archived) return <Deactivated />;
   return (
     <AppShell>
       <Routes>
         <Route path="/" element={<EmployeeDashboard />} />
         <Route path="/attendance" element={<AttendancePage />} />
-        <Route path="/directory" element={<Placeholder title="Directory" />} />
-        <Route path="/leave" element={<Placeholder title="Leave" />} />
-        <Route path="/notifications" element={<Placeholder title="Notifications" />} />
+        <Route path="/directory" element={<EmployeeDirectory />} />
+        <Route path="/leave" element={<LeavePage />} />
+        <Route path="/appraisals" element={<AppraisalsPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>
@@ -36,8 +56,12 @@ function Shell() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter><Shell /></BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter><Shell /></BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }

@@ -1,4 +1,5 @@
-export type Role = 'admin' | 'manager' | 'employee';
+export type Role = 'employee' | 'manager' | 'admin' | 'executive' | 'hr';
+export type RoleSet = Partial<Record<Role, boolean>>;
 export type WorkLocation = 'office' | 'home' | 'client_site';
 export type AttendanceStatus =
   | 'not_started' | 'clocked_in' | 'present' | 'late'
@@ -7,12 +8,16 @@ export type AttendanceStatus =
 export interface UserPublic {
   firstName: string; lastName: string; email: string;
   phone?: string; department: string; position: string;
+  /** Used to offer the right leave types (maternity/paternity). */
+  gender?: 'male' | 'female';
 }
 export interface UserPrivate {
   joinDate: string; gender?: string; status: string; reportingManager?: string;
 }
 export interface Employee extends UserPublic {
-  uid: string; role: Role;
+  uid: string; roles: RoleSet; reportingManager?: string;
+  /** Soft-deleted: hidden from active lists, blocked from using the app, data preserved. */
+  archived?: boolean;
 }
 
 export interface ClientRef { clientId: string; projectRef?: string; siteLabel?: string; }
@@ -20,6 +25,10 @@ export interface AttendanceRecord {
   clockIn: string | null;
   clockOut: string | null;
   workLocation: WorkLocation;
+  /** Present without a timed clock — a one-tap WFH confirmation or a client-site
+   *  declaration. On office days attendance is timed (clockIn/clockOut); on WFH
+   *  days and at client sites it is declared, so `declared` marks the day present. */
+  declared?: boolean;
   clientRef?: ClientRef;
   note?: string;
   source: 'self' | 'correction' | 'import';
@@ -27,14 +36,87 @@ export interface AttendanceRecord {
   createdAt?: string;
 }
 
-export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type LeaveStatus = 'pending' | 'manager_approved' | 'approved' | 'rejected' | 'cancelled';
 export interface LeaveRequest {
   id: string; uid: string; type: string;
   startDate: string; endDate: string; days: number;
-  reason?: string; status: LeaveStatus; approvedBy?: string; createdAt: string;
+  reason?: string; status: LeaveStatus; createdAt: string;
+  /** Single-stage types (e.g. sick) are fully approved by a manager OR an admin in one step. */
+  singleStage?: boolean;
+  // Two-stage approval: line manager first, then admin (HR). Each stage stamped for the audit trail.
+  managerApprovedBy?: string; managerApprovedAt?: string;
+  approvedBy?: string; approvedAt?: string;       // final (HR)
+  rejectedBy?: string; rejectedAt?: string;
 }
+
+export interface Holiday { date: string; name: string }
 
 export interface AttendanceSettings {
   workStart: string; workEnd: string; lateThreshold: string;
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
+  /** Public holidays — non-working days that don't count as absent or consume leave. */
+  holidays?: Holiday[];
+  /** Optional geofence for office clock-in. When enabled, office clock-in is only allowed on site. */
+  geofence?: { enabled: boolean; lat: number; lng: number; radiusM: number; label?: string };
+}
+
+export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }
+
+/** A request to fix a day's recorded times. Approving it writes the record. */
+export interface CorrectionRequest {
+  id: string; uid: string;
+  date: string;                 // the day being corrected (YYYY-MM-DD)
+  clockIn?: string | null;      // requested correct time 'HH:MM'
+  clockOut?: string | null;
+  workLocation?: WorkLocation;  // location to record if the day had no record
+  reason: string;
+  status: LeaveStatus;          // reuses pending|approved|rejected|cancelled
+  decidedBy?: string;
+  createdAt: string;
+}
+
+export type EarlyOutStatus = 'pending' | 'approved' | 'rejected';
+/** A request to clock out before close of work (5pm). Must be approved before the
+ *  clock-out is allowed. One per person per day: earlyOut/{uid}/{date}. */
+export interface EarlyOut {
+  uid: string; date: string;
+  status: EarlyOutStatus; reason: string; requestedAt: string;
+  decidedBy?: string; decidedByName?: string; decidedAt?: string;
+}
+
+// ---------- Appraisals (quarterly performance review) ----------
+
+/** Who still has the form. employee → pm → manager → hr → complete. */
+export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'hr' | 'complete';
+
+/** A Section-2 key-result row, scored 0–5 by staff, project manager and line manager. */
+export interface KpiRow { kra: string; kpi: string; target: string; staff?: number; pm?: number; manager?: number; }
+/** A Section-3 qualitative item, scored 0–5 by staff and line manager. */
+export interface QualItem { item: string; staff?: number; manager?: number; }
+export interface QualSection { key: string; title: string; items: QualItem[]; }
+
+export interface Appraisal {
+  id: string;            // = cycle id, e.g. "2026-Q4"
+  uid: string;           // employee
+  cycleName: string;     // e.g. "Q4 2026"
+  period: string;        // e.g. "July to November 2026"
+  stage: AppraisalStage;
+  // participants
+  pmUid?: string;
+  lineManagerUid?: string;
+  hrUid?: string;
+  // personal (prefilled from profile where known)
+  position?: string; qualification?: string; yearsInPosition?: string;
+  // scored content
+  kpis: KpiRow[];
+  qualitative: QualSection[];
+  // line-manager narrative
+  strengths?: string[]; improvements?: string[];
+  employeeComment?: string;
+  lineManagerRecommendation?: string;
+  hrSignOff?: string;
+  // outcome
+  finalScore?: number; finalGrade?: string;
+  createdAt: string;
+  submittedEmployeeAt?: string; submittedPmAt?: string; submittedManagerAt?: string; completedAt?: string;
 }

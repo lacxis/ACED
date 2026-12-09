@@ -1,4 +1,5 @@
-import type { ReactNode, CSSProperties } from 'react';
+import { useEffect, type ReactNode, type CSSProperties, type ComponentType } from 'react';
+import logoUrl from '@/assets/aced-logo.png';
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const ini = name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -9,6 +10,15 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       fontWeight: 700, fontSize: size * 0.4,
     }}>{ini}</div>
+  );
+}
+
+/** ACED company logo, shown in a white chip so it reads on any surface or theme. */
+export function Logo({ height = 30, pad = 7 }: { height?: number; pad?: number }) {
+  return (
+    <span style={{ display: 'inline-flex', background: '#fff', borderRadius: 10, padding: `${pad}px ${pad + 2}px`, boxShadow: 'var(--sh-sm)' }}>
+      <img src={logoUrl} alt="ACED Business Solutions Consulting" style={{ height, width: 'auto', display: 'block' }} />
+    </span>
   );
 }
 
@@ -31,9 +41,9 @@ export function Badge({ status, label }: { status: string; label: string }) {
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+export function Card({ children, style, className }: { children: ReactNode; style?: CSSProperties; className?: string }) {
   return (
-    <div style={{
+    <div className={`rise card-hover${className ? ` ${className}` : ''}`} style={{
       background: 'var(--card)', borderRadius: 'var(--r)', border: '1px solid var(--line)',
       boxShadow: 'var(--sh)', padding: '1.2rem', ...style,
     }}>{children}</div>
@@ -53,19 +63,87 @@ export function Tile({ label, value, sub, tint }: { label: string; value: string
   );
 }
 
-export function Button({ children, variant = 'primary', onClick, full }: {
+/** A centred modal sheet: blurred backdrop, entrance animation, Esc-to-close, scroll-lock. */
+export function Modal({ children, onClose, width = 720, printable = false }: { children: ReactNode; onClose: () => void; width?: number; printable?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className={`modal-sheet${printable ? ' printable' : ''}`} style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Consistent page header across every screen: title, optional subtitle + action. */
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.15rem', flexWrap: 'wrap' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <h1 style={{ fontWeight: 800, fontSize: '1.35rem', letterSpacing: '-.025em' }}>{title}</h1>
+        {subtitle && <div style={{ color: 'var(--ink-2)', fontSize: '.82rem', marginTop: 4, lineHeight: 1.45 }}>{subtitle}</div>}
+      </div>
+      {action && <div style={{ flexShrink: 0 }}>{action}</div>}
+    </div>
+  );
+}
+
+/** A friendly empty state: soft icon badge, title, hint and an optional action. */
+export function EmptyState({ icon: Icon, title, hint, action }: {
+  icon?: ComponentType<{ size?: number }>; title: string; hint?: string; action?: ReactNode;
+}) {
+  return (
+    <div style={{ textAlign: 'center', padding: '2.2rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '.5rem' }}>
+      {Icon && (
+        <div style={{ width: 52, height: 52, borderRadius: 16, background: 'var(--soft)', color: 'var(--ink-3)', display: 'grid', placeItems: 'center', marginBottom: '.2rem' }}>
+          <Icon size={24} />
+        </div>
+      )}
+      <div style={{ fontWeight: 800, fontSize: '.95rem', color: 'var(--ink)' }}>{title}</div>
+      {hint && <div style={{ fontSize: '.8rem', color: 'var(--ink-3)', maxWidth: '32ch', lineHeight: 1.5 }}>{hint}</div>}
+      {action && <div style={{ marginTop: '.5rem' }}>{action}</div>}
+    </div>
+  );
+}
+
+/** A shimmering placeholder block for loading states. */
+export function Skeleton({ h = 14, w = '100%', r = 8, style }: { h?: number | string; w?: number | string; r?: number; style?: CSSProperties }) {
+  return <span className="skeleton" style={{ display: 'block', height: h, width: w, borderRadius: r, ...style }} />;
+}
+
+/** A few skeleton rows standing in for a list/table while it loads. */
+export function SkeletonList({ rows = 3 }: { rows?: number }) {
+  return (
+    <div style={{ display: 'grid', gap: '.8rem' }}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}>
+          <Skeleton h={38} w={38} r={11} />
+          <div style={{ flex: 1, display: 'grid', gap: '.4rem' }}>
+            <Skeleton h={12} w={`${55 + (i % 3) * 12}%`} />
+            <Skeleton h={10} w={`${30 + (i % 2) * 15}%`} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Button({ children, variant = 'primary', onClick, full, disabled, type }: {
   children: ReactNode; variant?: 'primary' | 'ghost'; onClick?: () => void; full?: boolean;
+  disabled?: boolean; type?: 'button' | 'submit';
 }) {
   const primary = variant === 'primary';
   return (
-    <button onClick={onClick} style={{
-      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '.45rem',
-      fontWeight: 700, fontSize: '.83rem', padding: '.62rem 1.05rem', borderRadius: 13, border: 0,
-      width: full ? '100%' : undefined,
-      background: primary ? 'linear-gradient(135deg,var(--orange),var(--orange-2))' : 'var(--card)',
-      color: primary ? '#fff' : 'var(--ink)',
-      boxShadow: primary ? '0 7px 16px rgba(240,122,26,.3)' : 'none',
-      borderWidth: primary ? 0 : 1, borderStyle: 'solid', borderColor: 'var(--line)',
-    }}>{children}</button>
+    <button onClick={onClick} disabled={disabled} type={type}
+      className={`btn ${primary ? 'btn-primary' : 'btn-ghost'}`}
+      style={{ width: full ? '100%' : undefined }}>{children}</button>
   );
 }

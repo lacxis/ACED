@@ -32,4 +32,12 @@ describe('deriveStatus', () => {
   it('approved leave -> on_leave', () => {
     expect(deriveStatus(null, '2026-11-23', S, { dayEnded: true, onApprovedLeave: true })).toBe('on_leave');
   });
+  it('WFH declared (no clock times) on a WFH day -> present', () => {
+    const wfh: AttendanceRecord = { clockIn: null, clockOut: null, workLocation: 'home', declared: true, source: 'self' };
+    expect(deriveStatus(wfh, '2026-11-25', S, { dayEnded: true })).toBe('present'); // Wed
+  });
+  it('client-site declared (no clock times) -> present', () => {
+    const client: AttendanceRecord = { clockIn: null, clockOut: null, workLocation: 'client_site', declared: true, source: 'self' };
+    expect(deriveStatus(client, '2026-11-23', S, { dayEnded: true })).toBe('present'); // Mon, at a client
+  });
 });

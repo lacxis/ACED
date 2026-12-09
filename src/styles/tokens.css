@@ -7,6 +7,31 @@
   --red:#E04747; --red-t:#FBE9E9; --blue:#3B73E6; --blue-t:#E8F0FD;
   --purple:#7E52DE; --purple-t:#F0EAFB; --teal:#0FA69D; --teal-t:#E0F5F3;
   --r:22px; --r-sm:15px; --r-xs:11px; --gap:1.05rem;
-  --sh:0 10px 30px rgba(20,28,48,.06); --sh-sm:0 2px 10px rgba(20,28,48,.05);
+  /* Layered, soft elevation — a tight contact shadow plus a diffuse ambient one. */
+  --sh:0 1px 2px rgba(20,28,48,.04), 0 10px 28px rgba(20,28,48,.06);
+  --sh-sm:0 1px 2px rgba(20,28,48,.04), 0 3px 10px rgba(20,28,48,.05);
+  --sh-hover:0 2px 6px rgba(20,28,48,.06), 0 18px 40px rgba(20,28,48,.11);
+  --sh-orange:0 7px 16px rgba(240,122,26,.3);
+  --ring:0 0 0 3px rgba(240,122,26,.22);
+  --tr:.18s cubic-bezier(.2,.7,.3,1);
   --font:'Plus Jakarta Sans',system-ui,sans-serif; --mono:'JetBrains Mono',monospace;
+  color-scheme: light;
+}
+
+/* ---- Dark theme: override surfaces, ink and tints; brand stays. ---- */
+:root[data-theme="dark"] {
+  --navy:#132a63; --navy-2:#214196;
+  --canvas:#0C1120; --card:#151D30; --soft:#1C2740; --line:#293350; --line-2:#20293f;
+  --ink:#EAF0FF; --ink-2:#A3AEC9; --ink-3:#6B7792;
+  --green:#2cc38c; --green-t:rgba(44,195,140,.16);
+  --amber:#e6ad3a; --amber-t:rgba(230,173,58,.16);
+  --red:#f36a6a; --red-t:rgba(243,106,106,.16);
+  --blue:#6397f2; --blue-t:rgba(99,151,242,.16);
+  --purple:#a585ec; --purple-t:rgba(165,133,236,.16);
+  --teal:#2fc0b5; --teal-t:rgba(47,192,181,.16);
+  --sh:0 1px 2px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.5);
+  --sh-sm:0 1px 2px rgba(0,0,0,.4), 0 3px 10px rgba(0,0,0,.45);
+  --sh-hover:0 2px 6px rgba(0,0,0,.5), 0 18px 40px rgba(0,0,0,.6);
+  --ring:0 0 0 3px rgba(240,122,26,.35);
+  color-scheme: dark;
 }
