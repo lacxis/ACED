@@ -29,6 +29,32 @@ export function fmt12(t?: string | null): string {
   return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
+/** Minutes-of-day for an HH:MM string. */
+export function hmToMinutes(hm: string): number {
+  const [h, m] = hm.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+/** Live Lagos time: HH:MM:SS plus seconds-into-the-day, for the ticking clock. */
+export function nowParts(d: Date = new Date()): { hms: string; sod: number } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: BUSINESS_TZ, hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(d);
+  const g = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? '0');
+  const h = g('hour'), m = g('minute'), s = g('second');
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { hms: `${pad(h)}:${pad(m)}:${pad(s)}`, sod: h * 3600 + m * 60 + s };
+}
+
+/** HH:MM or HH:MM:SS -> "8:15:49 AM" (seconds shown only if present). */
+export function fmt12s(t: string): string {
+  const [h, m, s] = t.split(':').map(Number);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  const base = `${h12}:${String(m).padStart(2, '0')}`;
+  return s === undefined ? `${base} ${ampm}` : `${base}:${String(s).padStart(2, '0')} ${ampm}`;
+}
+
 export function durationLabel(ci?: string | null, co?: string | null): string {
   if (!ci || !co) return '—';
   const [ih, im] = ci.split(':').map(Number);

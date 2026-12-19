@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { workingDaysBetween, remainingBalance, overlaps } from './leave';
+import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from './leave';
 import { DEFAULT_SETTINGS } from './schedule';
 import type { LeaveRequest } from '@/types';
 
@@ -48,5 +48,68 @@ describe('overlaps', () => {
     const a = req({ id: 'a', startDate: '2026-12-02', endDate: '2026-12-04' });
     const b = req({ id: 'b', startDate: '2026-12-03', endDate: '2026-12-06', status: 'rejected' });
     expect(overlaps(a, [b])).toBe(false);
+  });
+});
+
+describe('canWithdrawLeave', () => {
+  it('allows withdrawal until finally approved', () => {
+    expect(canWithdrawLeave('pending')).toBe(true);
+    expect(canWithdrawLeave('manager_approved')).toBe(true);
+  });
+  it('blocks withdrawal once approved, rejected or already withdrawn', () => {
+    expect(canWithdrawLeave('approved')).toBe(false);
+    expect(canWithdrawLeave('rejected')).toBe(false);
+    expect(canWithdrawLeave('cancelled')).toBe(false);
+  });
+});
+
+describe('public holidays', () => {
+  it('a holiday in settings is not a working day and does not consume leave', async () => {
+    const { isWorkingDay } = await import('./schedule');
+    const s = { ...DEFAULT_SETTINGS, holidays: [{ date: '2026-12-25', name: 'Christmas Day' }] };
+    expect(isWorkingDay('2026-12-25', s)).toBe(false); // Fri, but a holiday
+    expect(isWorkingDay('2026-12-24', s)).toBe(true);  // Thu, normal
+    // a Mon–Fri range spanning Christmas drops the holiday from the leave count
+    const withHol = workingDaysBetween('2026-12-21', '2026-12-25', s);
+    const noHol = workingDaysBetween('2026-12-21', '2026-12-25', { ...DEFAULT_SETTINGS, holidays: [] });
+    expect(noHol - withHol).toBe(1);
+  });
+});
+
+describe('leaveTypesFor (gender eligibility)', () => {
+  const types = [
+    { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' as const },
+    { id: 'maternity', name: 'Maternity', days: 90, appliesTo: 'female' as const },
+    { id: 'paternity', name: 'Paternity', days: 14, appliesTo: 'male' as const },
+  ];
+  it('hides maternity from men and paternity from women', () => {
+    expect(leaveTypesFor(types, 'male').map((t) => t.id)).toEqual(['annual', 'paternity']);
+    expect(leaveTypesFor(types, 'female').map((t) => t.id)).toEqual(['annual', 'maternity']);
+  });
+  it('shows everything when gender is unknown', () => {
+    expect(leaveTypesFor(types, undefined).map((t) => t.id)).toEqual(['annual', 'maternity', 'paternity']);
+  });
+});
+
+describe('leaveApprovalAction (HR final, sick single-stage)', () => {
+  const mgr = { isAdmin: false, isHR: false, isLineManager: true, hasLineManager: true };
+  const plainAdmin = { isAdmin: true, isHR: false, isLineManager: false, hasLineManager: true };
+  const hrAdmin = { isAdmin: true, isHR: true, isLineManager: false, hasLineManager: true };
+  it('single-stage (sick): a line manager OR any admin approves in one step', () => {
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, mgr)).toBe('final');
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, plainAdmin)).toBe('final');
+  });
+  it('two-stage final needs HR — a plain admin cannot finalize', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, mgr)).toBe('manager');
+    expect(leaveApprovalAction({ status: 'manager_approved' }, hrAdmin)).toBe('final');
+    expect(leaveApprovalAction({ status: 'manager_approved' }, plainAdmin)).toBe(null);
+    expect(leaveApprovalAction({ status: 'manager_approved' }, mgr)).toBe(null);
+  });
+  it('two-stage with no line manager: HR finalizes in one step, a plain admin cannot', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isHR: true, isLineManager: false, hasLineManager: false })).toBe('final');
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isHR: false, isLineManager: false, hasLineManager: false })).toBe(null);
+  });
+  it('an unrelated person can do nothing', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: false, isHR: false, isLineManager: false, hasLineManager: true })).toBe(null);
   });
 });

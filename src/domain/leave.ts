@@ -1,15 +1,53 @@
-import type { AttendanceSettings, LeaveRequest } from '@/types';
+import type { AttendanceSettings, LeaveRequest, LeaveStatus } from '@/types';
 import { isWorkingDay } from './schedule';
 
+/** An employee may withdraw their own request until it is finally approved. */
+export function canWithdrawLeave(status: LeaveStatus): boolean {
+  return status === 'pending' || status === 'manager_approved';
+}
+
 /** Leave types and their default annual entitlements (configurable in settings). */
-export interface LeaveType { id: string; name: string; days: number; }
+export type LeaveApplicability = 'all' | 'female' | 'male';
+export interface LeaveType { id: string; name: string; days: number; appliesTo?: LeaveApplicability; singleStage?: boolean; }
 export const DEFAULT_LEAVE_TYPES: LeaveType[] = [
-  { id: 'annual', name: 'Annual', days: 20 },
-  { id: 'sick', name: 'Sick', days: 12 },
-  { id: 'compassionate', name: 'Compassionate', days: 5 },
-  { id: 'maternity', name: 'Maternity', days: 90 },
-  { id: 'paternity', name: 'Paternity', days: 14 },
+  { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' },
+  { id: 'sick', name: 'Sick', days: 12, appliesTo: 'all', singleStage: true },
+  { id: 'compassionate', name: 'Compassionate', days: 5, appliesTo: 'all' },
+  { id: 'maternity', name: 'Maternity', days: 90, appliesTo: 'female' },
+  { id: 'paternity', name: 'Paternity', days: 14, appliesTo: 'male' },
 ];
+
+/**
+ * Who can act on a leave request now, and to what status.
+ * - Single-stage types (sick): a line manager OR ANY admin approves in one step → 'final'.
+ * - Two-stage types: line manager → 'manager' (manager_approved); the FINAL approval needs
+ *   HR (an admin who also holds HR). With no line manager, HR finalizes in one step.
+ */
+export function leaveApprovalAction(
+  r: { status: LeaveStatus; singleStage?: boolean },
+  a: { isAdmin: boolean; isHR: boolean; isLineManager: boolean; hasLineManager: boolean },
+): 'final' | 'manager' | null {
+  if (r.status === 'pending') {
+    if (r.singleStage && (a.isLineManager || a.isAdmin)) return 'final';
+    if (a.isLineManager) return 'manager';
+    if (a.isHR && !a.hasLineManager) return 'final';
+    return null;
+  }
+  if (r.status === 'manager_approved' && a.isHR) return 'final';
+  return null;
+}
+
+/** Leave types available to a person of the given gender. Gender-specific types
+ *  (maternity/paternity) are hidden from those they don't apply to; if gender is
+ *  unknown, all types are shown. */
+export function leaveTypesFor(types: LeaveType[], gender?: 'male' | 'female'): LeaveType[] {
+  return types.filter((t) => {
+    const a = t.appliesTo ?? 'all';
+    if (a === 'all') return true;
+    if (!gender) return true;
+    return a === gender;
+  });
+}
 
 /**
  * Number of working days covered by a leave request, inclusive of both ends,

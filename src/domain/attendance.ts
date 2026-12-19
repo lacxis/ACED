@@ -15,6 +15,9 @@ export function deriveStatus(
   if (holidays.includes(dateStr)) return 'holiday';
   if (!isWorkingDay(dateStr, settings, holidays)) return 'non_working';
   if (opts.onApprovedLeave) return 'on_leave';
+  // WFH confirmation and client-site declarations are present without a timed
+  // clock — they count as present immediately, with no clock-out expected.
+  if (rec && rec.declared) return 'present';
   if (!rec || !rec.clockIn) return opts.dayEnded ? 'absent' : 'not_started';
   // Lateness is decided at arrival, so it shows immediately — a manager sees
   // a late arrival on the live register without waiting for the clock-out.
