@@ -1,0 +1,43 @@
+import admin from 'firebase-admin';
+
+export interface Store {
+  get<T>(path: string): Promise<T | null>;
+  update(updates: Record<string, unknown>): Promise<void>;
+  transaction<T>(path: string, fn: (cur: T | null) => T | undefined): Promise<{ committed: boolean; value: T | null }>;
+  newId(): string;
+  now(): Date;
+}
+
+export function adminStore(db: admin.database.Database, clock: () => Date = () => new Date()): Store {
+  return {
+    async get<T>(path: string) {
+      const snap = await db.ref(path).get();
+      return snap.exists() ? (snap.val() as T) : null;
+    },
+    async update(updates) {
+      await db.ref().update(updates);
+    },
+    async transaction<T>(path: string, fn: (cur: T | null) => T | undefined) {
+      const res = await db.ref(path).transaction((cur) => fn(cur as T | null));
+      return { committed: res.committed, value: (res.snapshot.val() as T | null) ?? null };
+    },
+    newId() {
+      return db.ref().push().key as string;
+    },
+    now: clock,
+  };
+}
+
+let app: admin.app.App | undefined;
+/** Initialise firebase-admin once from env (same vars as admin-import.mjs). */
+export function getAdminApp(): admin.app.App {
+  if (app) return app;
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT not configured');
+  const cred = JSON.parse(raw);
+  app = admin.initializeApp({
+    credential: admin.credential.cert(cred),
+    databaseURL: process.env.FIREBASE_DB_URL || `https://${cred.project_id}-default-rtdb.firebaseio.com`,
+  });
+  return app;
+}
