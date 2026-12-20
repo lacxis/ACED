@@ -1,0 +1,273 @@
+import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertSucceeds, assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { ref, get, set, update, remove } from 'firebase/database';
+import admin from 'firebase-admin';
+import { adminStore } from '../server/lib/store';
+
+const PROJECT = 'aced-rules-test';
+let env: RulesTestEnvironment;
+
+const prof = (extra: Record<string, unknown> = {}) => ({
+  firstName: 'A', lastName: 'B', email: 'a@x.com', emailLower: 'a@x.com', department: 'Ops', position: 'Dev', status: 'active', ...extra,
+});
+
+// who: staff (reports to mgr), mgr, mate (also reports to mgr), outsider (reports to other),
+// adminOnly, hrOnly, cover (active grant), expired (expired grant), exec, noprofile
+async function seed() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.database();
+    const future = Date.now() + 3_600_000;
+    await set(ref(db), {
+      usersPublic: {
+        staff: prof({ reportingManager: 'mgr', phone: '1', gender: 'male' }),
+        mate: prof({ reportingManager: 'mgr' }),
+        outsider: prof({ reportingManager: 'other' }),
+        mgr: prof(), other: prof(), adminOnly: prof(), hrOnly: prof(), cover: prof(), expired: prof(), exec: prof(),
+      },
+      roles: {
+        staff: { employee: true }, mgr: { employee: true, manager: true },
+        adminOnly: { admin: true }, hrOnly: { hr: true }, exec: { executive: true },
+      },
+      roleGrants: {
+        cover: { hr: { until: future } },
+        expired: { hr: { until: Date.now() - 1000 } },
+      },
+      records: { staff: { '2026-12-01': { clockIn: '08:00', workLocation: 'office', source: 'self' } } },
+      leaves: { staff: { l1: { type: 'annual', startDate: '2026-12-01', endDate: '2026-12-02', days: 2, status: 'pending' } } },
+      leaveReasons: { staff: { l1: { reason: 'private' } } },
+      teamAway: { mgr: { '2026-12-01': { staff: true } } },
+      corrections: { staff: { c1: { date: '2026-12-01', reason: 'x', status: 'approved', applying: true } } },
+      earlyOut: { staff: { '2026-12-01': { status: 'pending', reason: 'x', requestedAt: 1 } } },
+      appraisals: { staff: { p1: { uid: 'staff', stage: 'draft', pmUid: 'mate' } } },
+      appraisalIndex: { mate: { staff: 'p1' } },
+      invites: { i1: { emailLower: 'z@x.com' } },
+      rateLimits: { k: { n: 1 } },
+      settings: { attendance: { start: '09:00' } },
+      announcements: { an1: { title: 't' } },
+      leaveEntitlements: { staff: { annual: 20 } },
+      notifs: { staff: { n1: { read: false } } },
+      audit: { a1: { actor: 'x', action: 'y', at: 1 } },
+    });
+  });
+}
+
+const as = (uid: string) => env.authenticatedContext(uid).database();
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT,
+    database: { rules: readFileSync('database.rules.json', 'utf8'), host: '127.0.0.1', port: 9000 },
+  });
+});
+afterAll(async () => { await env?.cleanup(); });
+beforeEach(async () => { await env.clearDatabase(); await seed(); });
+
+describe('browser writes are closed', () => {
+  it('staff cannot write own record', async () => {
+    await assertFails(set(ref(as('staff'), 'records/staff/2026-12-02'), { clockIn: '08:00', workLocation: 'office', source: 'self' }));
+    await assertFails(update(ref(as('staff'), 'records/staff/2026-12-01'), { clockIn: '07:00' }));
+    await assertFails(set(ref(as('adminOnly'), 'records/staff/2026-12-02'), { clockIn: '08:00', workLocation: 'office', source: 'self' }));
+  });
+  it('staff cannot write leave directly', async () => {
+    const l = { type: 'annual', startDate: '2026-12-05', endDate: '2026-12-06', days: 2, status: 'pending' };
+    await assertFails(set(ref(as('staff'), 'leaves/staff/l2'), l));
+    await assertFails(update(ref(as('staff'), 'leaves/staff/l1'), { status: 'approved' }));
+    await assertFails(update(ref(as('mgr'), 'leaves/staff/l1'), { status: 'manager_approved' }));
+    await assertFails(update(ref(as('hrOnly'), 'leaves/staff/l1'), { status: 'approved' }));
+  });
+  it('corrections, earlyOut, appraisals, teamAway, leaveReasons have no browser writes', async () => {
+    await assertFails(update(ref(as('staff'), 'corrections/staff/c1'), { status: 'cancelled' }));
+    await assertFails(set(ref(as('hrOnly'), 'corrections/staff/c1/status'), 'rejected'));
+    await assertFails(set(ref(as('staff'), 'earlyOut/staff/2026-12-02'), { status: 'pending', reason: 'x', requestedAt: 1 }));
+    await assertFails(set(ref(as('hrOnly'), 'appraisals/staff/p1/stage'), 'done'));
+    await assertFails(set(ref(as('hrOnly'), 'appraisalIndex/mate/staff'), 'p9'));
+    await assertFails(set(ref(as('mgr'), 'teamAway/mgr/2026-12-02/staff'), true));
+    await assertFails(set(ref(as('staff'), 'leaveReasons/staff/l1'), { reason: 'changed' }));
+  });
+  it('roles and roleGrants have no browser writes, even for admin', async () => {
+    await assertFails(set(ref(as('adminOnly'), 'roles/staff/admin'), true));
+    await assertFails(set(ref(as('staff'), 'roles/staff/admin'), true));
+    await assertFails(set(ref(as('adminOnly'), 'roleGrants/staff/hr'), { until: Date.now() + 1e9 }));
+  });
+  it('audit cannot be written from the browser', async () => {
+    await assertFails(set(ref(as('staff'), 'audit/new1'), { actor: 'staff', action: 'x', at: 1 }));
+    await assertFails(set(ref(as('adminOnly'), 'audit/new2'), { actor: 'adminOnly', action: 'x', at: 1 }));
+  });
+  it('invites and rateLimits are closed both ways', async () => {
+    for (const who of ['staff', 'adminOnly', 'hrOnly', 'exec']) {
+      await assertFails(get(ref(as(who), 'invites')));
+      await assertFails(get(ref(as(who), 'invites/i1')));
+      await assertFails(get(ref(as(who), 'rateLimits')));
+      await assertFails(set(ref(as(who), 'invites/i2'), { emailLower: 'q@x.com' }));
+      await assertFails(set(ref(as(who), 'rateLimits/k'), { n: 0 }));
+    }
+  });
+  it('nobody can read invites', async () => {
+    await assertFails(get(ref(env.unauthenticatedContext().database(), 'invites')));
+    await assertFails(get(ref(as('adminOnly'), 'invites')));
+  });
+});
+
+describe('privacy reads', () => {
+  it('admin-only cannot read leaveReasons', async () => {
+    await assertFails(get(ref(as('adminOnly'), 'leaveReasons/staff/l1')));
+    await assertFails(get(ref(as('adminOnly'), 'leaveReasons/staff')));
+  });
+  it('hr-only can read leaveReasons', async () => {
+    await assertSucceeds(get(ref(as('hrOnly'), 'leaveReasons/staff/l1')));
+  });
+  it('active cover can read leaveReasons', async () => {
+    await assertSucceeds(get(ref(as('cover'), 'leaveReasons/staff/l1')));
+  });
+  it('expired cover cannot read leaveReasons', async () => {
+    await assertFails(get(ref(as('expired'), 'leaveReasons/staff/l1')));
+  });
+  it('self, line manager and executive can read leaveReasons; outsider cannot', async () => {
+    await assertSucceeds(get(ref(as('staff'), 'leaveReasons/staff/l1')));
+    await assertSucceeds(get(ref(as('mgr'), 'leaveReasons/staff/l1')));
+    await assertSucceeds(get(ref(as('exec'), 'leaveReasons/staff/l1')));
+    await assertFails(get(ref(as('outsider'), 'leaveReasons/staff/l1')));
+  });
+  it('admin-only cannot read appraisals', async () => {
+    await assertFails(get(ref(as('adminOnly'), 'appraisals')));
+    await assertFails(get(ref(as('adminOnly'), 'appraisals/staff')));
+    await assertSucceeds(get(ref(as('hrOnly'), 'appraisals')));
+    await assertSucceeds(get(ref(as('cover'), 'appraisals/staff')));
+    await assertSucceeds(get(ref(as('staff'), 'appraisals/staff')));
+    await assertSucceeds(get(ref(as('mgr'), 'appraisals/staff')));
+    await assertSucceeds(get(ref(as('mate'), 'appraisals/staff/p1'))); // assigned project manager
+    await assertSucceeds(get(ref(as('mate'), 'appraisalIndex/mate')));
+    await assertFails(get(ref(as('outsider'), 'appraisals/staff/p1')));
+  });
+  it('user without profile cannot read usersPublic', async () => {
+    const db = env.authenticatedContext('noprofile').database();
+    await assertFails(get(ref(db, 'usersPublic')));
+    await assertFails(get(ref(db, 'roles')));
+    await assertFails(get(ref(db, 'settings')));
+    await assertSucceeds(get(ref(as('staff'), 'usersPublic')));
+    await assertSucceeds(get(ref(as('staff'), 'roles')));
+    await assertSucceeds(get(ref(as('staff'), 'roleGrants')));
+  });
+  it('teammate can read teamAway of own manager, outsider cannot', async () => {
+    await assertSucceeds(get(ref(as('mate'), 'teamAway/mgr')));
+    await assertSucceeds(get(ref(as('staff'), 'teamAway/mgr')));
+    await assertSucceeds(get(ref(as('mgr'), 'teamAway/mgr')));
+    await assertSucceeds(get(ref(as('hrOnly'), 'teamAway/mgr')));
+    await assertFails(get(ref(as('outsider'), 'teamAway/mgr')));
+    await assertFails(get(ref(as('adminOnly'), 'teamAway/mgr')));
+  });
+  it('records, leaves, corrections (incl. server-only applying) and earlyOut reads by role', async () => {
+    for (const who of ['staff', 'mgr', 'adminOnly', 'hrOnly', 'cover', 'exec']) {
+      await assertSucceeds(get(ref(as(who), 'records/staff')));
+      await assertSucceeds(get(ref(as(who), 'leaves/staff')));
+    }
+    await assertFails(get(ref(as('outsider'), 'records/staff')));
+    await assertFails(get(ref(as('expired'), 'leaves/staff')));
+    await assertSucceeds(get(ref(as('adminOnly'), 'leaves')));
+    await assertSucceeds(get(ref(as('hrOnly'), 'leaves')));
+    for (const p of ['corrections', 'earlyOut']) {
+      for (const who of ['hrOnly', 'cover', 'exec']) await assertSucceeds(get(ref(as(who), p)));
+      for (const who of ['staff', 'mgr']) await assertSucceeds(get(ref(as(who), `${p}/staff`)));
+      await assertFails(get(ref(as('adminOnly'), p)));
+      await assertFails(get(ref(as('outsider'), `${p}/staff`)));
+    }
+    const snap = await assertSucceeds(get(ref(as('staff'), 'corrections/staff/c1')));
+    expect(snap.val().applying).toBe(true);
+  });
+  it('audit is readable by admin only', async () => {
+    await assertSucceeds(get(ref(as('adminOnly'), 'audit')));
+    await assertFails(get(ref(as('hrOnly'), 'audit')));
+    await assertFails(get(ref(as('staff'), 'audit')));
+  });
+});
+
+describe('usersPublic writes', () => {
+  it('self cannot change own reportingManager or roles', async () => {
+    await assertFails(set(ref(as('staff'), 'usersPublic/staff/reportingManager'), 'staff'));
+    await assertFails(set(ref(as('staff'), 'usersPublic/staff/reportingManager'), null));
+    await assertFails(update(ref(as('staff'), 'usersPublic/staff'), { reportingManager: 'other' }));
+    await assertFails(set(ref(as('staff'), 'roles/staff'), { admin: true }));
+  });
+  it('self cannot change email, status or archived, or create a profile', async () => {
+    for (const [k, v] of [['email', 'evil@x.com'], ['emailLower', 'evil@x.com'], ['status', 'inactive'], ['archived', true]] as const) {
+      await assertFails(set(ref(as('staff'), `usersPublic/staff/${k}`), v));
+    }
+    await assertFails(set(ref(as('noprofile'), 'usersPublic/noprofile'), prof()));
+    await assertFails(remove(ref(as('staff'), 'usersPublic/staff')));
+  });
+  it('self can update own phone, name, department, position and gender', async () => {
+    await assertSucceeds(update(ref(as('staff'), 'usersPublic/staff'), {
+      phone: '0800', gender: 'female', firstName: 'New', lastName: 'Name', department: 'D', position: 'P',
+    }));
+    await assertFails(update(ref(as('staff'), 'usersPublic/mate'), { phone: '0800' }));
+  });
+  it('admin can save what the Directory writes, but not email, emailLower or status', async () => {
+    await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), {
+      firstName: 'A', lastName: 'B', email: 'a@x.com', phone: '', department: 'X', position: 'Y', gender: null, reportingManager: null,
+    }));
+    await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), { archived: true }));
+    await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), { reportingManager: 'other' }));
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { email: 'new@x.com' }));
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { emailLower: 'new@x.com' }));
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { status: 'inactive' }));
+    await assertFails(set(ref(as('adminOnly'), 'usersPublic/brandnew'), prof()));
+    await assertFails(update(ref(as('hrOnly'), 'usersPublic/staff'), { department: 'X' }));
+  });
+});
+
+describe('admin-managed config', () => {
+  it('settings, announcements and leaveEntitlements: admin writes, others do not', async () => {
+    await assertSucceeds(set(ref(as('adminOnly'), 'settings/attendance'), { start: '08:30' }));
+    await assertSucceeds(set(ref(as('adminOnly'), 'announcements/an2'), { title: 'x' }));
+    await assertSucceeds(set(ref(as('adminOnly'), 'leaveEntitlements/staff'), { annual: 25 }));
+    await assertFails(set(ref(as('staff'), 'settings/attendance'), { start: '10:00' }));
+    await assertFails(set(ref(as('hrOnly'), 'announcements/an3'), { title: 'x' }));
+    await assertFails(set(ref(as('staff'), 'leaveEntitlements/staff'), { annual: 99 }));
+    await assertSucceeds(get(ref(as('staff'), 'settings')));
+    await assertSucceeds(get(ref(as('staff'), 'announcements')));
+    await assertSucceeds(get(ref(as('staff'), 'leaveEntitlements/staff')));
+    await assertSucceeds(get(ref(as('mgr'), 'leaveEntitlements/staff')));
+    await assertFails(get(ref(as('outsider'), 'leaveEntitlements/staff')));
+  });
+  it('notifs: self reads and marks read; others cannot', async () => {
+    await assertSucceeds(get(ref(as('staff'), 'notifs/staff')));
+    await assertSucceeds(update(ref(as('staff'), 'notifs/staff/n1'), { read: true }));
+    await assertFails(get(ref(as('adminOnly'), 'notifs/staff')));
+    await assertFails(set(ref(as('adminOnly'), 'notifs/staff/n1/read'), true));
+  });
+});
+
+describe('adminStore against the emulator (Task 6 deferred check)', () => {
+  it('null-first transaction commits on existing data and refuses a changed status', async () => {
+    process.env.FIREBASE_DATABASE_EMULATOR_HOST ??= '127.0.0.1:9000';
+    const app = admin.initializeApp({ projectId: PROJECT, databaseURL: `http://127.0.0.1:9000?ns=${PROJECT}` }, 'store-test');
+    try {
+      const store = adminStore(app.database());
+      const path = 'leaves/staff/l1';
+      // seeded through the client SDK with rules off; the admin SDK sees it too
+      expect(await store.get(path)).toMatchObject({ status: 'pending' });
+      
+      const withdraw = (cur: { status: string } | null) => {
+        if (cur === null) { return null; } // first local call may be null: retry with the server value
+        return cur.status === 'pending' || cur.status === 'manager_approved' ? { ...cur, status: 'cancelled' } : undefined;
+      };
+      const tx = await store.transaction<{ status: string }>(path, withdraw);
+      expect(tx.committed).toBe(true);
+      expect(tx.value?.status).toBe('cancelled');
+      expect((await store.get<{ status: string }>(path))?.status).toBe('cancelled');
+      // a second withdraw sees the real value and aborts
+      const again = await store.transaction<{ status: string }>(path, withdraw);
+      expect(again.committed).toBe(false);
+      // missing node: null-first returns null and commits nothing
+      const none = await store.transaction<{ status: string }>('leaves/staff/ghost', withdraw);
+      expect(none.value).toBeNull();
+      expect(await store.get('leaves/staff/ghost')).toBeNull();
+      // multi-path update writes where browsers cannot
+      await store.update({ 'roles/staff/hr': true });
+      expect(await store.get('roles/staff/hr')).toBe(true);
+    } finally {
+      await app.delete();
+    }
+  });
+});
