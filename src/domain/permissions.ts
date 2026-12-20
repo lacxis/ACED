@@ -52,13 +52,15 @@ export const isReadOnly = (roles: RoleSet) => !!roles.executive && !roles.admin;
 /** Admin-level configuration: people, settings, roles, holidays. */
 export const canConfigure = (roles: RoleSet) => !!roles.admin;
 
-/** Approve a specific leave request: admin can approve anyone; otherwise only
- *  the requester's line manager. */
+/** Approve a specific leave request: HR, or the requester's line manager. Never the
+ *  requester themself. Admin alone has no approval power. */
 export function canApproveLeaveFor(
   me: { uid: string; roles: RoleSet },
   requesterReportingManager: string | undefined,
+  requesterUid?: string,
 ): boolean {
-  if (me.roles.admin) return true;
+  if (requesterUid !== undefined && requesterUid === me.uid) return false;
+  if (me.roles.hr) return true;
   return !!requesterReportingManager && requesterReportingManager === me.uid;
 }
 

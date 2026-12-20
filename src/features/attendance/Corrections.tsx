@@ -53,7 +53,7 @@ export function MyCorrections({ me, staff }: { me: Employee; staff: Employee[] }
       {open && (
         <div style={{ background: 'var(--soft)', borderRadius: 14, padding: '.9rem', marginBottom: corrections.length ? '.9rem' : 0 }}>
           <div className="muted" style={{ fontSize: '.74rem', marginBottom: '.7rem' }}>
-            Fixing a missed or wrong time — an admin reviews and approves it before the record changes.
+            Fixing a missed or wrong time — HR reviews and approves it before the record changes.
           </div>
           <F label="Day to correct"><input type="date" value={date} max={businessDate()} onChange={(e) => setDate(e.target.value)} style={inp} /></F>
           <div style={{ display: 'flex', gap: '.6rem' }}>

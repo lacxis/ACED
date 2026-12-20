@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader, Modal } from '@/components/ui';
 import { IconAward } from '@/lib/icons';
-import { myReports, isAppraised, seesCompanyWide, isHR } from '@/domain/permissions';
+import { myReports, isAppraised, seesPrivate, isHR } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow } from '@/domain/appraisal';
 import { parseAppraisalDocx } from '@/services/docx';
@@ -26,12 +26,12 @@ const QUARTERS = [
 export function AppraisalsPage() {
   const { user } = useAuth();
   const { staff } = useStaff();
-  const canStartAppraisals = user ? isHR(user.roles) : false; // admin + HR only
-  const companyWide = user ? seesCompanyWide(user.roles) : false; // admin or executive
+  const canStartAppraisals = user ? isHR(user.roles) : false; // HR only
+  const companyWide = user ? seesPrivate(user.roles) : false; // HR or executive (admin never reads appraisals)
   const reportUids = useMemo(() => (user && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : []), [user, companyWide, staff]);
 
   const my = useMyAppraisals(user?.uid ?? '');
-  // Company-wide roles (admin/exec) read the whole collection; everyone else only
+  // Private-data roles (HR/exec) read the whole collection; everyone else only
   // their own PM assignments and their direct reports.
   const all = useAllAppraisals(companyWide);
   const pmItems = usePmAppraisals(user?.uid ?? '', !!user && !companyWide);
@@ -42,7 +42,7 @@ export function AppraisalsPage() {
   if (!user) return null;
 
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
-  const appraiseeIsHr = (a: Appraisal) => { const s = staff.find((x) => x.uid === a.uid); return !!(s?.roles?.admin && s?.roles?.hr); };
+  const appraiseeIsHr = (a: Appraisal) => { const s = staff.find((x) => x.uid === a.uid); return !!s?.roles?.hr; };
 
   // Pool of appraisals this person can see, de-duplicated.
   const seen = new Set<string>();

@@ -33,8 +33,15 @@ describe('visibility', () => {
 });
 
 describe('canApproveLeaveFor', () => {
-  it('an admin can approve anyone', () => {
-    expect(canApproveLeaveFor({ uid: 'a', roles: admin }, 'someone-else')).toBe(true);
+  it('an admin alone cannot approve', () => {
+    expect(canApproveLeaveFor({ uid: 'a', roles: admin }, 'someone-else')).toBe(false);
+  });
+  it('HR can approve anyone, but never themself', () => {
+    expect(canApproveLeaveFor({ uid: 'h', roles: { hr: true } }, 'someone-else', 'x')).toBe(true);
+    expect(canApproveLeaveFor({ uid: 'h', roles: { hr: true } }, 'h', 'h')).toBe(false);
+  });
+  it('a line manager cannot approve their own request', () => {
+    expect(canApproveLeaveFor({ uid: 'm1', roles: mgr }, 'm1', 'm1')).toBe(false);
   });
   it('a line manager can approve their own report', () => {
     expect(canApproveLeaveFor({ uid: 'm1', roles: mgr }, 'm1')).toBe(true);

@@ -3,7 +3,7 @@ import { Card, Badge, Tile, EmptyState, SkeletonList, PageHeader } from '@/compo
 import { ClockCard } from './ClockCard';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { fmt12, durationLabel, businessDate } from '@/domain/time';
-import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canConfigure } from '@/domain/permissions';
+import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canConfigure, canDecideCorrections } from '@/domain/permissions';
 import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
 import { MyCorrections, CorrectionQueue, EarlyOutQueue } from './Corrections';
 import { IconPin, IconHome, IconBrief, IconClock, IconUsers } from '@/lib/icons';
@@ -117,7 +117,7 @@ export function AttendancePage() {
       {manages && <Register me={user} staff={staff} settings={settings} />}
       {iClockIn && <div style={{ marginTop: '1.05rem' }}><MyCorrections me={user} staff={staff} /></div>}
       {(manages || canConfigure(user.roles)) && <EarlyOutQueue me={user} staff={staff} />}
-      {canConfigure(user.roles) && <CorrectionQueue me={user} staff={staff} />}
+      {canDecideCorrections(user.roles) && <CorrectionQueue me={user} staff={staff} />}
     </>
   );
 }

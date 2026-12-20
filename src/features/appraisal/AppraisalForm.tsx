@@ -30,7 +30,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   // The person being appraised. HR/Admin are appraised like anyone else; when the
   // appraisee IS an admin, an executive (not another admin) signs off, to avoid self-sign-off.
   const appraisee = staff.find((s) => s.uid === a.uid);
-  const appraiseeIsHr = !!(appraisee?.roles?.admin && appraisee?.roles?.hr);
+  const appraiseeIsHr = !!appraisee?.roles?.hr;
 
   // Edit flags come from one pure, tested rule (see domain/appraisal).
   const actor = { uid: me.uid, isHr: isHR(me.roles), isExecutive: !!me.roles.executive };
@@ -51,7 +51,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   function recipientsFor(stage: AppraisalStage): Employee[] {
     if (stage === 'pm' && draft.pmUid) return staff.filter((s) => s.uid === draft.pmUid);
     if (stage === 'manager' && draft.lineManagerUid) return staff.filter((s) => s.uid === draft.lineManagerUid);
-    if (stage === 'hr') return appraiseeIsHr ? staff.filter((s) => s.roles?.executive) : staff.filter((s) => s.roles?.admin && s.roles?.hr);
+    if (stage === 'hr') return appraiseeIsHr ? staff.filter((s) => s.roles?.executive) : staff.filter((s) => s.roles?.hr);
     if (stage === 'complete') return staff.filter((s) => s.uid === draft.uid);
     return [];
   }
