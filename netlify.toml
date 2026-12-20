@@ -4,6 +4,10 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[functions]
+  node_bundler = "esbuild"
+  directory = "netlify/functions"
+
 # SPA routing — every path serves index.html
 [[redirects]]
   from = "/*"
