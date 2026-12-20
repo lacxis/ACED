@@ -11,6 +11,7 @@ export type CorrectionInput =
   | { action: 'cancel'; id: string }
   | { action: 'decide'; ownerUid: string; id: string; approve: boolean };
 
+type Stored = CorrectionRequest & { applying?: boolean };
 export type CorrectionResult = { id: string; status: CorrectionRequest['status'] };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,7 +21,7 @@ const MAX_REASON = 300;
 const LOCATIONS: WorkLocation[] = ['office', 'home', 'client_site'];
 const str = (v: unknown): v is string => typeof v === 'string';
 const validDate = (d: unknown): d is string =>
-  str(d) && DATE_RE.test(d) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
+  str(d) && DATE_RE.test(d) && Number.isFinite(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 
 export async function correction(store: Store, caller: Caller, input: CorrectionInput): Promise<CorrectionResult> {
   const a = input as { action?: string };
@@ -76,30 +77,41 @@ async function decide(store: Store, caller: Caller, inp: Extract<CorrectionInput
   }
   if (!canDecideCorrections(caller.roles) || inp.ownerUid === caller.uid) throw new ApiError('forbidden');
   const path = `corrections/${inp.ownerUid}/${inp.id}`;
-  const corr = await store.get<CorrectionRequest>(path);
+  const corr = await store.get<Stored>(path);
   if (!corr) throw new ApiError('not_found');
-
   const status = inp.approve ? 'approved' : 'rejected';
-  // Claim the decision first so two deciders cannot both apply it.
-  const tx = await store.transaction<CorrectionRequest>(path, (cur) =>
-    cur === null ? null : cur.status === 'pending' ? { ...cur, status, decidedBy: caller.name } : undefined);
-  if (tx.committed && tx.value === null) throw new ApiError('not_found');
-  if (!tx.committed || tx.value?.status !== status) throw new ApiError('conflict');
+
+  // A retry may finish an approval whose record write did not complete (still flagged `applying`).
+  const resume = inp.approve && corr.status === 'approved' && corr.applying === true;
+  if (!resume) {
+    // Claim the decision in one transaction: approve and reject can never both win.
+    // An approval is flagged `applying` until its record write and audit are done.
+    const tx = await store.transaction<Stored>(path, (cur) =>
+      cur === null ? null
+        : cur.status === 'pending'
+          ? { ...cur, status, decidedBy: caller.name, ...(inp.approve ? { applying: true } : {}) }
+          : undefined);
+    if (tx.committed && tx.value === null) throw new ApiError('not_found');
+    if (!tx.committed || tx.value?.status !== status) throw new ApiError('conflict');
+  }
 
   const updates: Record<string, unknown> = {};
   if (inp.approve) {
+    // Merge onto the live record inside a transaction so a concurrent clock-in/out is kept.
+    // Re-applying the same correction gives the same result, so a retry is safe.
     const rpath = `records/${inp.ownerUid}/${corr.date}`;
-    const existing = await store.get<AttendanceRecord>(rpath);
-    const patch: AttendanceRecord = {
-      ...(existing ?? {}),
-      clockIn: corr.clockIn ?? existing?.clockIn ?? null,
-      clockOut: corr.clockOut ?? existing?.clockOut ?? null,
-      workLocation: existing?.workLocation ?? corr.workLocation ?? 'office',
+    const createdAt = store.now().toISOString();
+    const rt = await store.transaction<AttendanceRecord>(rpath, (cur) => ({
+      ...(cur ?? {}),
+      clockIn: corr.clockIn ?? cur?.clockIn ?? null,
+      clockOut: corr.clockOut ?? cur?.clockOut ?? null,
+      workLocation: cur?.workLocation ?? corr.workLocation ?? 'office',
       declared: false,
       source: 'correction',
-      createdAt: existing?.createdAt ?? store.now().toISOString(),
-    };
-    updates[rpath] = patch;
+      createdAt: cur?.createdAt ?? createdAt,
+    }));
+    if (!rt.committed) throw new ApiError('conflict');
+    updates[`${path}/applying`] = null;
   }
   Object.assign(updates, auditUpdate(store, caller.uid, inp.approve ? 'correction.approved' : 'correction.rejected', {
     uid: inp.ownerUid, correctionId: inp.id, date: corr.date, by: caller.name,

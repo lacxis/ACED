@@ -9,8 +9,8 @@ import { loadSettings } from './lib/settings';
 
 export type EarlyOutInput =
   | { action: 'request'; reason: string }
-  | { action: 'cancel' }
-  | { action: 'decide'; ownerUid: string; approve: boolean };
+  | { action: 'cancel'; date?: string }
+  | { action: 'decide'; ownerUid: string; approve: boolean; date?: string };
 
 export type EarlyOutResult = { date: string; status: EarlyOut['status'] | 'cancelled' };
 
@@ -19,10 +19,20 @@ const MAX_REASON = 300;
 const str = (v: unknown): v is string => typeof v === 'string';
 type Stored = Omit<EarlyOut, 'uid' | 'date'>;
 
+/** Day a cancel/decide targets: the row's date (valid, not in the future), default the server's today. */
+function targetDate(store: Store, d: unknown): string {
+  const today = businessDate(store.now());
+  if (d === undefined) return today;
+  if (!str(d) || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !(Date.parse(`${d}T12:00:00Z`) >= 0) || new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) !== d || d > today) {
+    throw new ApiError('bad_request');
+  }
+  return d;
+}
+
 export async function earlyOut(store: Store, caller: Caller, input: EarlyOutInput): Promise<EarlyOutResult> {
   const a = input as { action?: string };
   if (a.action === 'request') return request(store, caller, input as Extract<EarlyOutInput, { action: 'request' }>);
-  if (a.action === 'cancel') return cancel(store, caller);
+  if (a.action === 'cancel') return cancel(store, caller, input as Extract<EarlyOutInput, { action: 'cancel' }>);
   if (a.action === 'decide') return decide(store, caller, input as Extract<EarlyOutInput, { action: 'decide' }>);
   throw new ApiError('bad_request');
 }
@@ -44,8 +54,8 @@ async function request(store: Store, caller: Caller, inp: Extract<EarlyOutInput,
   return { date, status: 'pending' };
 }
 
-async function cancel(store: Store, caller: Caller): Promise<EarlyOutResult> {
-  const date = businessDate(store.now());
+async function cancel(store: Store, caller: Caller, inp: Extract<EarlyOutInput, { action: 'cancel' }>): Promise<EarlyOutResult> {
+  const date = targetDate(store, inp.date);
   const path = `earlyOut/${caller.uid}/${date}`;
   const cur0 = await store.get<Stored>(path);
   if (!cur0) throw new ApiError('not_found');
@@ -60,7 +70,7 @@ async function cancel(store: Store, caller: Caller): Promise<EarlyOutResult> {
 async function decide(store: Store, caller: Caller, inp: Extract<EarlyOutInput, { action: 'decide' }>): Promise<EarlyOutResult> {
   if (!str(inp.ownerUid) || !ID_RE.test(inp.ownerUid) || typeof inp.approve !== 'boolean') throw new ApiError('bad_request');
   if (inp.ownerUid === caller.uid) throw new ApiError('forbidden');
-  const date = businessDate(store.now());
+  const date = targetDate(store, inp.date);
   const path = `earlyOut/${inp.ownerUid}/${date}`;
   const req = await store.get<Stored>(path);
   if (!req) throw new ApiError('not_found');

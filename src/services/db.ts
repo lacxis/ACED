@@ -287,16 +287,16 @@ export async function requestEarlyOut(uid: string, date: string, reason: string)
 }
 
 export async function cancelEarlyOut(uid: string, date: string): Promise<void> {
-  void uid; void date;
-  await callServer('early-out', { action: 'cancel' });
+  void uid;
+  await callServer('early-out', { action: 'cancel', date });
 }
 
 /** Approve or reject an early clock-out. The server checks who may decide. */
 export async function decideEarlyOut(
   ownerUid: string, date: string, approve: boolean, byUid: string, byName: string,
 ): Promise<void> {
-  void date; void byUid; void byName;
-  await callServer('early-out', { action: 'decide', ownerUid, approve });
+  void byUid; void byName;
+  await callServer('early-out', { action: 'decide', ownerUid, approve, date });
 }
 
 // ---------- Admin: profile + roles ----------

@@ -83,4 +83,16 @@ describe('earlyOut', () => {
     await earlyOut(s, M, dec('u1'));
     expect(await code(earlyOut(s, M, dec('u1', false)))).toBe('conflict');
   });
+  it('decide and cancel accept a past date; a future or malformed date is bad_request', async () => {
+    const past = { earlyOut: { u1: { '2026-12-18': { status: 'pending', reason: 'r', requestedAt: 'x' } } } };
+    const s = memoryStore({ ...seed(), ...past }, NOON);
+    expect(await code(earlyOut(s, M, { ...dec('u1'), date: '2026-12-22' }))).toBe('bad_request');
+    expect(await code(earlyOut(s, M, { ...dec('u1'), date: '2026-13-01' }))).toBe('bad_request');
+    expect(await code(earlyOut(s, U, { action: 'cancel', date: '2026-12-22' }))).toBe('bad_request');
+    await earlyOut(s, M, { ...dec('u1'), date: '2026-12-18' });
+    expect((s.dump() as any).earlyOut.u1['2026-12-18'].status).toBe('approved');
+    const s2 = memoryStore({ ...seed(), ...past }, NOON);
+    await earlyOut(s2, U, { action: 'cancel', date: '2026-12-18' });
+    expect((s2.dump() as any).earlyOut).toBeUndefined();
+  });
 });

@@ -5,6 +5,7 @@ import { businessDate, fmt12 } from '@/domain/time';
 import { useMyCorrections, useAllCorrections, useAllEarlyOut, useEarlyOutFor } from '@/services/hooks';
 import { isHR, myReports } from '@/domain/permissions';
 import * as api from '@/services/db';
+import { ServerError, messageFor } from '@/services/api';
 import { notifyApprovers, correctionApprovers } from '@/services/notify';
 import type { Employee } from '@/types';
 
@@ -145,8 +146,12 @@ export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }
   const items = companyWide ? all : scoped;
   const myName = `${me.firstName} ${me.lastName}`;
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
-  const decide = (uid: string, date: string, approve: boolean) =>
-    api.decideEarlyOut(uid, date, approve, me.uid, myName).catch(() => {});
+  const [err, setErr] = useState('');
+  const decide = (uid: string, date: string, approve: boolean) => {
+    setErr('');
+    api.decideEarlyOut(uid, date, approve, me.uid, myName)
+      .catch((e) => setErr(messageFor(e instanceof ServerError ? e.code : 'server')));
+  };
   const pending = items.filter((e) => e.status === 'pending');
 
   if (!companyWide && reportUids.length === 0) return null;
@@ -157,6 +162,7 @@ export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }
       <div className="muted" style={{ fontSize: '.78rem', marginBottom: '.9rem' }}>
         Approving lets the person clock out before close of work today. {pending.length} awaiting review.
       </div>
+      {err && <div role="alert" style={{ color: 'var(--red)', fontSize: '.78rem', marginBottom: '.6rem' }}>{err}</div>}
       <Card>
         {items.length === 0 ? <EmptyState icon={IconClock} title="No early clock-out requests" hint="When someone asks to leave before 5pm, it shows up here." /> : (
           <div style={{ overflowX: 'auto' }}>

@@ -23,6 +23,9 @@ describe('correction', () => {
     const r = await correction(s, U, req);
     expect((s.dump() as any).corrections.u1[r.id]).toMatchObject({ date: '2026-12-18', clockIn: '08:05', status: 'pending', reason: 'forgot' });
   });
+  it('malformed calendar date is bad_request, not a crash', async () => {
+    expect(await code(correction(mk(), U, { ...req, date: '2026-13-45' }))).toBe('bad_request');
+  });
   it('correction request for a future date fails bad_request', async () => {
     expect(await code(correction(mk(), U, { ...req, date: '2026-12-22' }))).toBe('bad_request');
   });
@@ -80,5 +83,36 @@ describe('correction', () => {
   });
   it('decide on unknown id is not_found', async () => {
     expect(await code(correction(mk(), HR, { action: 'decide', ownerUid: 'u1', id: 'nope', approve: true }))).toBe('not_found');
+  });
+  it('retry after a failed final write finishes the approval consistently', async () => {
+    const s = mk();
+    const r = await correction(s, U, req);
+    let failed = false;
+    const flaky = Object.assign(Object.create(s), {
+      update: async (u: Record<string, unknown>) => { if (!failed) { failed = true; throw new Error('boom'); } return s.update(u); },
+    });
+    const d = { action: 'decide', ownerUid: 'u1', id: r.id, approve: true } as const;
+    await expect(correction(flaky, HR, d)).rejects.toThrow('boom');
+    // half-applied: record written, correction still flagged applying; reject cannot take over
+    expect((s.dump() as any).corrections.u1[r.id]).toMatchObject({ status: 'approved', applying: true });
+    expect(await code(correction(s, HR, { ...d, approve: false }))).toBe('conflict');
+    await correction(s, HR, d);
+    const dump = s.dump() as any;
+    expect(dump.corrections.u1[r.id].applying).toBeUndefined();
+    expect(dump.records.u1['2026-12-18']).toMatchObject({ clockIn: '08:05', source: 'correction' });
+    expect(Object.values(dump.audit).filter((a: any) => a.action === 'correction.approved')).toHaveLength(1);
+    expect(await code(correction(s, HR, d))).toBe('conflict'); // finished: no further re-apply
+  });
+  it('a field the correction does not touch, written in between, survives', async () => {
+    const s = mk({ records: { u1: { '2026-12-18': { clockIn: '09:30', workLocation: 'office', source: 'self', createdAt: 'c' } } } });
+    const r = await correction(s, U, req); // fixes clockIn only
+    const racing = Object.assign(Object.create(s), {
+      transaction: async (p: string, fn: any) => {
+        if (p.startsWith('records/')) await s.update({ [`${p}/clockOut`]: '17:02' }); // clock-out lands mid-approval
+        return s.transaction(p, fn);
+      },
+    });
+    await correction(racing, HR, { action: 'decide', ownerUid: 'u1', id: r.id, approve: true });
+    expect((s.dump() as any).records.u1['2026-12-18']).toMatchObject({ clockIn: '08:05', clockOut: '17:02', source: 'correction' });
   });
 });
