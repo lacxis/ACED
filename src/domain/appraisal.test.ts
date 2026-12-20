@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   gradeForPercent, nextAppraisalStage, appraisalEditFlags, canActOnAppraisalNow,
-  provisionalScore, kpiTotals, qualitativeTemplate,
+  provisionalScore, kpiTotals, qualitativeTemplate, applyAppraisalPatch,
 } from './appraisal';
 import type { Appraisal } from '@/types';
 
@@ -100,5 +100,19 @@ describe('scoring maths', () => {
   });
   it('the qualitative template has the five standard ACED sections', () => {
     expect(qualitativeTemplate().map((s) => s.key)).toEqual(['integrity', 'quality', 'initiative', 'communication', 'discipline']);
+  });
+});
+
+describe('applyAppraisalPatch', () => {
+  const a = base({ kpis: [{ kra: 'a', kpi: 'k', target: 't' }], qualitative: qualitativeTemplate().slice(0, 1) });
+  it('lets the manager write manager scores and narrative only', () => {
+    const out = applyAppraisalPatch(a, { kpis: [{ ...a.kpis[0], manager: 4 }], strengths: ['x'] }, 'manager');
+    expect(out.kpis[0].manager).toBe(4);
+    expect(out.strengths).toEqual(['x']);
+    expect(() => applyAppraisalPatch(a, { finalScore: 90 }, 'manager')).toThrow('field_not_allowed');
+  });
+  it('rejects text edits to KRA/KPI/target for every role', () => {
+    for (const r of ['employee', 'pm', 'manager', 'hr'] as const)
+      expect(() => applyAppraisalPatch(a, { kpis: [{ ...a.kpis[0], kra: 'z' }] }, r)).toThrow('field_not_allowed');
   });
 });

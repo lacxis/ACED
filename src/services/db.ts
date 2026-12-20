@@ -6,7 +6,7 @@ import {
 import { db, auth } from '@/firebase/config';
 import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
-  AttendanceSettings, CorrectionRequest, Announcement, Appraisal, AppraisalStage, EarlyOut,
+  AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
@@ -452,25 +452,16 @@ export function subscribePmAppraisals(pmUid: string, cb: (a: Appraisal[]) => voi
 }
 
 export async function createAppraisal(a: Appraisal): Promise<void> {
-  const { id, uid } = a;
-  const updates: Record<string, unknown> = { [apprPath(uid, id)]: a };
-  if (a.pmUid) updates[`appraisalIndex/${a.pmUid}/${uid}`] = id;
-  await update(ref(database), updates);
-  await logAudit('appraisal.created', { uid, cycle: id });
+  await callServer('appraisal', { action: 'create', appraisal: a });
 }
 
 export async function saveAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {
-  const clean: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(patch)) if (v !== undefined) clean[k] = v;
-  await update(ref(database, apprPath(uid, id)), clean);
+  await callServer('appraisal', { action: 'save', uid, id, patch });
 }
 
-/** Move to the next stage, stamp it, and log the audit entry. */
-export async function advanceAppraisal(
-  uid: string, id: string, patch: Partial<Appraisal>, toStage: AppraisalStage, action: string,
-): Promise<void> {
-  await saveAppraisal(uid, id, { ...patch, stage: toStage });
-  await logAudit(action, { uid, cycle: id, stage: toStage });
+/** Submit to the next stage. The server picks the stage and stamps the time. */
+export async function advanceAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {
+  await callServer('appraisal', { action: 'advance', uid, id, patch });
 }
 
 // ---------- Audit (append-only) ----------

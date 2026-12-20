@@ -1,0 +1,133 @@
+import type { Appraisal, AppraisalStage, RoleSet } from '../src/types';
+import { businessDate } from '../src/domain/time';
+import { isHR } from '../src/domain/permissions';
+import {
+  appraisalEditFlags, applyAppraisalPatch, gradeForPercent, nextAppraisalStage,
+  provisionalScore, qualitativeTemplate, type AppraisalRole,
+} from '../src/domain/appraisal';
+import type { Store } from './lib/store';
+import type { Caller } from './lib/caller';
+import { ApiError } from './lib/errors';
+import { auditUpdate } from './lib/audit';
+
+export type AppraisalInput =
+  | { action: 'create'; appraisal: Appraisal }
+  | { action: 'save'; uid: string; id: string; patch: Partial<Appraisal> }
+  | { action: 'advance'; uid: string; id: string; patch: Partial<Appraisal> };
+
+export type AppraisalResult = { id: string; stage: AppraisalStage };
+
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const str = (v: unknown): v is string => typeof v === 'string';
+const optText = (v: unknown, max: number): string | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (!str(v) || v.length > max) throw new ApiError('bad_request');
+  return v;
+};
+
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult> {
+  const a = input as { action?: string };
+  if (a.action === 'create') return create(store, caller, input as Extract<AppraisalInput, { action: 'create' }>);
+  if (a.action === 'save' || a.action === 'advance') return change(store, caller, input as Extract<AppraisalInput, { action: 'save' | 'advance' }>);
+  throw new ApiError('bad_request');
+}
+
+async function create(store: Store, caller: Caller, inp: Extract<AppraisalInput, { action: 'create' }>): Promise<AppraisalResult> {
+  if (!isHR(caller.roles)) throw new ApiError('forbidden');
+  const src = inp.appraisal as Partial<Appraisal> | undefined;
+  if (!src || typeof src !== 'object' || !str(src.id) || !ID_RE.test(src.id) || !str(src.uid) || !ID_RE.test(src.uid)) throw new ApiError('bad_request');
+  if (!str(src.cycleName) || !src.cycleName.trim() || src.cycleName.length > 100) throw new ApiError('bad_request');
+  if (!Array.isArray(src.kpis) || !src.kpis.length || src.kpis.length > 100) throw new ApiError('bad_request');
+  const kpis = src.kpis.map((r) => {
+    if (!r || !str(r.kra) || !str(r.kpi) || !str(r.target) || r.kra.length > 1000 || r.kpi.length > 1000 || r.target.length > 1000) throw new ApiError('bad_request');
+    return { kra: r.kra, kpi: r.kpi, target: r.target };
+  });
+  const pub = await store.get<{ reportingManager?: string }>(`usersPublic/${src.uid}`);
+  if (!pub) throw new ApiError('not_found');
+  let pmUid: string | undefined;
+  if (src.pmUid) {
+    if (!str(src.pmUid) || !ID_RE.test(src.pmUid)) throw new ApiError('bad_request');
+    if (!(await store.get(`usersPublic/${src.pmUid}`))) throw new ApiError('not_found');
+    pmUid = src.pmUid;
+  }
+  const position = optText(src.position, 200), qualification = optText(src.qualification, 200), yearsInPosition = optText(src.yearsInPosition, 50);
+  const doc: Appraisal = {
+    id: src.id, uid: src.uid, cycleName: src.cycleName.trim(), period: str(src.period) ? src.period.trim().slice(0, 100) : '',
+    stage: 'employee',
+    ...(pmUid ? { pmUid } : {}),
+    ...(pub.reportingManager ? { lineManagerUid: pub.reportingManager } : {}),
+    hrUid: caller.uid,
+    ...(position ? { position } : {}), ...(qualification ? { qualification } : {}), ...(yearsInPosition ? { yearsInPosition } : {}),
+    kpis, qualitative: qualitativeTemplate(), createdAt: businessDate(store.now()),
+  };
+  const path = `appraisals/${doc.uid}/${doc.id}`;
+  const tx = await store.transaction<Appraisal>(path, (cur) => (cur === null ? doc : undefined));
+  if (!tx.committed) throw new ApiError('conflict');
+  await store.update({
+    ...(pmUid ? { [`appraisalIndex/${pmUid}/${doc.uid}`]: doc.id } : {}),
+    ...auditUpdate(store, caller.uid, 'appraisal.created', { uid: doc.uid, cycle: doc.id }),
+  });
+  return { id: doc.id, stage: 'employee' };
+}
+
+const SUBMIT_STAMP: Record<AppraisalRole, 'submittedEmployeeAt' | 'submittedPmAt' | 'submittedManagerAt' | 'completedAt'> = {
+  employee: 'submittedEmployeeAt', pm: 'submittedPmAt', manager: 'submittedManagerAt', hr: 'completedAt',
+};
+const AUDIT: Record<AppraisalRole, string> = {
+  employee: 'appraisal.employee_submitted', pm: 'appraisal.pm_submitted',
+  manager: 'appraisal.manager_submitted', hr: 'appraisal.completed',
+};
+
+/** Which role the caller holds for this appraisal at its current stage, or null. */
+function actingRole(cur: Appraisal, caller: Caller, appraiseeIsHr: boolean): AppraisalRole | null {
+  const f = appraisalEditFlags(cur, { uid: caller.uid, isHr: isHR(caller.roles), isExecutive: !!caller.roles.executive }, appraiseeIsHr);
+  return f.employee ? 'employee' : f.pm ? 'pm' : f.manager ? 'manager' : f.hr ? 'hr' : null;
+}
+
+/** Compute the stored result of a save/advance against the live appraisal. */
+function compute(cur: Appraisal, role: AppraisalRole, patch: Partial<Appraisal>, advance: boolean, today: string): Appraisal {
+  let next = applyAppraisalPatch(cur, patch, role);
+  if (role === 'hr') {
+    const wasSet = typeof patch.finalScore === 'number';
+    if (advance || wasSet) {
+      const percent = typeof next.finalScore === 'number' ? next.finalScore : (provisionalScore(next)?.percent ?? 0);
+      next = { ...next, finalScore: percent, finalGrade: gradeForPercent(percent) };
+    }
+  }
+  if (advance) next = { ...next, stage: nextAppraisalStage(cur.stage, cur), [SUBMIT_STAMP[role]]: today };
+  return next;
+}
+
+async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput, { action: 'save' | 'advance' }>): Promise<AppraisalResult> {
+  if (!str(inp.uid) || !ID_RE.test(inp.uid) || !str(inp.id) || !ID_RE.test(inp.id) || !inp.patch || typeof inp.patch !== 'object') {
+    throw new ApiError('bad_request');
+  }
+  const advance = inp.action === 'advance';
+  const path = `appraisals/${inp.uid}/${inp.id}`;
+  const cur0 = await store.get<Appraisal>(path);
+  if (!cur0) throw new ApiError('not_found');
+  const roles = await store.get<RoleSet>(`roles/${inp.uid}`);
+  const appraiseeIsHr = !!roles?.hr;
+  const today = businessDate(store.now());
+  const full0: Appraisal = { ...cur0, id: inp.id, uid: inp.uid };
+
+  const role = actingRole(full0, caller, appraiseeIsHr);
+  if (!role) {
+    const related = [full0.uid, full0.pmUid, full0.lineManagerUid].includes(caller.uid) || isHR(caller.roles) || !!caller.roles.executive;
+    throw new ApiError(related ? 'stage_mismatch' : 'forbidden');
+  }
+  compute(full0, role, inp.patch, advance, today); // throws field_not_allowed / bad_request
+
+  const stage = cur0.stage;
+  const tx = await store.transaction<Appraisal>(path, (cur) => {
+    if (cur === null) return null;
+    if (cur.stage !== stage) return undefined;
+    try { return compute({ ...cur, id: inp.id, uid: inp.uid }, role, inp.patch, advance, today); } catch { return undefined; }
+  });
+  if (tx.committed && tx.value === null) throw new ApiError('not_found');
+  if (!tx.committed || !tx.value) throw new ApiError('conflict');
+  if (advance) {
+    await store.update(auditUpdate(store, caller.uid, AUDIT[role], { uid: inp.uid, cycle: inp.id, stage: tx.value.stage }));
+  }
+  return { id: inp.id, stage: tx.value.stage };
+}

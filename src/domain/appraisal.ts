@@ -1,4 +1,5 @@
 import type { QualSection, Appraisal, AppraisalStage } from '@/types';
+import { ApiError } from '../../server/lib/errors';
 
 /** The 0–5 scoring key from the ACED appraisal form. */
 export const SCORING_KEY: { score: number; label: string; grade: string; pct: string }[] = [
@@ -134,4 +135,79 @@ export function provisionalScore(a: Appraisal): { percent: number; grade: string
   if (!vals.length) return null;
   const percent = Math.round((vals.reduce((t, v) => t + v, 0) / (vals.length * 5)) * 1000) / 10;
   return { percent, grade: gradeForPercent(percent) };
+}
+
+// ---------- Field-level write map (enforced by the server) ----------
+
+export type AppraisalRole = 'employee' | 'pm' | 'manager' | 'hr';
+
+const TOP_FIELDS: Record<AppraisalRole, string[]> = {
+  employee: ['position', 'qualification', 'yearsInPosition', 'employeeComment'],
+  pm: [],
+  manager: ['strengths', 'improvements', 'lineManagerRecommendation'],
+  hr: ['finalScore', 'hrSignOff'],
+};
+const KPI_FIELDS: Record<AppraisalRole, string[]> = { employee: ['staff'], pm: ['pm'], manager: ['manager'], hr: [] };
+const QUAL_FIELDS: Record<AppraisalRole, string[]> = { employee: ['staff'], pm: [], manager: ['manager'], hr: [] };
+const MAX_TEXT = 4000;
+
+const bad = () => new ApiError('field_not_allowed');
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function checkScore(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 5) throw new ApiError('bad_request');
+  return v;
+}
+function checkText(v: unknown): string {
+  if (typeof v !== 'string' || v.length > MAX_TEXT) throw new ApiError('bad_request');
+  return v;
+}
+
+/** Merge one row: only `allowed` keys may differ from the current row; the rest must be unchanged. */
+function mergeRow<T>(cur: T, row: unknown, allowed: string[]): T {
+  if (!isObj(row)) throw new ApiError('bad_request');
+  const out: Record<string, unknown> = { ...(cur as object) };
+  const curRec = cur as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(row)) {
+    if (allowed.includes(k)) {
+      if (v === undefined) delete out[k]; else out[k] = checkScore(v);
+    } else if (v !== undefined && v !== curRec[k]) throw bad();
+  }
+  return out as T;
+}
+
+/**
+ * Apply a patch from `role`, returning the new appraisal. Throws `field_not_allowed`
+ * for any field outside the role's write map. `kra`, `kpi`, `target`, the participants
+ * and `stage` are never patchable (they are set only when the appraisal is created).
+ */
+export function applyAppraisalPatch(
+  current: Appraisal, patch: Partial<Appraisal>, role: AppraisalRole,
+): Appraisal {
+  if (!isObj(patch)) throw new ApiError('bad_request');
+  const out: Appraisal = { ...current };
+  const rec = out as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue;
+    if (k === 'kpis') {
+      if (!Array.isArray(v) || v.length !== current.kpis.length) throw bad();
+      out.kpis = current.kpis.map((r, i) => mergeRow(r, v[i], KPI_FIELDS[role]));
+    } else if (k === 'qualitative') {
+      if (!Array.isArray(v) || v.length !== current.qualitative.length) throw bad();
+      out.qualitative = current.qualitative.map((s, si) => {
+        const ps = v[si];
+        if (!isObj(ps) || ps.key !== s.key || ps.title !== s.title || !Array.isArray(ps.items) || ps.items.length !== s.items.length) throw bad();
+        return { ...s, items: s.items.map((it, ii) => mergeRow(it, (ps.items as unknown[])[ii], QUAL_FIELDS[role])) };
+      });
+    } else if (TOP_FIELDS[role].includes(k)) {
+      if (k === 'strengths' || k === 'improvements') {
+        if (!Array.isArray(v) || v.length > 50) throw new ApiError('bad_request');
+        rec[k] = v.map(checkText);
+      } else if (k === 'finalScore') {
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) throw new ApiError('bad_request');
+        rec[k] = v;
+      } else rec[k] = checkText(v);
+    } else if (JSON.stringify(v) !== JSON.stringify(rec[k])) throw bad();
+  }
+  return out;
 }
