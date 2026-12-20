@@ -5,6 +5,20 @@ const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const parts = (p: string) => p.split('/').filter(Boolean);
 
+function assertNoUndefined(v: unknown, at: string) {
+  if (v === undefined) throw new Error(`update contains undefined at ${at}`);
+  if (isObj(v)) for (const [k, x] of Object.entries(v)) assertNoUndefined(x, `${at}/${k}`);
+}
+function stripNulls(v: unknown): unknown {
+  if (!isObj(v)) return v;
+  const out: Obj = {};
+  for (const [k, x] of Object.entries(v)) {
+    const y = stripNulls(x);
+    if (y !== null && !(isObj(y) && Object.keys(y).length === 0)) out[k] = y;
+  }
+  return out;
+}
+
 function prune(o: Obj) {
   for (const k of Object.keys(o)) {
     const v = o[k];
@@ -36,12 +50,17 @@ export function memoryStore(seed: object = {}, nowDate: Date = new Date()): Stor
     }
     const last = ks[ks.length - 1];
     if (value === null || value === undefined) delete cur[last];
-    else cur[last] = clone(value);
+    else cur[last] = stripNulls(clone(value));
   };
 
   return {
     async get<T>(path: string) { return read(path) as T | null; },
     async update(updates) {
+      const keys = Object.keys(updates).map((k) => parts(k).join('/'));
+      for (const a of keys) for (const b of keys) {
+        if (a !== b && b.startsWith(a + '/')) throw new Error(`update paths overlap: ${a} is an ancestor of ${b}`);
+      }
+      for (const [p, v] of Object.entries(updates)) assertNoUndefined(v, p);
       for (const [p, v] of Object.entries(updates)) write(p, v);
       prune(root);
     },

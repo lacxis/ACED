@@ -28,6 +28,25 @@ describe('memoryStore', () => {
   });
 });
 
+describe('memoryStore mirrors RTDB write rules', () => {
+  it('rejects undefined values, top-level and nested', async () => {
+    const s = memoryStore({}, NOW);
+    await expect(s.update({ 'a/b': undefined })).rejects.toThrow(/undefined/);
+    await expect(s.update({ a: { b: { c: undefined } } })).rejects.toThrow(/undefined/);
+    expect(s.dump()).toEqual({});
+  });
+  it('rejects ancestor/descendant paths in one update', async () => {
+    const s = memoryStore({}, NOW);
+    await expect(s.update({ 'r/x': { a: 1 }, 'r/x/clockIn': '09:00' })).rejects.toThrow(/ancestor/);
+    expect(s.dump()).toEqual({});
+  });
+  it('strips nested nulls from written objects', async () => {
+    const s = memoryStore({}, NOW);
+    await s.update({ r: { a: 1, b: null, c: { d: null } } });
+    expect(s.dump()).toEqual({ r: { a: 1 } });
+  });
+});
+
 describe('loadCaller', () => {
   const seed = (extra: object = {}) => ({
     roles: { u1: { employee: true } },
