@@ -34,7 +34,8 @@ export async function roles(store: Store, caller: Caller, input: RolesInput): Pr
     if (uid === caller.uid) {
       if (!next.admin) throw new ApiError('bad_request'); // cannot drop own admin
       const cur = await store.get<RoleSet>(`roles/${uid}`);
-      if (next.hr && !cur?.hr) throw new ApiError('bad_request'); // no self-granting HR
+      // No self-granting of private-data roles (R16/R16b): a role already held may be kept or removed.
+      for (const k of ['hr', 'executive'] as const) if (next[k] && !cur?.[k]) throw new ApiError('bad_request');
     }
     await store.update({
       [`roles/${uid}`]: next,

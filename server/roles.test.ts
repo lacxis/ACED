@@ -34,6 +34,24 @@ describe('roles', () => {
     expect(await code(roles(seed(), ADMIN, { action: 'set', uid: 'adm', roles: { admin: true, hr: true } }))).toBe('bad_request');
     expect(await code(roles(seed(), ADMIN, { action: 'grantCover', uid: 'adm', until: NOW.getTime() + DAY }))).toBe('bad_request');
   });
+  it('admin cannot give self executive', async () => {
+    const s = seed();
+    expect(await code(roles(s, ADMIN, { action: 'set', uid: 'adm', roles: { admin: true, executive: true } }))).toBe('bad_request');
+    expect((s.dump() as any).roles.adm.executive).toBeUndefined();
+  });
+  it('admin who already holds hr keeps it on self-set', async () => {
+    const s = memoryStore({
+      usersPublic: { adm: { firstName: 'A' } },
+      roles: { adm: { employee: true, admin: true, hr: true } },
+    }, NOW);
+    await roles(s, ADMIN, { action: 'set', uid: 'adm', roles: { admin: true, hr: true } });
+    expect((s.dump() as any).roles.adm.hr).toBe(true);
+  });
+  it('admin can give executive to someone else', async () => {
+    const s = seed();
+    await roles(s, ADMIN, { action: 'set', uid: 'bob', roles: { executive: true } });
+    expect((s.dump() as any).roles.bob.executive).toBe(true);
+  });
   it('admin can give others hr and cover', async () => {
     const s = seed();
     await roles(s, ADMIN, { action: 'set', uid: 'bob', roles: { hr: true } });
