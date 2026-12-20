@@ -7,7 +7,7 @@ import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, earlyOutApprovers } from '@/services/notify';
-import { getPosition, evaluateGeofence } from '@/domain/geo';
+import { getPosition, evaluateGeofence, type Position } from '@/domain/geo';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
 const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
@@ -100,6 +100,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
     setBusy(true); setError(''); setOkMsg('');
     try {
       const gf = settings.geofence;
+      let position: Position | undefined;
       if (gf?.enabled) {
         let pos;
         try { pos = await getPosition(); }
@@ -107,13 +108,14 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
           setError('Location is required to clock in at the office. Please allow location access in your browser and try again.');
           setBusy(false); return;
         }
+        position = pos;
         const { within, distance } = evaluateGeofence(pos, gf);
         if (!within) {
           setError(`You appear to be about ${distance} m from ${gf.label || 'the office'} (limit ${gf.radiusM} m). Office clock-in is only allowed on site.`);
           setBusy(false); return;
         }
       }
-      await api.clockIn(uid, today, businessTime(), 'office');
+      await api.clockIn(uid, today, businessTime(), 'office', undefined, position);
     } catch { setError('Could not clock in. Try again.'); } finally { setBusy(false); }
   }
   const doClockOut = () => wrap(() => api.clockOut(uid, today, businessTime()), 'Could not clock out. Try again.');

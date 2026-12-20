@@ -36,6 +36,11 @@ export interface AttendanceRecord {
   source: 'self' | 'correction' | 'import';
   locationInferred?: boolean;
   createdAt?: string;
+  /** Who stamped the time: the server clock, or a trusted offline device stamp. */
+  stampedBy?: 'server' | 'device';
+  /** Set when an offline stamp could not be trusted; HR can look at it. */
+  review?: { reason: 'offline_unverified'; at: number };
+  deviceId?: string;
 }
 
 export type LeaveStatus = 'pending' | 'manager_approved' | 'approved' | 'rejected' | 'cancelled';
