@@ -42,6 +42,21 @@ describe('clock', () => {
     expect(await code(clock(s, U, inIn))).toBe('already_clocked_in');
     expect((await s.get<any>('records/u1/2026-12-21')).clockIn).toBe('07:58');
   });
+  it('declared day refuses in', async () => {
+    const s = mk({ records: { u1: { '2026-12-21': { clockIn: null, clockOut: null, workLocation: 'home', declared: true, source: 'self' } } } });
+    expect(await code(clock(s, U, inIn))).toBe('already_clocked_in');
+    expect((await s.get<any>('records/u1/2026-12-21')).workLocation).toBe('home');
+  });
+  it('in writes the complete record and the audit entry', async () => {
+    const s = mk();
+    await clock(s, U, { ...inIn, deviceId: 'd1' });
+    const d = s.dump() as any;
+    expect(d.records.u1['2026-12-21']).toEqual({
+      clockIn: '07:58', workLocation: 'office', source: 'self', stampedBy: 'server',
+      createdAt: MON_0758.toISOString(), deviceId: 'd1',
+    });
+    expect(Object.values(d.audit)).toHaveLength(1);
+  });
   it('in on a holiday fails not_working_day', async () => {
     expect(await code(clock(mk({}, new Date('2026-12-25T08:00:00Z')), U, inIn))).toBe('not_working_day');
   });

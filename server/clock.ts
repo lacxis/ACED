@@ -61,19 +61,16 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
       if (!evaluateGeofence(p, gf).within) throw new ApiError('outside_geofence');
     }
     const st = stamp(inp, now);
-    const tx = await store.transaction<string>(`${base}/clockIn`, (cur) => (cur ? undefined : st.time));
-    if (!tx.committed) throw new ApiError('already_clocked_in');
-    const updates: Record<string, unknown> = {
-      [`${base}/clockOut`]: null,
-      [`${base}/workLocation`]: 'office',
-      [`${base}/source`]: 'self',
-      [`${base}/createdAt`]: now.toISOString(),
-      [`${base}/stampedBy`]: st.by,
-      ...(st.flagged ? { [`${base}/review`]: { reason: 'offline_unverified', at: nowMs } } : {}),
-      ...(typeof inp.deviceId === 'string' && inp.deviceId ? { [`${base}/deviceId`]: inp.deviceId.slice(0, 100) } : {}),
-      ...auditUpdate(store, uid, 'clock.in', { date, time: st.time, stampedBy: st.by, flagged: st.flagged }),
+    const deviceId = typeof inp.deviceId === 'string' && inp.deviceId ? inp.deviceId.slice(0, 100) : undefined;
+    const full: AttendanceRecord = {
+      clockIn: st.time, clockOut: null, workLocation: 'office', source: 'self',
+      createdAt: now.toISOString(), stampedBy: st.by,
+      ...(st.flagged ? { review: { reason: 'offline_unverified' as const, at: nowMs } } : {}),
+      ...(deviceId ? { deviceId } : {}),
     };
-    await store.update(updates);
+    const tx = await store.transaction<AttendanceRecord>(base, (cur) => (cur?.clockIn || cur?.declared ? undefined : full));
+    if (!tx.committed) throw new ApiError('already_clocked_in');
+    await store.update(auditUpdate(store, uid, 'clock.in', { date, time: st.time, stampedBy: st.by, flagged: st.flagged }));
     return { date, time: st.time, flagged: st.flagged };
   }
 
