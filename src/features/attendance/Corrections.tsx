@@ -3,7 +3,7 @@ import { Card, Badge, Button, EmptyState, SkeletonList } from '@/components/ui';
 import { IconBrief, IconClock } from '@/lib/icons';
 import { businessDate, fmt12 } from '@/domain/time';
 import { useMyCorrections, useAllCorrections, useAllEarlyOut, useEarlyOutFor } from '@/services/hooks';
-import { seesCompanyWide, myReports } from '@/domain/permissions';
+import { isHR, myReports } from '@/domain/permissions';
 import * as api from '@/services/db';
 import { notifyApprovers, correctionApprovers } from '@/services/notify';
 import type { Employee } from '@/types';
@@ -136,9 +136,9 @@ export function CorrectionQueue({ me, staff }: { me: Employee; staff: Employee[]
   );
 }
 
-/** Line managers (their reports) and admins (everyone) review early clock-out requests. */
+/** Line managers (their reports) and HR (everyone) review early clock-out requests. */
 export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
-  const companyWide = seesCompanyWide(me.roles);
+  const companyWide = isHR(me.roles); // HR sees all; line managers see their reports
   const reportUids = companyWide ? [] : myReports(me.uid, staff).map((s) => s.uid);
   const all = useAllEarlyOut(companyWide);
   const scoped = useEarlyOutFor(reportUids);

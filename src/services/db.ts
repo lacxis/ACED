@@ -5,7 +5,7 @@ import {
 } from 'firebase/database';
 import { db, auth } from '@/firebase/config';
 import type {
-  Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest, LeaveStatus,
+  Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
   AttendanceSettings, CorrectionRequest, Announcement, Appraisal, AppraisalStage, EarlyOut,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
@@ -223,48 +223,27 @@ export function subscribeAllCorrections(cb: (c: CorrectionRequest[]) => void): U
 }
 
 export async function requestCorrection(uid: string, draft: Omit<CorrectionRequest, 'id' | 'uid'>): Promise<string> {
-  const node = push(child(ref(database), `corrections/${uid}`));
-  await set(node, draft);
-  return node.key!;
+  void uid;
+  const r = await callServer<{ id: string }>('correction', {
+    action: 'request', date: draft.date, reason: draft.reason,
+    ...(draft.clockIn ? { clockIn: draft.clockIn } : {}),
+    ...(draft.clockOut ? { clockOut: draft.clockOut } : {}),
+    ...(draft.workLocation ? { workLocation: draft.workLocation } : {}),
+  });
+  return r.id;
 }
 
 export async function cancelCorrection(uid: string, id: string): Promise<void> {
-  await update(ref(database, `corrections/${uid}/${id}`), { status: 'cancelled' as LeaveStatus });
+  void uid;
+  await callServer('correction', { action: 'cancel', id });
 }
 
-/** Approve (and apply to the record) or reject a correction. Admin only. */
+/** Approve (the server applies it to the record) or reject a correction. HR only. */
 export async function decideCorrection(
   ownerUid: string, id: string, status: 'approved' | 'rejected', decidedBy: string,
 ): Promise<void> {
-  if (status === 'rejected') {
-    await update(ref(database, `corrections/${ownerUid}/${id}`), { status, decidedBy });
-    await logAudit('correction.rejected', { uid: ownerUid, correctionId: id, by: decidedBy });
-    return;
-  }
-  const corr = (await get(ref(database, `corrections/${ownerUid}/${id}`))).val() as CorrectionRequest | null;
-  if (!corr) return;
-  const existing = (await get(ref(database, P.record(ownerUid, corr.date)))).val() as AttendanceRecord | null;
-  const recPatch: AttendanceRecord = {
-    ...(existing ?? {}),
-    clockIn: corr.clockIn ?? existing?.clockIn ?? null,
-    clockOut: corr.clockOut ?? existing?.clockOut ?? null,
-    workLocation: existing?.workLocation ?? corr.workLocation ?? 'office',
-    declared: false,
-    source: 'correction',
-    createdAt: existing?.createdAt ?? new Date().toISOString(),
-  };
-  const auditNode = push(child(ref(database), P.audit()));
-  await update(ref(database), {
-    [`corrections/${ownerUid}/${id}/status`]: status,
-    [`corrections/${ownerUid}/${id}/decidedBy`]: decidedBy,
-    [P.record(ownerUid, corr.date)]: recPatch,
-    [`audit/${auditNode.key}`]: {
-      actor: auth.currentUser?.uid ?? ownerUid,
-      action: 'correction.approved',
-      at: serverTimestamp(),
-      detail: { uid: ownerUid, date: corr.date },
-    },
-  });
+  void decidedBy;
+  await callServer('correction', { action: 'decide', ownerUid, id, approve: status === 'approved' });
 }
 
 // ---------- Early clock-out requests (earlyOut/{uid}/{date}) ----------
@@ -303,25 +282,21 @@ export function subscribeEarlyOutFor(reportUids: string[], cb: (r: EarlyOut[]) =
 }
 
 export async function requestEarlyOut(uid: string, date: string, reason: string): Promise<void> {
-  await set(ref(database, earlyPath(uid, date)), {
-    status: 'pending', reason, requestedAt: new Date().toISOString(),
-  });
-  await logAudit('earlyOut.requested', { uid, date });
+  void uid; void date; // the server uses its own business date
+  await callServer('early-out', { action: 'request', reason });
 }
 
 export async function cancelEarlyOut(uid: string, date: string): Promise<void> {
-  await set(ref(database, earlyPath(uid, date)), null);
+  void uid; void date;
+  await callServer('early-out', { action: 'cancel' });
 }
 
-/** Approve or reject an early clock-out. Line manager or admin. */
+/** Approve or reject an early clock-out. The server checks who may decide. */
 export async function decideEarlyOut(
   ownerUid: string, date: string, approve: boolean, byUid: string, byName: string,
 ): Promise<void> {
-  await update(ref(database, earlyPath(ownerUid, date)), {
-    status: approve ? 'approved' : 'rejected',
-    decidedBy: byUid, decidedByName: byName, decidedAt: new Date().toISOString(),
-  });
-  await logAudit(approve ? 'earlyOut.approved' : 'earlyOut.rejected', { uid: ownerUid, date, by: byUid });
+  void date; void byUid; void byName;
+  await callServer('early-out', { action: 'decide', ownerUid, approve });
 }
 
 // ---------- Admin: profile + roles ----------
