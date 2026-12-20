@@ -10,6 +10,7 @@ export type ServerFn =
   | 'invite'
   | 'accept-invite'
   | 'roles'
+  | 'admin'
   | 'notify';
 
 export class ServerError extends Error {

@@ -206,7 +206,8 @@ describe('usersPublic writes', () => {
     await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), {
       firstName: 'A', lastName: 'B', email: 'a@x.com', phone: '', department: 'X', position: 'Y', gender: null, reportingManager: null,
     }));
-    await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), { archived: true }));
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { archived: true })); // server 'admin' function owns this
+    await assertFails(remove(ref(as('adminOnly'), 'usersPublic/staff')));
     await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), { reportingManager: 'other' }));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { email: 'new@x.com' }));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { emailLower: 'new@x.com' }));
@@ -217,10 +218,10 @@ describe('usersPublic writes', () => {
 });
 
 describe('admin-managed config', () => {
-  it('settings, announcements and leaveEntitlements: admin writes, others do not', async () => {
+  it('settings and announcements: admin writes; leaveEntitlements has no browser writes', async () => {
     await assertSucceeds(set(ref(as('adminOnly'), 'settings/attendance'), { start: '08:30' }));
     await assertSucceeds(set(ref(as('adminOnly'), 'announcements/an2'), { title: 'x' }));
-    await assertSucceeds(set(ref(as('adminOnly'), 'leaveEntitlements/staff'), { annual: 25 }));
+    await assertFails(set(ref(as('adminOnly'), 'leaveEntitlements/staff'), { annual: 25 }));
     await assertFails(set(ref(as('staff'), 'settings/attendance'), { start: '10:00' }));
     await assertFails(set(ref(as('hrOnly'), 'announcements/an3'), { title: 'x' }));
     await assertFails(set(ref(as('staff'), 'leaveEntitlements/staff'), { annual: 99 }));

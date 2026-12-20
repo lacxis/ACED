@@ -1,9 +1,9 @@
 import {
-  ref, onValue, get, set, update, push, child, serverTimestamp,
+  ref, onValue, get, set, update, push, child,
   query, orderByChild, limitToLast,
   type Database,
 } from 'firebase/database';
-import { db, auth } from '@/firebase/config';
+import { db } from '@/firebase/config';
 import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
   AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut,
@@ -198,13 +198,6 @@ export function subscribeLeaveReason(uid: string, id: string, cb: (reason: strin
   return onValue(ref(database, `leaveReasons/${uid}/${id}`), (s) => cb((s.val() as { reason?: string } | null)?.reason ?? ''), () => cb(''));
 }
 
-async function logAudit(action: string, detail: Record<string, unknown>): Promise<void> {
-  const node = push(child(ref(database), P.audit()));
-  const actor = auth.currentUser?.uid;
-  if (!actor) return;
-  await set(node, { actor, action, at: serverTimestamp(), detail });
-}
-
 // ---------- Attendance corrections ----------
 
 export function subscribeMyCorrections(uid: string, cb: (c: CorrectionRequest[]) => void): Unsub {
@@ -327,8 +320,7 @@ export async function revokeHrCover(uid: string): Promise<void> {
 
 /** Archive (reversible) or restore an employee. Preserves ALL of their data. */
 export async function setArchived(uid: string, archived: boolean): Promise<void> {
-  await update(ref(database, P.userPublic(uid)), { archived: archived ? true : null });
-  await logAudit(archived ? 'employee.archived' : 'employee.restored', { uid });
+  await callServer('admin', { action: 'archive', uid, archived });
 }
 
 /**
@@ -337,8 +329,7 @@ export async function setArchived(uid: string, archived: boolean): Promise<void>
  * the login account itself must be removed from the Firebase console separately.
  */
 export async function deleteEmployee(uid: string): Promise<void> {
-  await update(ref(database), { [P.userPublic(uid)]: null, [P.roleOf(uid)]: null });
-  await logAudit('employee.deleted', { uid });
+  await callServer('admin', { action: 'deleteEmployee', uid });
 }
 
 // ---------- Settings ----------
@@ -363,8 +354,7 @@ export function subscribeLeaveEntitlements(uid: string, cb: (m: Record<string, n
   return onValue(ref(database, `leaveEntitlements/${uid}`), (s) => cb(s.val() ?? {}));
 }
 export async function saveLeaveEntitlements(uid: string, map: Record<string, number>): Promise<void> {
-  await set(ref(database, `leaveEntitlements/${uid}`), map);
-  await logAudit('leave.entitlements_set', { uid });
+  await callServer('admin', { action: 'setEntitlements', uid, entitlements: map });
 }
 
 export interface AuditEntry { id: string; actor: string; action: string; at: number; detail?: Record<string, unknown>; }
@@ -472,9 +462,3 @@ export async function advanceAppraisal(uid: string, id: string, patch: Partial<A
   await callServer('appraisal', { action: 'advance', uid, id, patch });
 }
 
-// ---------- Audit (append-only) ----------
-
-export async function audit(actor: string, action: string, detail?: Record<string, unknown>): Promise<void> {
-  const node = push(child(ref(database), P.audit()));
-  await set(node, { actor, action, at: serverTimestamp(), ...(detail ? { detail } : {}) });
-}
