@@ -117,6 +117,45 @@ describe('appraisal server', () => {
   });
 });
 
+describe('appraisal self-action', () => {
+  const patch = { finalScore: 100, hrSignOff: 'me' };
+  it('employee with active HR cover cannot sign off their own appraisal', async () => {
+    const s = mk(appr({ stage: 'hr' }));
+    const cover = C('emp', { hr: true });
+    expect(await code(appraisal(s, cover, { action: 'advance', uid: 'emp', id: 'q4', patch }))).toBe('stage_mismatch');
+    expect(stored(s).stage).toBe('hr');
+  });
+  it('appraisee who is HR and executive cannot sign off their own appraisal', async () => {
+    const s = mk(appr({ stage: 'hr' }), { emp: { employee: true, hr: true } });
+    expect(await code(appraisal(s, C('emp', { hr: true, executive: true }), { action: 'advance', uid: 'emp', id: 'q4', patch }))).toBe('stage_mismatch');
+  });
+  it('appraisee who is their own line manager cannot act at the manager stage', async () => {
+    const s = mk(appr({ stage: 'manager', lineManagerUid: 'emp' }));
+    expect(await code(appraisal(s, EMP, { action: 'advance', uid: 'emp', id: 'q4', patch: { strengths: ['x'] } }))).toBe('stage_mismatch');
+  });
+  it('appraisee who is their own pm cannot act at the pm stage', async () => {
+    const s = mk(appr({ stage: 'pm', pmUid: 'emp' }));
+    expect(await code(appraisal(s, EMP, { action: 'advance', uid: 'emp', id: 'q4', patch: {} }))).toBe('stage_mismatch');
+  });
+  it('create rejects pmUid equal to the employee', async () => {
+    const s = memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, hr1: { firstName: 'H' } } }, NOW);
+    expect(await code(appraisal(s, HR, { action: 'create', appraisal: appr({ id: 'n', pmUid: 'emp' }) }))).toBe('bad_request');
+  });
+  it('create still works when reportingManager is the employee', async () => {
+    const s = memoryStore({ usersPublic: { emp: { reportingManager: 'emp' }, hr1: { firstName: 'H' } } }, NOW);
+    await appraisal(s, HR, { action: 'create', appraisal: appr({ id: 'n', pmUid: undefined }) });
+    expect((s.dump() as any).appraisals.emp.n.lineManagerUid).toBe('emp');
+  });
+  it('legacy appraisal missing kpis and qualitative does not crash', async () => {
+    const legacy = { ...appr(), kpis: undefined, qualitative: undefined } as any;
+    const s = mk(legacy);
+    expect(await code(appraisal(s, EMP, { action: 'save', uid: 'emp', id: 'q4', patch: { position: 'x' } }))).toBe('none');
+    const s2 = mk({ ...legacy, stage: 'hr' });
+    expect(await code(appraisal(s2, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} }))).toBe('none');
+    expect(await code(appraisal(mk(legacy), EMP, { action: 'save', uid: 'emp', id: 'q4', patch: { kpis: [{}] } as any }))).toBe('field_not_allowed');
+  });
+});
+
 describe('appraisal create', () => {
   const draft = appr({ id: 'new', stage: 'complete', pmUid: 'pm', lineManagerUid: 'someone-else', finalScore: 100, kpis: [{ kra: 'K', kpi: 'P', target: 'T', manager: 5 } as any] });
   const mkEmpty = () => memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, pm: { firstName: 'P' }, mgr: { firstName: 'M' }, hr1: { firstName: 'H' } } }, NOW);

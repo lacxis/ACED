@@ -48,6 +48,7 @@ async function create(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   if (src.pmUid) {
     if (!str(src.pmUid) || !ID_RE.test(src.pmUid)) throw new ApiError('bad_request');
     if (!(await store.get(`usersPublic/${src.pmUid}`))) throw new ApiError('not_found');
+    if (src.pmUid === src.uid) throw new ApiError('bad_request');
     pmUid = src.pmUid;
   }
   const position = optText(src.position, 200), qualification = optText(src.qualification, 200), yearsInPosition = optText(src.yearsInPosition, 50);
@@ -81,7 +82,10 @@ const AUDIT: Record<AppraisalRole, string> = {
 /** Which role the caller holds for this appraisal at its current stage, or null. */
 function actingRole(cur: Appraisal, caller: Caller, appraiseeIsHr: boolean): AppraisalRole | null {
   const f = appraisalEditFlags(cur, { uid: caller.uid, isHr: isHR(caller.roles), isExecutive: !!caller.roles.executive }, appraiseeIsHr);
-  return f.employee ? 'employee' : f.pm ? 'pm' : f.manager ? 'manager' : f.hr ? 'hr' : null;
+  if (f.employee) return 'employee';
+  // Nobody acts as pm, manager or hr on their own appraisal (covers cover grants, self-reporting, HR+executive).
+  if (caller.uid === cur.uid) return null;
+  return f.pm ? 'pm' : f.manager ? 'manager' : f.hr ? 'hr' : null;
 }
 
 /** Compute the stored result of a save/advance against the live appraisal. */

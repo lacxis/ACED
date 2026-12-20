@@ -130,8 +130,8 @@ export function qualTotals(a: Appraisal) {
  */
 export function provisionalScore(a: Appraisal): { percent: number; grade: string } | null {
   const vals: number[] = [];
-  for (const r of a.kpis) for (const v of [r.staff, r.pm, r.manager]) if (num(v) !== null) vals.push(v as number);
-  for (const s of a.qualitative) for (const it of s.items) for (const v of [it.staff, it.manager]) if (num(v) !== null) vals.push(v as number);
+  for (const r of a.kpis ?? []) for (const v of [r.staff, r.pm, r.manager]) if (num(v) !== null) vals.push(v as number);
+  for (const s of a.qualitative ?? []) for (const it of s.items ?? []) for (const v of [it.staff, it.manager]) if (num(v) !== null) vals.push(v as number);
   if (!vals.length) return null;
   const percent = Math.round((vals.reduce((t, v) => t + v, 0) / (vals.length * 5)) * 1000) / 10;
   return { percent, grade: gradeForPercent(percent) };
@@ -182,9 +182,15 @@ function mergeRow<T>(cur: T, row: unknown, allowed: string[]): T {
  * and `stage` are never patchable (they are set only when the appraisal is created).
  */
 export function applyAppraisalPatch(
-  current: Appraisal, patch: Partial<Appraisal>, role: AppraisalRole,
+  current0: Appraisal, patch: Partial<Appraisal>, role: AppraisalRole,
 ): Appraisal {
   if (!isObj(patch)) throw new ApiError('bad_request');
+  // Legacy records may lack these; treat as empty rather than crash.
+  const current: Appraisal = {
+    ...current0,
+    kpis: current0.kpis ?? [],
+    qualitative: (current0.qualitative ?? []).map((s) => ({ ...s, items: s.items ?? [] })),
+  };
   const out: Appraisal = { ...current };
   const rec = out as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(patch)) {
