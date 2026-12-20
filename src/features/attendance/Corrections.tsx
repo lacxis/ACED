@@ -6,7 +6,7 @@ import { useMyCorrections, useAllCorrections, useAllEarlyOut, useEarlyOutFor } f
 import { isHR, myReports } from '@/domain/permissions';
 import * as api from '@/services/db';
 import { ServerError, messageFor } from '@/services/api';
-import { notifyApprovers, correctionApprovers } from '@/services/notify';
+import { notifyApprovers } from '@/services/notify';
 import type { Employee } from '@/types';
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
@@ -14,7 +14,7 @@ const statusBadge = (s: string) => s === 'approved' ? 'present' : s === 'rejecte
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Anyone who clocks in can ask for a missed/wrong time to be fixed. */
-export function MyCorrections({ me, staff }: { me: Employee; staff: Employee[] }) {
+export function MyCorrections({ me }: { me: Employee; staff: Employee[] }) {
   const uid = me.uid;
   const { corrections, loading } = useMyCorrections(uid);
   const [open, setOpen] = useState(false);
@@ -31,12 +31,11 @@ export function MyCorrections({ me, staff }: { me: Employee; staff: Employee[] }
     if (!reason.trim()) { setError('Add a brief reason.'); return; }
     setBusy(true);
     try {
-      await api.requestCorrection(uid, {
+      const newId = await api.requestCorrection(uid, {
         date, reason: reason.trim(), status: 'pending', createdAt: businessDate(),
         ...(clockIn ? { clockIn } : {}), ...(clockOut ? { clockOut } : {}),
       });
-      notifyApprovers(correctionApprovers(staff), 'correction', `${me.firstName} ${me.lastName}`,
-        `${date}: requested ${clockIn || '—'} to ${clockOut || '—'} (${reason.trim()})`);
+      notifyApprovers('correction', uid, newId);
       setClockIn(''); setClockOut(''); setReason(''); setOpen(false);
     } catch { setError('Could not submit. Try again.'); } finally { setBusy(false); }
   }

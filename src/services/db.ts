@@ -8,7 +8,7 @@ import type {
   Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
   AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut,
 } from '@/types';
-import { toEmployee, toLeaveList, toCorrectionList, cleanRoles, type PublicRow } from './map';
+import { toEmployee, toLeaveList, toCorrectionList, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
 import type { Position } from '@/domain/geo';
 import { callServer } from './api';
@@ -313,8 +313,16 @@ export async function saveProfile(
 }
 
 export async function setRoles(uid: string, roles: RoleSet): Promise<void> {
-  // Store only the true flags; RTDB treats an empty object as deletion.
-  await set(ref(database, P.roleOf(uid)), cleanRoles(roles));
+  await callServer('roles', { action: 'set', uid, roles });
+}
+
+/** Give someone temporary HR cover until `until` (ms epoch, at most 90 days ahead). Admin only. */
+export async function grantHrCover(uid: string, until: number): Promise<void> {
+  await callServer('roles', { action: 'grantCover', uid, until });
+}
+
+export async function revokeHrCover(uid: string): Promise<void> {
+  await callServer('roles', { action: 'revokeCover', uid });
 }
 
 /** Archive (reversible) or restore an employee. Preserves ALL of their data. */

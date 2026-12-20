@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button, Modal } from '@/components/ui';
 import { isHR } from '@/domain/permissions';
-import { kpiTotals, provisionalScore, gradeForPercent, STAGE_LABEL, appraisalEditFlags, nextAppraisalStage } from '@/domain/appraisal';
+import { kpiTotals, provisionalScore, STAGE_LABEL, appraisalEditFlags } from '@/domain/appraisal';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { useToast } from '@/context/ToastContext';
-import type { Appraisal, AppraisalStage, Employee } from '@/types';
+import type { Appraisal, Employee } from '@/types';
 
 type Rater = 'staff' | 'pm' | 'manager';
 
@@ -47,40 +47,31 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
 
   const kt = kpiTotals(draft); const prov = provisionalScore(draft);
 
-  function recipientsFor(stage: AppraisalStage): Employee[] {
-    if (stage === 'pm' && draft.pmUid) return staff.filter((s) => s.uid === draft.pmUid);
-    if (stage === 'manager' && draft.lineManagerUid) return staff.filter((s) => s.uid === draft.lineManagerUid);
-    if (stage === 'hr') return appraiseeIsHr ? staff.filter((s) => s.roles?.executive) : staff.filter((s) => s.roles?.hr);
-    if (stage === 'complete') return staff.filter((s) => s.uid === draft.uid);
-    return [];
-  }
 
   async function submit() {
     setBusy(true); setError('');
     try {
       if (editEmployee) {
-        const next = nextAppraisalStage('employee', draft);
         await api.advanceAppraisal(a.uid, a.id, {
           kpis: draft.kpis, qualitative: draft.qualitative, position: draft.position, qualification: draft.qualification,
           yearsInPosition: draft.yearsInPosition, employeeComment: draft.employeeComment,
         });
-        notifyApprovers(recipientsFor(next), 'appraisal', empName, `${empName}'s appraisal needs your input.`);
+        notifyApprovers('appraisal', a.uid, a.id);
       } else if (editPm) {
-        const next = nextAppraisalStage('pm', draft);
         await api.advanceAppraisal(a.uid, a.id, { kpis: draft.kpis });
-        notifyApprovers(recipientsFor(next), 'appraisal', empName, `${empName}'s appraisal needs your input.`);
+        notifyApprovers('appraisal', a.uid, a.id);
       } else if (editManager) {
         await api.advanceAppraisal(a.uid, a.id, {
           kpis: draft.kpis, qualitative: draft.qualitative, strengths: draft.strengths ?? [], improvements: draft.improvements ?? [],
           lineManagerRecommendation: draft.lineManagerRecommendation,
         });
-        notifyApprovers(recipientsFor('hr'), 'appraisal', empName, `${empName}'s appraisal is ready for HR sign-off.`);
+        notifyApprovers('appraisal', a.uid, a.id);
       } else if (editHr) {
         const percent = typeof draft.finalScore === 'number' ? draft.finalScore : (prov?.percent ?? 0);
         await api.advanceAppraisal(a.uid, a.id, {
           finalScore: percent, hrSignOff: draft.hrSignOff,
         });
-        notifyApprovers(recipientsFor('complete'), 'appraisal', empName, `Your ${draft.cycleName} appraisal is complete. Final score: ${percent}% (${gradeForPercent(percent)}).`);
+        notifyApprovers('appraisal', a.uid, a.id);
       }
       toast(editHr ? 'Appraisal completed' : 'Submitted to the next reviewer');
       onClose();

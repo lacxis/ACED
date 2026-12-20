@@ -163,7 +163,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
     };
     try {
       await api.createAppraisal(a);
-      notifyApprovers([emp], 'appraisal', `${emp.firstName} ${emp.lastName}`, `Your ${a.cycleName} appraisal is ready to fill in.`);
+      notifyApprovers('appraisal', emp.uid, a.id);
       toast(`Appraisal sent to ${emp.firstName}`);
       onClose();
     } catch { setError('Could not start the appraisal. Ensure the rules are published and try again.'); setBusy(false); }

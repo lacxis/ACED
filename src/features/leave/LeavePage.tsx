@@ -8,13 +8,13 @@ import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure, seesCompanyWide, isHR } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements, useLeaveReason } from '@/services/hooks';
 import * as api from '@/services/db';
-import { notifyApprovers, leaveApprovers } from '@/services/notify';
+import { notifyApprovers } from '@/services/notify';
 import type { Employee, AttendanceSettings, LeaveRequest } from '@/types';
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
 
 /** Everyone can apply for their own leave. */
-function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
+function MyLeave({ me, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
   const uid = me.uid;
   const toast = useToast();
   const { leaves, loading } = useMyLeaves(uid);
@@ -42,9 +42,8 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
     if (overlaps({ ...draft, id: 'new', uid }, leaves)) { setError('This overlaps leave you already have.'); return; }
     setBusy(true);
     try {
-      await api.applyLeave(uid, draft);
-      notifyApprovers(leaveApprovers(me, staff), 'leave', `${me.firstName} ${me.lastName}`,
-        `${draft.type}, ${start} to ${end} (${days} day${days > 1 ? 's' : ''})`);
+      const newId = await api.applyLeave(uid, draft);
+      notifyApprovers('leave', uid, newId);
       setStart(''); setEnd(''); setReason('');
       toast('Leave request submitted');
     }

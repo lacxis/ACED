@@ -6,7 +6,7 @@ import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
 import * as api from '@/services/db';
-import { notifyApprovers, earlyOutApprovers } from '@/services/notify';
+import { notifyApprovers } from '@/services/notify';
 import { getPosition, evaluateGeofence, type Position } from '@/domain/geo';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
@@ -233,7 +233,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
 }
 
 /** Shown when someone is clocked in but it's before close of work. */
-function EarlyOutGate({ me, staff, uid, date, req, workEnd }: {
+function EarlyOutGate({ uid, date, req, workEnd }: {
   me: Employee; staff: Employee[]; uid: string; date: string; req: EarlyOut | null; workEnd: string;
 }) {
   const [asking, setAsking] = useState(false);
@@ -246,8 +246,7 @@ function EarlyOutGate({ me, staff, uid, date, req, workEnd }: {
     setBusy(true); setError('');
     try {
       await api.requestEarlyOut(uid, date, reason.trim());
-      notifyApprovers(earlyOutApprovers(me, staff), 'earlyout', `${me.firstName} ${me.lastName}`,
-        `${me.firstName} ${me.lastName} is asking to clock out early today — reason: ${reason.trim()}`);
+      notifyApprovers('earlyout', uid, date);
       setAsking(false); setReason('');
     } catch { setError('Could not send the request. Try again.'); }
     finally { setBusy(false); }

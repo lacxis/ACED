@@ -339,7 +339,7 @@ function parseCsv(text: string): ImportRow[] {
   }).filter((r) => r.email || r.firstName);
 }
 
-type ImportResult = { email: string; ok: boolean; link?: string; error?: string };
+type ImportResult = { email: string; ok: boolean; link?: string; emailed?: boolean; error?: string };
 
 function BulkImport({ onClose }: { onClose: () => void }) {
   const toast = useToast();

@@ -4,13 +4,14 @@ import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
+import { sendTemplate, type MailSender } from './lib/mail';
 
 export type InviteInput = {
   email: string; firstName: string; lastName: string; roles: RoleSet;
   reportingManager?: string; department?: string; position?: string; gender?: 'male' | 'female';
 };
 
-export interface InviteOpts { baseUrl?: string; domain?: string }
+export interface InviteOpts { baseUrl?: string; domain?: string; send?: MailSender }
 export interface InviteAuth { createUser(email: string, password: string, displayName: string): Promise<string> }
 
 interface InviteRow {
@@ -31,7 +32,7 @@ const domain = () => (process.env.ALLOWED_EMAIL_DOMAIN || 'acedconsulting.com').
 
 export async function createInvite(
   store: Store, caller: Caller, input: InviteInput, opts: InviteOpts = {},
-): Promise<{ id: string; link: string }> {
+): Promise<{ id: string; link: string; emailed: boolean }> {
   if (!caller.roles.admin) throw new ApiError('forbidden');
   const email = clean(input?.email, 254).toLowerCase();
   const firstName = clean(input?.firstName);
@@ -61,8 +62,10 @@ export async function createInvite(
     [`invites/${id}`]: row,
     ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email }),
   });
-  // Task 10: send invite email
-  return { id, link: `${(opts.baseUrl ?? baseUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}` };
+  const link = `${(opts.baseUrl ?? baseUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}`;
+  // The invite exists either way; the link stays as the admin's fallback if email is unavailable.
+  const emailed = await sendTemplate(email, 'invite', { name: firstName, link }, { send: opts.send, domain: opts.domain });
+  return { id, link, emailed };
 }
 
 export async function acceptInvite(
@@ -111,7 +114,7 @@ export async function acceptInvite(
 }
 
 export type ImportRow = InviteInput;
-export type ImportResultRow = { email: string; ok: boolean; link?: string; error?: string };
+export type ImportResultRow = { email: string; ok: boolean; link?: string; emailed?: boolean; error?: string };
 
 /** Admin bulk import: one invite per row. */
 export async function importInvites(
@@ -125,7 +128,7 @@ export async function importInvites(
     const email = clean((r as InviteInput)?.email, 254).toLowerCase();
     try {
       const out = await createInvite(store, caller, { ...r, roles: { employee: true } }, opts);
-      results.push({ email, ok: true, link: out.link });
+      results.push({ email, ok: true, link: out.link, emailed: out.emailed });
     } catch (e) {
       results.push({ email, ok: false, error: e instanceof ApiError ? e.code : 'server' });
     }
