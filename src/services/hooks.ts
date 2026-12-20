@@ -63,6 +63,13 @@ export function useMyLeaves(uid: string) {
   return { leaves, loading };
 }
 
+/** A leave reason from leaveReasons/{uid}/{id}. Empty until loaded, or when the viewer may not read it. */
+export function useLeaveReason(uid: string, id: string) {
+  const [reason, setReason] = useState('');
+  useEffect(() => api.subscribeLeaveReason(uid, id, setReason), [uid, id]);
+  return reason;
+}
+
 export function useAllLeaves(enabled: boolean) {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(enabled);

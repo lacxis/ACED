@@ -160,16 +160,42 @@ export function subscribeLeavesFor(uids: string[], cb: (reqs: LeaveRequest[]) =>
   return () => unsubs.forEach((u) => u());
 }
 
+/** Apply for leave. The server computes days/stages and keeps the reason private (leaveReasons). */
 export async function applyLeave(uid: string, draft: Omit<LeaveRequest, 'id' | 'uid'>): Promise<string> {
-  const node = push(child(ref(database), P.leavesOf(uid)));
-  await set(node, draft);
-  return node.key!;
+  void uid;
+  const r = await callServer<{ id: string }>('leave', {
+    action: 'apply', typeId: draft.type, startDate: draft.startDate, endDate: draft.endDate,
+    ...(draft.reason ? { reason: draft.reason } : {}),
+  });
+  return r.id;
 }
 
 /** Employee withdraws their own request — allowed until it is finally approved. */
 export async function cancelLeave(uid: string, id: string): Promise<void> {
-  await update(ref(database, P.leave(uid, id)), { status: 'cancelled' as LeaveStatus });
-  await logAudit('leave.withdrawn', { uid, leaveId: id });
+  void uid;
+  await callServer('leave', { action: 'withdraw', id });
+}
+
+/** Stage 1: the line manager approves (the server decides the resulting stage). */
+export async function managerApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
+  void byName;
+  await callServer('leave', { action: 'approve', ownerUid, id });
+}
+
+/** Final approval (HR). The server decides the resulting stage. */
+export async function adminApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
+  void byName;
+  await callServer('leave', { action: 'approve', ownerUid, id });
+}
+
+export async function rejectLeave(ownerUid: string, id: string, byName: string): Promise<void> {
+  void byName;
+  await callServer('leave', { action: 'reject', ownerUid, id });
+}
+
+/** Leave reason, kept private in leaveReasons/{uid}/{id} (owner, line manager and HR can read). */
+export function subscribeLeaveReason(uid: string, id: string, cb: (reason: string) => void): Unsub {
+  return onValue(ref(database, `leaveReasons/${uid}/${id}`), (s) => cb((s.val() as { reason?: string } | null)?.reason ?? ''), () => cb(''));
 }
 
 async function logAudit(action: string, detail: Record<string, unknown>): Promise<void> {
@@ -177,26 +203,6 @@ async function logAudit(action: string, detail: Record<string, unknown>): Promis
   const actor = auth.currentUser?.uid;
   if (!actor) return;
   await set(node, { actor, action, at: serverTimestamp(), detail });
-}
-
-/** Stage 1: line manager (or admin acting as manager) approves. */
-export async function managerApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
-  const at = new Date().toISOString();
-  await update(ref(database, P.leave(ownerUid, id)), { status: 'manager_approved' as LeaveStatus, managerApprovedBy: byName, managerApprovedAt: at });
-  await logAudit('leave.manager_approved', { uid: ownerUid, leaveId: id, by: byName });
-}
-
-/** Stage 2: admin (HR) gives final approval. */
-export async function adminApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
-  const at = new Date().toISOString();
-  await update(ref(database, P.leave(ownerUid, id)), { status: 'approved' as LeaveStatus, approvedBy: byName, approvedAt: at });
-  await logAudit('leave.approved', { uid: ownerUid, leaveId: id, by: byName });
-}
-
-export async function rejectLeave(ownerUid: string, id: string, byName: string): Promise<void> {
-  const at = new Date().toISOString();
-  await update(ref(database, P.leave(ownerUid, id)), { status: 'rejected' as LeaveStatus, rejectedBy: byName, rejectedAt: at });
-  await logAudit('leave.rejected', { uid: ownerUid, leaveId: id, by: byName });
 }
 
 // ---------- Attendance corrections ----------

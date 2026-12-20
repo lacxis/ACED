@@ -6,7 +6,7 @@ import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leave
 import { useToast } from '@/context/ToastContext';
 import { businessDate } from '@/domain/time';
 import { managesPeople, myReports, canConfigure, seesCompanyWide, isHR } from '@/domain/permissions';
-import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
+import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements, useLeaveReason } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers, leaveApprovers } from '@/services/notify';
 import type { Employee, AttendanceSettings, LeaveRequest } from '@/types';
@@ -100,7 +100,7 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
                 <thead><tr><Th>Type</Th><Th>Dates</Th><Th>Days</Th><Th>Status</Th><Th /></tr></thead>
                 <tbody>
                   {leaves.map((r) => (
-                    <tr key={r.id}><Td>{r.type}</Td><Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
+                    <tr key={r.id}><Td>{r.type}<LeaveReason uid={uid} id={r.id} /></Td><Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
                       <Td><Badge status={statusBadge(r.status)} label={leaveStatusLabel(r.status)} /></Td>
                       <Td>{canWithdrawLeave(r.status) && (
                         confirmId === r.id
@@ -176,7 +176,7 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
                   const act = actionFor(r);
                   return (
                     <tr key={`${r.uid}/${r.id}`}>
-                      <Td><b style={{ fontSize: '.8rem' }}>{nameOf(r.uid)}</b><div className="muted" style={{ fontSize: '.68rem' }}>{r.type}</div></Td>
+                      <Td><b style={{ fontSize: '.8rem' }}>{nameOf(r.uid)}</b><div className="muted" style={{ fontSize: '.68rem' }}>{r.type}</div>{(isHr || reportUids.includes(r.uid)) && <LeaveReason uid={r.uid} id={r.id} />}</Td>
                       <Td>{fmtDate(r.startDate)} – {fmtDate(r.endDate)}</Td><Td>{r.days}</Td>
                       <Td><Badge status={statusBadge(r.status)} label={leaveStatusLabel(r.status)} /></Td>
                       <Td><Trail r={r} /></Td>
@@ -199,6 +199,13 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
       </Card>
     </div>
   );
+}
+
+/** Private leave reason (leaveReasons), shown only to people the rules let read it. */
+function LeaveReason({ uid, id }: { uid: string; id: string }) {
+  const reason = useLeaveReason(uid, id);
+  if (!reason) return null;
+  return <div className="muted" style={{ fontSize: '.68rem', marginTop: '.15rem', maxWidth: 240 }}>“{reason}”</div>;
 }
 
 function Trail({ r }: { r: LeaveRequest }) {
