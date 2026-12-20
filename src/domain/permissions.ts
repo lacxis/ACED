@@ -1,4 +1,4 @@
-import type { Role, RoleSet } from '@/types';
+import type { Role, RoleSet, RoleGrants } from '@/types';
 
 /**
  * Capabilities derive from a SET of roles (a person can hold several) plus the
@@ -7,7 +7,8 @@ import type { Role, RoleSet } from '@/types';
  *
  * Model:
  *  - Everyone clocks in EXCEPT executives.
- *  - Leave approval = you are the requester's line manager, OR you are an admin.
+ *  - Leave approval = you are the requester's line manager, or HR (never your own).
+ *  - HR power comes from the `hr` role alone; `admin` implies no HR power.
  *  - Executives get company-wide READ-ONLY visibility; admins get read-write.
  */
 
@@ -21,11 +22,29 @@ export const isAppraised = (roles: RoleSet) => !roles.executive;
 
 export const isAdmin = (roles: RoleSet) => !!roles.admin;
 
-/** HR power (appraisal sign-off, final leave approval) requires BOTH admin and HR. */
-export const isHR = (roles: RoleSet) => !!roles.admin && !!roles.hr;
+/** HR power (appraisal sign-off, final leave approval, time-fix decisions): the `hr` role alone. */
+export const isHR = (roles: RoleSet) => !!roles.hr;
 
-/** Company-wide visibility: admins (read-write) and executives (read-only). */
-export const seesCompanyWide = (roles: RoleSet) => !!roles.admin || !!roles.executive;
+/** Company-wide visibility: admins, HR and executives. */
+export const seesCompanyWide = (roles: RoleSet) => !!roles.admin || !!roles.hr || !!roles.executive;
+
+/** Private data (leave reasons, appraisals): HR and executives (read-only). Never admin. */
+export const seesPrivate = (roles: RoleSet) => !!roles.hr || !!roles.executive;
+
+/** Who decides time-fix (correction) requests. */
+export const canDecideCorrections = (roles: RoleSet) => !!roles.hr;
+
+/** Roles plus any temporary grants still active (until > nowMs). */
+export function effectiveRoles(roles: RoleSet, grants: RoleGrants | undefined, nowMs: number): RoleSet {
+  const out: RoleSet = { ...roles };
+  if (grants) {
+    for (const r of Object.keys(grants) as Role[]) {
+      const g = grants[r];
+      if (g && typeof g.until === 'number' && g.until > nowMs) out[r] = true;
+    }
+  }
+  return out;
+}
 
 /** Read-only means they can see broadly but change nothing at the admin level. */
 export const isReadOnly = (roles: RoleSet) => !!roles.executive && !roles.admin;
@@ -49,7 +68,7 @@ export function managesPeople(
   me: { uid: string; roles: RoleSet },
   allReportingManagers: (string | undefined)[],
 ): boolean {
-  if (me.roles.admin || me.roles.executive || me.roles.manager) return true;
+  if (me.roles.admin || me.roles.hr || me.roles.executive || me.roles.manager) return true;
   return allReportingManagers.some((m) => m === me.uid);
 }
 

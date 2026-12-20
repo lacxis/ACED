@@ -123,8 +123,8 @@ function MyLeave({ me, staff, settings }: { me: Employee; staff: Employee[]; set
 
 /** Two-stage approvals: line manager first, then admin (HR). Each stage stamped. */
 function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
-  const isAdmin = canConfigure(me.roles);
   const isHr = isHR(me.roles);
+  const isAdmin = canConfigure(me.roles) || isHr; // sees every request (admin: view; HR: decide)
   const reportUids = myReports(me.uid, staff).map((s) => s.uid);
   const all = useAllLeaves(isAdmin);
   const mine = useLeavesFor(isAdmin ? [] : reportUids);
@@ -145,7 +145,7 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
     const s = staffOf(r.uid);
     const isLineManager = !!s?.reportingManager && s.reportingManager === me.uid;
     const hasLineManager = !!s?.reportingManager && !!staffOf(s.reportingManager);
-    return leaveApprovalAction(r, { isAdmin, isHR: isHr, isLineManager, hasLineManager });
+    return leaveApprovalAction(r, { isHR: isHr, isLineManager, hasLineManager, isOwner: r.uid === me.uid });
   }
 
   const pendingMgr = requests.filter((r) => r.status === 'pending').length;

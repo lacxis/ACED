@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clocksIn, seesCompanyWide, isReadOnly, canApproveLeaveFor, myReports, roleLabel } from './permissions';
+import { clocksIn, isHR, seesPrivate, canDecideCorrections, effectiveRoles, seesCompanyWide, isReadOnly, canApproveLeaveFor, myReports, roleLabel } from './permissions';
 import type { RoleSet } from '@/types';
 
 const emp: RoleSet = { employee: true };
@@ -62,5 +62,34 @@ describe('roleLabel', () => {
   it('joins multiple roles in a stable order', () => {
     expect(roleLabel(execMgr)).toBe('Executive · Manager');
     expect(roleLabel({})).toBe('Employee');
+  });
+});
+
+describe('HR separate from admin', () => {
+  it('hr alone is HR', () => {
+    expect(isHR({ hr: true })).toBe(true);
+    expect(isHR({ admin: true })).toBe(false);
+  });
+  it('admin alone sees no private data', () => {
+    expect(seesPrivate({ admin: true })).toBe(false);
+    expect(seesPrivate({ hr: true })).toBe(true);
+    expect(seesPrivate({ executive: true })).toBe(true);
+  });
+  it('hr and executives see company wide; only hr decides corrections', () => {
+    expect(seesCompanyWide({ hr: true })).toBe(true);
+    expect(canDecideCorrections({ hr: true })).toBe(true);
+    expect(canDecideCorrections({ admin: true })).toBe(false);
+  });
+});
+
+describe('effectiveRoles (temporary cover)', () => {
+  it('active grant adds hr', () => {
+    expect(effectiveRoles({ employee: true }, { hr: { until: 2000 } }, 1000).hr).toBe(true);
+  });
+  it('expired grant gives nothing', () => {
+    expect(effectiveRoles({ employee: true }, { hr: { until: 1000 } }, 1000).hr).toBeFalsy();
+  });
+  it('no grants returns roles unchanged', () => {
+    expect(effectiveRoles({ employee: true }, undefined, 1000)).toEqual({ employee: true });
   });
 });

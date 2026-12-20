@@ -1,5 +1,7 @@
 export type Role = 'employee' | 'manager' | 'admin' | 'executive' | 'hr';
 export type RoleSet = Partial<Record<Role, boolean>>;
+/** Temporary role cover: roleGrants/$uid/<role>/until (ms epoch). Counts while until > now. */
+export type RoleGrants = Partial<Record<Role, { until: number }>>;
 export type WorkLocation = 'office' | 'home' | 'client_site';
 export type AttendanceStatus =
   | 'not_started' | 'clocked_in' | 'present' | 'late'

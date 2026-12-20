@@ -92,24 +92,35 @@ describe('leaveTypesFor (gender eligibility)', () => {
 });
 
 describe('leaveApprovalAction (HR final, sick single-stage)', () => {
-  const mgr = { isAdmin: false, isHR: false, isLineManager: true, hasLineManager: true };
-  const plainAdmin = { isAdmin: true, isHR: false, isLineManager: false, hasLineManager: true };
-  const hrAdmin = { isAdmin: true, isHR: true, isLineManager: false, hasLineManager: true };
-  it('single-stage (sick): a line manager OR any admin approves in one step', () => {
+  const mgr = { isHR: false, isLineManager: true, hasLineManager: true, isOwner: false };
+  const hr = { isHR: true, isLineManager: false, hasLineManager: true, isOwner: false };
+  const none = { isHR: false, isLineManager: false, hasLineManager: true, isOwner: false };
+  it('single-stage (sick): a line manager or HR approves in one step', () => {
     expect(leaveApprovalAction({ status: 'pending', singleStage: true }, mgr)).toBe('final');
-    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, plainAdmin)).toBe('final');
   });
-  it('two-stage final needs HR — a plain admin cannot finalize', () => {
+  it('HR approves one-step leave', () => {
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, hr)).toBe('final');
+  });
+  it('two-stage final needs HR', () => {
     expect(leaveApprovalAction({ status: 'pending' }, mgr)).toBe('manager');
-    expect(leaveApprovalAction({ status: 'manager_approved' }, hrAdmin)).toBe('final');
-    expect(leaveApprovalAction({ status: 'manager_approved' }, plainAdmin)).toBe(null);
+    expect(leaveApprovalAction({ status: 'manager_approved' }, hr)).toBe('final');
     expect(leaveApprovalAction({ status: 'manager_approved' }, mgr)).toBe(null);
   });
-  it('two-stage with no line manager: HR finalizes in one step, a plain admin cannot', () => {
-    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isHR: true, isLineManager: false, hasLineManager: false })).toBe('final');
-    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: true, isHR: false, isLineManager: false, hasLineManager: false })).toBe(null);
+  it('admin alone cannot give final approval', () => {
+    expect(leaveApprovalAction({ status: 'manager_approved' }, none)).toBe(null);
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, none)).toBe(null);
+  });
+  it('two-stage with no line manager: HR finalizes in one step', () => {
+    expect(leaveApprovalAction({ status: 'pending' }, { ...hr, hasLineManager: false })).toBe('final');
+    expect(leaveApprovalAction({ status: 'pending' }, { ...none, hasLineManager: false })).toBe(null);
   });
   it('an unrelated person can do nothing', () => {
-    expect(leaveApprovalAction({ status: 'pending' }, { isAdmin: false, isHR: false, isLineManager: false, hasLineManager: true })).toBe(null);
+    expect(leaveApprovalAction({ status: 'pending' }, none)).toBe(null);
+  });
+  it('nobody approves their own request', () => {
+    const own = { isHR: true, isLineManager: true, hasLineManager: true, isOwner: true };
+    expect(leaveApprovalAction({ status: 'pending' }, own)).toBe(null);
+    expect(leaveApprovalAction({ status: 'pending', singleStage: true }, own)).toBe(null);
+    expect(leaveApprovalAction({ status: 'manager_approved' }, own)).toBe(null);
   });
 });
