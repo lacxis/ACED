@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest';
+import { memoryStore } from './lib/store.memory';
+import { ApiError } from './lib/errors';
+import type { Caller } from './lib/caller';
+import { createInvite, acceptInvite, importInvites } from './invite';
+
+const NOW = new Date('2026-12-21T09:00:00Z');
+const ADMIN: Caller = { uid: 'adm', roles: { employee: true, admin: true } as any, name: 'A Dmin' };
+const HR: Caller = { uid: 'hr1', roles: { employee: true, hr: true } as any, name: 'H R' };
+const code = async (p: Promise<unknown>) => { try { await p; } catch (e) { return (e as ApiError).code; } return 'none'; };
+const opts = { baseUrl: 'https://x.test', domain: 'acedconsulting.com' };
+const inp = { email: 'Jane.Doe@AcedConsulting.com', firstName: 'Jane', lastName: 'Doe', roles: { employee: true, manager: true } as any, department: 'Delivery' };
+
+function fakeAuth() {
+  const created: string[] = [];
+  return { created, createUser: async (email: string, _pw: string, _name: string) => { created.push(email); return `uid${created.length}`; } };
+}
+const parse = (link: string) => { const u = new URL(link); return { id: u.searchParams.get('i')!, token: u.searchParams.get('t')! }; };
+
+describe('invite', () => {
+  it('admin only', async () => {
+    expect(await code(createInvite(memoryStore({}, NOW), HR, inp, opts))).toBe('forbidden');
+  });
+  it('other domain refused', async () => {
+    expect(await code(createInvite(memoryStore({}, NOW), ADMIN, { ...inp, email: 'a@gmail.com' }, opts))).toBe('bad_request');
+  });
+  it('create stores hash only, 7 day expiry, link', async () => {
+    const s = memoryStore({}, NOW);
+    const { id, link } = await createInvite(s, ADMIN, inp, opts);
+    const { token } = parse(link);
+    expect(link.startsWith(`https://x.test/join?i=${id}&t=`)).toBe(true);
+    const row = (s.dump() as any).invites[id];
+    expect(row.emailLower).toBe('jane.doe@acedconsulting.com');
+    expect(row.expiresAt).toBe(NOW.getTime() + 7 * 86_400_000);
+    expect(row.tokenHash).not.toBe(token);
+    expect(JSON.stringify(s.dump())).not.toContain(token);
+  });
+  it('accept creates profile and roles', async () => {
+    const s = memoryStore({}, NOW);
+    const a = fakeAuth();
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    const r = await acceptInvite(s, a, { ...parse(link), password: 'longenough' });
+    expect(r).toEqual({ email: 'jane.doe@acedconsulting.com' });
+    const d = s.dump() as any;
+    expect(d.usersPublic.uid1).toMatchObject({ firstName: 'Jane', email: 'jane.doe@acedconsulting.com', status: 'active', department: 'Delivery' });
+    expect(d.roles.uid1).toEqual({ employee: true, manager: true });
+    expect(Object.values(d.audit).some((x: any) => x.action === 'invite.accepted')).toBe(true);
+  });
+  it('wrong token gives invite_invalid', async () => {
+    const s = memoryStore({}, NOW);
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    expect(await code(acceptInvite(s, fakeAuth(), { id: parse(link).id, token: 'nope', password: 'longenough' }))).toBe('invite_invalid');
+  });
+  it('used twice gives invite_invalid and creates one user', async () => {
+    const s = memoryStore({}, NOW);
+    const a = fakeAuth();
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    await acceptInvite(s, a, { ...parse(link), password: 'longenough' });
+    expect(await code(acceptInvite(s, a, { ...parse(link), password: 'longenough' }))).toBe('invite_invalid');
+    expect(a.created).toHaveLength(1);
+  });
+  it('after 7 days gives invite_expired', async () => {
+    const s = memoryStore({}, NOW);
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    const later = memoryStore(s.dump(), new Date(NOW.getTime() + 7 * 86_400_000 + 1000));
+    const a = fakeAuth();
+    expect(await code(acceptInvite(later, a, { ...parse(link), password: 'longenough' }))).toBe('invite_expired');
+    expect(a.created).toHaveLength(0);
+  });
+  it('short password refused', async () => {
+    const s = memoryStore({}, NOW);
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    expect(await code(acceptInvite(s, fakeAuth(), { ...parse(link), password: 'short' }))).toBe('bad_request');
+  });
+  it('createUser failure releases the claim and gives invite_invalid', async () => {
+    const s = memoryStore({}, NOW);
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    const bad = { createUser: async () => { throw new Error('auth/email-already-exists'); } };
+    expect(await code(acceptInvite(s, bad, { ...parse(link), password: 'longenough' }))).toBe('invite_invalid');
+    const { id } = parse(link);
+    expect((s.dump() as any).invites[id].usedAt).toBeUndefined();
+    expect((s.dump() as any).usersPublic).toBeUndefined();
+    // claim is free again, so a retry with a working auth succeeds
+    expect(await acceptInvite(s, fakeAuth(), { ...parse(link), password: 'longenough' })).toEqual({ email: 'jane.doe@acedconsulting.com' });
+  });
+  it('import makes one invite per row and reports per-row results', async () => {
+    const s = memoryStore({}, NOW);
+    const r = await importInvites(s, ADMIN, { rows: [inp, { ...inp, email: 'x@gmail.com' }] }, opts);
+    expect(r.results[0]).toMatchObject({ email: 'jane.doe@acedconsulting.com', ok: true });
+    expect(r.results[0].link).toContain('/join?i=');
+    expect(r.results[1]).toEqual({ email: 'x@gmail.com', ok: false, error: 'bad_request' });
+    expect(await code(importInvites(s, HR, { rows: [inp] }, opts))).toBe('forbidden');
+  });
+});

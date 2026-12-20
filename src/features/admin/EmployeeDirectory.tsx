@@ -6,6 +6,7 @@ import { leaveTypesFor } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
 import { useStaff, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
+import { messageFor } from '@/services/api';
 import { IconUsers, IconSearch } from '@/lib/icons';
 import type { Employee, Role, RoleSet } from '@/types';
 
@@ -338,7 +339,7 @@ function parseCsv(text: string): ImportRow[] {
   }).filter((r) => r.email || r.firstName);
 }
 
-type ImportResult = { email: string; status: string; reason?: string };
+type ImportResult = { email: string; ok: boolean; link?: string; error?: string };
 
 function BulkImport({ onClose }: { onClose: () => void }) {
   const toast = useToast();
@@ -375,9 +376,11 @@ function BulkImport({ onClose }: { onClose: () => void }) {
         body: JSON.stringify({ rows }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error || 'Import failed.'); setBusy(false); return; }
-      setResults(data.results);
-      toast(`${data.created} account${data.created === 1 ? '' : 's'} created`);
+      if (!res.ok || !data.ok) { setError(messageFor(data.error ?? 'server')); setBusy(false); return; }
+      const list: ImportResult[] = data.data.results;
+      setResults(list);
+      const n = list.filter((r) => r.ok).length;
+      toast(`${n} invitation${n === 1 ? '' : 's'} created`);
     } catch { setError('Could not reach the import service. Make sure the service account is configured in Netlify.'); }
     finally { setBusy(false); }
   }
@@ -387,7 +390,7 @@ function BulkImport({ onClose }: { onClose: () => void }) {
   return (
     <Modal onClose={onClose} width={720}>
       <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '.3rem', paddingRight: '2rem' }}>Bulk import employees</div>
-      <div className="muted" style={{ fontSize: '.78rem', marginBottom: '1rem' }}>Upload a CSV with columns: firstName, lastName, email, department, position, gender. Each person gets an account and a profile; they set their password via “Forgot password”. Existing emails are updated, not duplicated.</div>
+      <div className="muted" style={{ fontSize: '.78rem', marginBottom: '1rem' }}>Upload a CSV with columns: firstName, lastName, email, department, position, gender. Each person gets an invitation link (valid 7 days) to set their password and join. Copy the links from the results.</div>
 
       <div style={{ display: 'flex', gap: '.6rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); }} style={{ fontSize: '.82rem' }} />
@@ -420,8 +423,8 @@ function BulkImport({ onClose }: { onClose: () => void }) {
               {results.map((r, i) => (
                 <tr key={i}>
                   <td style={impTd}>{r.email}</td>
-                  <td style={{ ...impTd, fontWeight: 700, color: r.status === 'created' ? 'var(--green)' : r.status === 'error' ? 'var(--red)' : 'var(--ink-2)' }}>{r.status}</td>
-                  <td style={{ ...impTd, color: 'var(--ink-3)' }}>{r.reason || ''}</td>
+                  <td style={{ ...impTd, fontWeight: 700, color: r.ok ? 'var(--green)' : 'var(--red)' }}>{r.ok ? 'invited' : 'error'}</td>
+                  <td style={{ ...impTd, color: 'var(--ink-3)', userSelect: 'all' }}>{r.ok ? r.link : messageFor((r.error ?? 'server') as any)}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  onAuthStateChanged, signInWithEmailAndPassword,
   sendPasswordResetEmail, signOut as fbSignOut, type User as FbUser,
 } from 'firebase/auth';
 import type { Employee } from '@/types';
 import { auth } from '@/firebase/config';
-import { subscribeMe, saveProfile } from '@/services/db';
+import { subscribeMe } from '@/services/db';
 
 export type AuthStatus = 'loading' | 'signed_out' | 'no_profile' | 'ready';
 
@@ -15,9 +15,7 @@ interface AuthState {
   status: AuthStatus;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (firstName: string, lastName: string, email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  completeProfile: (p: { firstName: string; lastName: string; department: string; position: string; gender?: 'male' | 'female' }) => Promise<void>;
   signOut: () => Promise<void>;
 }
 const Ctx = createContext<AuthState | null>(null);
@@ -62,21 +60,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     catch (err) { throw new Error(friendly(err)); }
   }
 
-  async function signUp(firstName: string, lastName: string, email: string, password: string) {
-    try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      await saveProfile(cred.user.uid, {
-        firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(),
-        department: '', position: '', status: 'active',
-      });
-    } catch (err) { throw new Error(friendly(err)); }
-  }
-
-  async function completeProfile(p: { firstName: string; lastName: string; department: string; position: string; gender?: 'male' | 'female' }) {
-    if (!fbUser) return;
-    await saveProfile(fbUser.uid, { ...p, gender: p.gender ?? null, email: fbUser.email ?? '', status: 'active' });
-  }
-
   async function resetPassword(email: string) {
     try { await sendPasswordResetEmail(auth, email.trim()); }
     catch (err) { throw new Error(friendly(err)); }
@@ -85,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signOut() { await fbSignOut(auth); }
 
   return (
-    <Ctx.Provider value={{ user, fbUser, status, loading: status === 'loading', signIn, signUp, completeProfile, resetPassword, signOut }}>
+    <Ctx.Provider value={{ user, fbUser, status, loading: status === 'loading', signIn, resetPassword, signOut }}>
       {children}
     </Ctx.Provider>
   );

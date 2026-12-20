@@ -3,13 +3,8 @@ import { useAuth } from '@/context/AuthContext';
 import { Button, Logo } from '@/components/ui';
 import { IconArrow } from '@/lib/icons';
 
-type Mode = 'signin' | 'signup';
-
 export function LoginPage() {
-  const { signIn, signUp, resetPassword } = useAuth();
-  const [mode, setMode] = useState<Mode>('signin');
-  const [firstName, setFirst] = useState('');
-  const [lastName, setLast] = useState('');
+  const { signIn, resetPassword } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -28,11 +23,7 @@ export function LoginPage() {
     ev.preventDefault();
     setError(''); setBusy(true);
     try {
-      if (mode === 'signin') await signIn(email, password);
-      else {
-        if (!firstName.trim() || !lastName.trim()) throw new Error('Enter your first and last name.');
-        await signUp(firstName, lastName, email, password);
-      }
+      await signIn(email, password);
     } catch (e) { setError((e as Error).message); setBusy(false); }
     // On success, onAuthStateChanged swaps the screen; no need to reset busy.
   }
@@ -51,61 +42,40 @@ export function LoginPage() {
       <div style={{ background: 'var(--card)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2.6rem' }}>
         <form onSubmit={submit} style={{ width: '100%', maxWidth: 350 }}>
           <div style={{ marginBottom: '1.4rem' }}><Logo height={36} /></div>
-          <h2 style={{ fontWeight: 800, fontSize: '1.5rem' }}>{mode === 'signin' ? 'Welcome back' : 'Create your account'}</h2>
+          <h2 style={{ fontWeight: 800, fontSize: '1.5rem' }}>Welcome back</h2>
           <p style={{ color: 'var(--ink-2)', fontSize: '.84rem', margin: '.3rem 0 1.5rem' }}>
-            {mode === 'signin' ? 'Sign in to your ACED Attendance account' : 'Use your ACED work email address'}
+            Sign in to your ACED Attendance account
           </p>
 
-          {mode === 'signup' && (
-            <div style={{ display: 'flex', gap: '.6rem' }}>
-              <div style={{ flex: 1 }}>
-                <label style={labelStyle}>First name</label>
-                <input value={firstName} onChange={(e) => setFirst(e.target.value)} style={inputStyle} autoComplete="given-name" />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label style={labelStyle}>Last name</label>
-                <input value={lastName} onChange={(e) => setLast(e.target.value)} style={inputStyle} autoComplete="family-name" />
-              </div>
-            </div>
-          )}
-
-          <label style={{ ...labelStyle, marginTop: mode === 'signup' ? '.9rem' : 0 }}>Email address</label>
+          <label style={{ ...labelStyle, marginTop: 0 }}>Email address</label>
           <input value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} type="email" autoComplete="email" required />
 
           <label style={{ ...labelStyle, marginTop: '.9rem' }}>Password</label>
           <div style={{ position: 'relative', marginTop: '.4rem' }}>
             <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
               style={{ ...inputStyle, marginTop: 0, paddingRight: '3.4rem' }}
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required />
+              autoComplete="current-password" required />
             <button type="button" onClick={() => setShowPw((v) => !v)}
               style={{ position: 'absolute', right: '.6rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 0, color: 'var(--orange)', fontWeight: 700, fontSize: '.74rem', cursor: 'pointer' }}>
               {showPw ? 'Hide' : 'Show'}
             </button>
           </div>
 
-          {mode === 'signin' && (
-            <div style={{ textAlign: 'right', marginTop: '.5rem' }}>
-              <button type="button" onClick={forgot} style={{ background: 'none', border: 0, color: 'var(--ink-2)', fontSize: '.74rem', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>
-                Forgot password?
-              </button>
-            </div>
-          )}
+          <div style={{ textAlign: 'right', marginTop: '.5rem' }}>
+            <button type="button" onClick={forgot} style={{ background: 'none', border: 0, color: 'var(--ink-2)', fontSize: '.74rem', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>
+              Forgot password?
+            </button>
+          </div>
           {error && <p style={{ color: 'var(--red)', fontSize: '.78rem', marginTop: '.8rem' }}>{error}</p>}
           {info && <p style={{ color: 'var(--green)', fontSize: '.78rem', marginTop: '.8rem' }}>{info}</p>}
 
           <div style={{ marginTop: '1rem' }}>
             <Button full disabled={busy}>
-              {busy ? 'Please wait…' : mode === 'signin' ? <>Sign In <IconArrow size={16} /></> : <>Create account <IconArrow size={16} /></>}
+              {busy ? 'Please wait…' : <>Sign In <IconArrow size={16} /></>}
             </Button>
           </div>
 
-          <p className="muted" style={{ fontSize: '.78rem', marginTop: '1.1rem', textAlign: 'center' }}>
-            {mode === 'signin' ? "New to ACED Attendance? " : 'Already have an account? '}
-            <button type="button" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(''); }}
-              style={{ background: 'none', border: 0, color: 'var(--orange)', fontWeight: 700, cursor: 'pointer', fontSize: '.78rem' }}>
-              {mode === 'signin' ? 'Create an account' : 'Sign in'}
-            </button>
-          </p>
+          <p className="muted" style={{ fontSize: '.78rem', marginTop: '1.1rem', textAlign: 'center' }}>New here? Ask your admin for an invitation.</p>
         </form>
       </div>
     </div>

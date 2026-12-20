@@ -4,6 +4,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { AppShell } from '@/layouts/AppShell';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { JoinPage } from '@/features/auth/JoinPage';
 import { ProfileSetup } from '@/features/auth/ProfileSetup';
 import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
@@ -31,6 +32,7 @@ function Deactivated() {
 
 function Shell() {
   const { user, status } = useAuth();
+  if (window.location.pathname === '/join') return <JoinPage />;
   if (status === 'loading') {
     return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'var(--ink-2)' }}>Loading…</div>;
   }
