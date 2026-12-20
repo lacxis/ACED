@@ -59,6 +59,35 @@ describe('invite', () => {
     expect(await code(acceptInvite(s, a, { ...parse(link), password: 'longenough' }))).toBe('invite_invalid');
     expect(a.created).toHaveLength(1);
   });
+  it('two simultaneous accepts create exactly one user', async () => {
+    const s = memoryStore({}, NOW);
+    const { link } = await createInvite(s, ADMIN, inp, opts);
+    const { id, token } = parse(link);
+    // Barrier: both calls must finish the pre-get of the invite before either can claim.
+    let arrived = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const gated = {
+      ...s,
+      get: async <T,>(path: string) => {
+        const v = await s.get<T>(path);
+        if (path === `invites/${id}`) { arrived += 1; if (arrived === 2) release(); await gate; }
+        return v;
+      },
+      transaction: s.transaction.bind(s),
+      update: s.update.bind(s),
+      newId: s.newId.bind(s),
+      now: s.now.bind(s),
+    };
+    const a = fakeAuth();
+    const results = await Promise.all([
+      acceptInvite(gated, a, { id, token, password: 'longenough' }).then(() => 'ok', (e: ApiError) => e.code),
+      acceptInvite(gated, a, { id, token, password: 'longenough' }).then(() => 'ok', (e: ApiError) => e.code),
+    ]);
+    expect(arrived).toBe(2);
+    expect(results.sort()).toEqual(['invite_invalid', 'ok']);
+    expect(a.created).toHaveLength(1);
+  });
   it('after 7 days gives invite_expired', async () => {
     const s = memoryStore({}, NOW);
     const { link } = await createInvite(s, ADMIN, inp, opts);
