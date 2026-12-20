@@ -64,8 +64,10 @@ export function memoryStore(seed: object = {}, nowDate: Date = new Date()): Stor
       for (const [p, v] of Object.entries(updates)) write(p, v);
       prune(root);
     },
-    async transaction<T>(path: string, fn: (cur: T | null) => T | undefined) {
+    async transaction<T>(path: string, fn: (cur: T | null) => T | null | undefined) {
       const cur = read(path) as T | null;
+      // Like RTDB with nothing cached: the first call sees null, and undefined aborts on the spot.
+      if (cur !== null && fn(null) === undefined) return { committed: false, value: cur };
       const next = fn(clone(cur));
       if (next === undefined) return { committed: false, value: cur };
       write(path, next);

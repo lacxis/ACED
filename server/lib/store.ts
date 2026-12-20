@@ -3,7 +3,7 @@ import admin from 'firebase-admin';
 export interface Store {
   get<T>(path: string): Promise<T | null>;
   update(updates: Record<string, unknown>): Promise<void>;
-  transaction<T>(path: string, fn: (cur: T | null) => T | undefined): Promise<{ committed: boolean; value: T | null }>;
+  transaction<T>(path: string, fn: (cur: T | null) => T | null | undefined): Promise<{ committed: boolean; value: T | null }>;
   newId(): string;
   now(): Date;
 }
@@ -17,7 +17,7 @@ export function adminStore(db: admin.database.Database, clock: () => Date = () =
     async update(updates) {
       await db.ref().update(updates);
     },
-    async transaction<T>(path: string, fn: (cur: T | null) => T | undefined) {
+    async transaction<T>(path: string, fn: (cur: T | null) => T | null | undefined) {
       const res = await db.ref(path).transaction((cur) => fn(cur as T | null));
       return { committed: res.committed, value: (res.snapshot.val() as T | null) ?? null };
     },

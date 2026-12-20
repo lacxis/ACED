@@ -102,9 +102,11 @@ async function withdraw(store: Store, caller: Caller, inp: Extract<LeaveInput, {
   const req = await store.get<LeaveRequest>(path);
   if (!req) throw new ApiError('not_found');
   if (!canWithdrawLeave(req.status)) throw new ApiError('conflict');
+  // RTDB may call this first with null (nothing cached): return null so it retries with the server value.
   const tx = await store.transaction<LeaveRequest>(path, (cur) =>
-    cur && canWithdrawLeave(cur.status) ? { ...cur, status: 'cancelled' } : undefined);
-  if (!tx.committed) throw new ApiError('conflict');
+    cur === null ? null : canWithdrawLeave(cur.status) ? { ...cur, status: 'cancelled' } : undefined);
+  if (tx.committed && tx.value === null) throw new ApiError('not_found');
+  if (!tx.committed || tx.value?.status !== 'cancelled') throw new ApiError('conflict');
   const manager = (await store.get<string>(`usersPublic/${caller.uid}/reportingManager`)) ?? caller.reportingManager;
   await store.update({
     ...clearAway(manager ?? undefined, caller.uid, req),
@@ -143,8 +145,9 @@ async function decide(store: Store, caller: Caller, inp: Extract<LeaveInput, { a
     status = 'manager_approved'; fields = { managerApprovedBy: caller.name, managerApprovedAt: at };
   }
   const tx = await store.transaction<LeaveRequest>(path, (cur) =>
-    cur && cur.status === from ? { ...cur, status, ...fields } : undefined);
-  if (!tx.committed) throw new ApiError('conflict');
+    cur === null ? null : cur.status === from ? { ...cur, status, ...fields } : undefined);
+  if (tx.committed && tx.value === null) throw new ApiError('not_found');
+  if (!tx.committed || tx.value?.status !== status) throw new ApiError('conflict');
 
   const action = status === 'rejected' ? 'leave.rejected' : status === 'approved' ? 'leave.approved' : 'leave.manager_approved';
   await store.update({

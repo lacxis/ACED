@@ -28,6 +28,26 @@ describe('memoryStore', () => {
   });
 });
 
+describe('memoryStore transaction mirrors RTDB first call', () => {
+  it('an fn that aborts on null aborts even when data exists', async () => {
+    const s = memoryStore({ r: { status: 'pending' } }, NOW);
+    const res = await s.transaction<{ status: string }>('r', (cur) => (cur === null ? undefined : { status: 'done' }));
+    expect(res.committed).toBe(false);
+    expect(await s.get('r/status')).toBe('pending');
+  });
+  it('an fn that returns null on null then acts on the real value commits', async () => {
+    const s = memoryStore({ r: { status: 'pending' } }, NOW);
+    const res = await s.transaction<{ status: string }>('r', (cur) => (cur === null ? null : { status: 'done' }));
+    expect(res).toEqual({ committed: true, value: { status: 'done' } });
+  });
+  it('is called once with null when nothing is stored', async () => {
+    const s = memoryStore({}, NOW);
+    let calls = 0;
+    await s.transaction('r', () => { calls += 1; return null; });
+    expect(calls).toBe(1);
+  });
+});
+
 describe('memoryStore mirrors RTDB write rules', () => {
   it('rejects undefined values, top-level and nested', async () => {
     const s = memoryStore({}, NOW);
