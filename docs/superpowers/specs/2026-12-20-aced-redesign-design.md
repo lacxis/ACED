@@ -200,7 +200,7 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 
   The thresholds are settings. Dismissing a flag is logged.
 - **Command bar (Ctrl/Cmd+K).** Approve waiting items, export, nudge everyone not in, open a person, jump to a screen. Available to HR and admin, with each person seeing only the commands their roles allow.
-- **Attendance export.** A plain month CSV from Reports, for the people the viewer can already see: working days to date, days worked, days late, leave days by type, unexplained absences and missing clock-outs. The current day is not counted until it has ended. Holidays are excluded. A register CSV for any single day is also available. Both are generated on the server for the date range, so the browser no longer downloads whole histories.
+- **Attendance export.** A plain month CSV from Reports, for the people the viewer can already see: working days to date, days worked, days late, leave days by type, unexplained absences and missing clock-outs. The current day is not counted until it has ended. **Owner decision (21 Dec 2026): a day with no clock-out counts as worked and is flagged;** `monthStats` drops such days today and must be fixed. Holidays are excluded. A register CSV for any single day is also available. Both are generated on the server for the date range, so the browser no longer downloads whole histories.
 - **Appraisals.** Section 7.
 - **Executive Monday digest.** An email at 7 am Lagos time with last week's attendance %, late arrivals, unexplained absences, next week's leave, and appraisal progress. Sent by a scheduled function.
 
