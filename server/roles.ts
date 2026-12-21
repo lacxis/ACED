@@ -19,7 +19,10 @@ export async function roles(store: Store, caller: Caller, input: RolesInput): Pr
   const a = input as { action?: string; uid?: unknown };
   if (!validUid(a?.uid)) throw new ApiError('bad_request');
   const uid = a.uid;
-  if (!(await store.get(`usersPublic/${uid}`))) throw new ApiError('not_found');
+  const row = await store.get<{ archived?: boolean }>(`usersPublic/${uid}`);
+  // HR cover goes only to someone who still works here: a missing or archived profile is refused.
+  if (a.action === 'grantCover' && (!row || row.archived === true)) throw new ApiError('bad_request');
+  if (!row) throw new ApiError('not_found');
 
   if (a.action === 'set') {
     const given = (input as { roles?: unknown }).roles;

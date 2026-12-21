@@ -10,6 +10,8 @@ import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { loadSettings, loadLeaveTypes } from './lib/settings';
+import { lineManagerOf } from './lib/manager';
+import { validDate } from './lib/dates';
 
 export type LeaveInput =
   | { action: 'apply'; typeId: string; startDate: string; endDate: string; reason?: string }
@@ -18,14 +20,11 @@ export type LeaveInput =
 
 export type LeaveResult = { id: string; status: LeaveStatus };
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SPAN_DAYS = 366;
 const MAX_REASON = 1000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const validDate = (d: unknown): d is string =>
-  typeof d === 'string' && DATE_RE.test(d) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 const str = (v: unknown): v is string => typeof v === 'string';
 
 function eachDate(start: string, end: string): string[] {
@@ -123,12 +122,11 @@ async function decide(store: Store, caller: Caller, inp: Extract<LeaveInput, { a
   if (req.status !== 'pending' && req.status !== 'manager_approved') {
     throw new ApiError(inp.ownerUid === caller.uid ? 'forbidden' : 'conflict');
   }
-  const manager = (await store.get<string>(`usersPublic/${inp.ownerUid}/reportingManager`)) ?? undefined;
-  const managerRow = manager ? await store.get<{ archived?: boolean }>(`usersPublic/${manager}`) : null;
+  const { manager, active } = await lineManagerOf(store, inp.ownerUid);
   const act = leaveApprovalAction(req, {
     isHR: isHR(caller.roles),
     isLineManager: !!manager && manager === caller.uid,
-    hasLineManager: !!managerRow && managerRow.archived !== true,
+    hasLineManager: active,
     isOwner: inp.ownerUid === caller.uid,
   });
   if (!act) throw new ApiError('forbidden');

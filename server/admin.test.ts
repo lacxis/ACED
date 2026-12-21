@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { memoryStore } from './lib/store.memory';
 import type { ApiError } from './lib/errors';
 import type { Caller } from './lib/caller';
-import { admin } from './admin';
+import { admin, type AdminAuth } from './admin';
 
 const NOW = new Date('2026-12-21T09:00:00Z');
 const ADMIN: Caller = { uid: 'adm', roles: { employee: true, admin: true } as any, name: 'A' };
@@ -16,6 +16,14 @@ const seed = () => memoryStore({
   leaves: { bob: { l1: { status: 'pending' } } },
 }, NOW);
 const audits = (s: ReturnType<typeof seed>) => Object.values((s.dump() as any).audit ?? {}) as any[];
+function fakeAuth(fail = false) {
+  const calls: string[] = [];
+  const auth: AdminAuth = {
+    async setDisabled(uid, disabled) { if (fail) throw new Error('auth down'); calls.push(`${disabled ? 'disable' : 'enable'}:${uid}`); },
+    async revokeTokens(uid) { calls.push(`revoke:${uid}`); },
+  };
+  return { auth, calls };
+}
 
 describe('admin', () => {
   it('only admin may call any action', async () => {
@@ -31,11 +39,33 @@ describe('admin', () => {
   });
   it('archive sets archived true, restore clears it, both audited', async () => {
     const s = seed();
-    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: true });
+    const { auth } = fakeAuth();
+    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: true }, auth);
     expect((s.dump() as any).usersPublic.bob.archived).toBe(true);
-    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: false });
+    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: false }, auth);
     expect((s.dump() as any).usersPublic.bob.archived).toBeUndefined();
     expect(audits(s).map((x) => x.action).sort()).toEqual(['employee.archived', 'employee.restored']);
+  });
+  it('archive disables the login and revokes sessions; restore re-enables it', async () => {
+    const s = seed();
+    const { auth, calls } = fakeAuth();
+    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: true }, auth);
+    expect(calls).toEqual(['disable:bob', 'revoke:bob']);
+    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: false }, auth);
+    expect(calls).toEqual(['disable:bob', 'revoke:bob', 'enable:bob']);
+  });
+  it('archive writes nothing when Auth fails (safe to retry)', async () => {
+    const s = seed();
+    const before = JSON.stringify(s.dump());
+    await expect(admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: true }, fakeAuth(true).auth)).rejects.toThrow('auth down');
+    expect(JSON.stringify(s.dump())).toBe(before);
+  });
+  it('refused archive calls never touch Auth', async () => {
+    const { auth, calls } = fakeAuth();
+    await code(admin(seed(), HR, { action: 'archive', uid: 'bob', archived: true }, auth));
+    await code(admin(seed(), ADMIN, { action: 'archive', uid: 'adm', archived: true }, auth));
+    await code(admin(seed(), ADMIN, { action: 'archive', uid: 'ghost', archived: true }, auth));
+    expect(calls).toEqual([]);
   });
   it('admin cannot archive or delete self', async () => {
     const s = seed();
@@ -99,6 +129,44 @@ describe('admin', () => {
     expect(await set('ghost', 'mia')).toBe('not_found');
     expect((s.dump() as any).usersPublic.bob.reportingManager).toBeUndefined();
     expect(audits(s).length).toBe(0);
+  });
+  it('setManager moves open appraisals to the new line manager; complete and HR-stage keep theirs', async () => {
+    const s = memoryStore({
+      usersPublic: { adm: { firstName: 'A' }, bob: { firstName: 'B', reportingManager: 'mia' }, mia: { firstName: 'M' }, ned: { firstName: 'N' } },
+      appraisals: { bob: {
+        a1: { stage: 'employee', lineManagerUid: 'mia' }, a2: { stage: 'pm', lineManagerUid: 'mia', pmUid: 'adm' },
+        a3: { stage: 'manager', lineManagerUid: 'mia' }, a4: { stage: 'hr', lineManagerUid: 'mia' },
+        a5: { stage: 'complete', lineManagerUid: 'mia' }, a6: { stage: 'employee' },
+      } },
+    }, NOW);
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: 'ned' });
+    const ap = (s.dump() as any).appraisals.bob;
+    expect([ap.a1, ap.a2, ap.a3, ap.a6].map((a: any) => a.lineManagerUid)).toEqual(['ned', 'ned', 'ned', 'ned']);
+    expect(ap.a2.pmUid).toBe('adm');
+    expect(ap.a4.lineManagerUid).toBe('mia');
+    expect(ap.a5.lineManagerUid).toBe('mia');
+    expect(audits(s as any)[0].detail.appraisalsMoved.sort()).toEqual(['a1', 'a2', 'a3', 'a6']);
+    // Clearing the manager clears it on open appraisals too (HR then covers the manager stage).
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: null });
+    expect((s.dump() as any).appraisals.bob.a3.lineManagerUid).toBeUndefined();
+    expect((s.dump() as any).appraisals.bob.a5.lineManagerUid).toBe('mia');
+  });
+  it('setManager moves live leave in teamAway from the old manager to the new one', async () => {
+    // 2027-01-07 Thu, 08 Fri, 09 Sat (not a working day by default)
+    const s = memoryStore({
+      usersPublic: { adm: { firstName: 'A' }, bob: { firstName: 'B', reportingManager: 'mia' }, mia: { firstName: 'M' }, ned: { firstName: 'N' } },
+      leaves: { bob: {
+        l1: { status: 'approved', startDate: '2027-01-07', endDate: '2027-01-09' },
+        l2: { status: 'cancelled', startDate: '2027-01-11', endDate: '2027-01-11' },
+      } },
+      teamAway: { mia: { '2027-01-07': { bob: true, sue: true }, '2027-01-08': { bob: true } } },
+    }, NOW);
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: 'ned' });
+    const away = (s.dump() as any).teamAway;
+    expect(away.mia).toEqual({ '2027-01-07': { sue: true } });
+    expect(away.ned).toEqual({ '2027-01-07': { bob: true }, '2027-01-08': { bob: true } });
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: null });
+    expect((s.dump() as any).teamAway.ned).toBeUndefined();
   });
   it('setManager with an unchanged manager is a quiet no-op (Directory re-sends it)', async () => {
     const s = memoryStore({ usersPublic: { adm: { firstName: 'A' }, bob: { firstName: 'B', reportingManager: 'adm' } } }, NOW);

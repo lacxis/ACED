@@ -121,12 +121,16 @@ describe('invite email', () => {
     const out = await createInvite(r.store, ADMIN, inp, r.opts);
     expect(out.emailed).toBe(true);
     expect(r.sent[0].to).toBe('jane@acedconsulting.com');
-    expect(r.sent[0].html).toContain(out.link.replace(/&/g, '&amp;'));
+    expect(r.sent[0].html).toContain(`/join?i=${out.id}&amp;t=`);
+    // Emailed: the bearer link is not handed back to the admin.
+    expect(out.link).toBeUndefined();
   });
   it('send failure still creates the invite', async () => {
     const r = rig({});
     const out = await createInvite(r.store, ADMIN, inp, { ...r.opts, send: async () => { throw new Error('boom'); } });
     expect(out.emailed).toBe(false);
     expect((r.store.dump() as any).invites[out.id]).toBeTruthy();
+    // Not emailed: the link comes back as the admin's fallback.
+    expect(out.link).toContain(`/join?i=${out.id}&t=`);
   });
 });

@@ -15,7 +15,7 @@ function fakeAuth() {
   const created: string[] = [];
   return { created, createUser: async (email: string, _pw: string, _name: string) => { created.push(email); return `uid${created.length}`; } };
 }
-const parse = (link: string) => { const u = new URL(link); return { id: u.searchParams.get('i')!, token: u.searchParams.get('t')! }; };
+const parse = (link?: string) => { const u = new URL(link ?? ''); return { id: u.searchParams.get('i')!, token: u.searchParams.get('t')! }; };
 
 describe('invite', () => {
   it('admin only', async () => {
@@ -28,7 +28,7 @@ describe('invite', () => {
     const s = memoryStore({}, NOW);
     const { id, link } = await createInvite(s, ADMIN, inp, opts);
     const { token } = parse(link);
-    expect(link.startsWith(`https://x.test/join?i=${id}&t=`)).toBe(true);
+    expect(link!.startsWith(`https://x.test/join?i=${id}&t=`)).toBe(true);
     const row = (s.dump() as any).invites[id];
     expect(row.emailLower).toBe('jane.doe@acedconsulting.com');
     expect(row.expiresAt).toBe(NOW.getTime() + 7 * 86_400_000);
@@ -111,6 +111,35 @@ describe('invite', () => {
     expect((s.dump() as any).usersPublic).toBeUndefined();
     // claim is free again, so a retry with a working auth succeeds
     expect(await acceptInvite(s, fakeAuth(), { ...parse(link), password: 'longenough' })).toEqual({ email: 'jane.doe@acedconsulting.com' });
+  });
+  it('refuses hr or executive in an invite: private roles are granted after joining', async () => {
+    const s = memoryStore({}, NOW);
+    for (const r of [{ hr: true }, { executive: true }, { employee: true, admin: true, hr: true }]) {
+      expect(await code(createInvite(s, ADMIN, { ...inp, roles: r as any }, opts))).toBe('bad_request');
+    }
+    expect((s.dump() as any).invites).toBeUndefined();
+    // false values are fine, admin and manager are fine
+    const ok = await createInvite(s, ADMIN, { ...inp, roles: { admin: true, manager: true, hr: false } as any }, opts);
+    expect((s.dump() as any).invites[ok.id].roles).toEqual({ employee: true, admin: true, manager: true });
+  });
+  it('audits the roles the invite will give', async () => {
+    const s = memoryStore({}, NOW);
+    await createInvite(s, ADMIN, inp, opts);
+    const a = Object.values((s.dump() as any).audit)[0] as any;
+    expect(a.action).toBe('invite.created');
+    expect(a.detail.roles).toEqual({ employee: true, manager: true });
+  });
+  it('returns the link only when the email was not sent', async () => {
+    const sent: string[] = [];
+    const s = memoryStore({}, NOW);
+    const out = await createInvite(s, ADMIN, inp, { ...opts, send: async (m) => { sent.push(m.html); } });
+    expect(out).toEqual({ id: out.id, emailed: true });
+    expect(sent[0]).toContain(`/join?i=${out.id}&amp;t=`);
+    const failed = await createInvite(s, ADMIN, { ...inp, email: 'b@acedconsulting.com' }, { ...opts, send: async () => { throw new Error('down'); } });
+    expect(failed.emailed).toBe(false);
+    expect(failed.link).toContain(`/join?i=${failed.id}&t=`);
+    const r = await importInvites(s, ADMIN, { rows: [{ ...inp, email: 'c@acedconsulting.com' }] }, { ...opts, send: async () => {} });
+    expect(r.results[0]).toEqual({ email: 'c@acedconsulting.com', ok: true, emailed: true });
   });
   it('import makes one invite per row and reports per-row results', async () => {
     const s = memoryStore({}, NOW);

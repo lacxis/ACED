@@ -1,4 +1,5 @@
 import admin from 'firebase-admin';
+import { assertSafeProject } from './env.ts'; // .ts: scripts load this file with plain node
 
 export interface Store {
   get<T>(path: string): Promise<T | null>;
@@ -29,12 +30,16 @@ export function adminStore(db: admin.database.Database, clock: () => Date = () =
 }
 
 let app: admin.app.App | undefined;
-/** Initialise firebase-admin once from env (same vars as admin-import.mjs). */
+/**
+ * Initialise firebase-admin once from env (FIREBASE_SERVICE_ACCOUNT, FIREBASE_DB_URL).
+ * Refuses (throws) when a non-production Netlify context holds the production key.
+ */
 export function getAdminApp(): admin.app.App {
   if (app) return app;
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT not configured');
   const cred = JSON.parse(raw);
+  assertSafeProject(cred?.project_id);
   app = admin.initializeApp({
     credential: admin.credential.cert(cred),
     databaseURL: process.env.FIREBASE_DB_URL || `https://${cred.project_id}-default-rtdb.firebaseio.com`,

@@ -1,6 +1,7 @@
 import type { Store } from './store';
 import type { Caller } from './caller';
 import { ApiError } from './errors';
+import { hasActiveLineManager, type ProfileRow } from '../../src/domain/permissions';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -17,4 +18,19 @@ export async function assertValidManager(
   const row = await store.get<{ archived?: boolean }>(`usersPublic/${managerUid}`);
   if (!row || row.archived === true) throw new ApiError('bad_request');
   return managerUid;
+}
+
+export interface LineManager {
+  /** The stored reportingManager, active or not (teamAway cells live under it). */
+  manager?: string;
+  row: ProfileRow;
+  /** hasActiveLineManager(manager, row): an existing, non-archived profile. */
+  active: boolean;
+}
+
+/** Read a person's line manager and whether that manager is still active. */
+export async function lineManagerOf(store: Store, uid: string): Promise<LineManager> {
+  const manager = (await store.get<string>(`usersPublic/${uid}/reportingManager`)) ?? undefined;
+  const row = manager ? await store.get<{ archived?: boolean }>(`usersPublic/${manager}`) : null;
+  return { manager, row, active: hasActiveLineManager(manager, row) };
 }

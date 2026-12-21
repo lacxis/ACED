@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clocksIn, isHR, seesPrivate, canDecideCorrections, effectiveRoles, seesCompanyWide, isReadOnly, canApproveLeaveFor, myReports, roleLabel } from './permissions';
+import { clocksIn, isHR, seesPrivate, canDecideCorrections, effectiveRoles, seesCompanyWide, isReadOnly, canApproveLeaveFor, myReports, roleLabel, hasActiveLineManager, canDecideEarlyOutFor } from './permissions';
 import type { RoleSet } from '@/types';
 
 const emp: RoleSet = { employee: true };
@@ -98,5 +98,34 @@ describe('effectiveRoles (temporary cover)', () => {
   });
   it('no grants returns roles unchanged', () => {
     expect(effectiveRoles({ employee: true }, undefined, 1000)).toEqual({ employee: true });
+  });
+});
+
+describe('hasActiveLineManager', () => {
+  it('needs a manager uid with an existing, non-archived profile', () => {
+    expect(hasActiveLineManager('m1', { archived: false })).toBe(true);
+    expect(hasActiveLineManager('m1', {})).toBe(true);
+    expect(hasActiveLineManager('m1', { archived: true })).toBe(false);
+    expect(hasActiveLineManager('m1', null)).toBe(false);
+    expect(hasActiveLineManager('m1', undefined)).toBe(false);
+    expect(hasActiveLineManager(undefined, {})).toBe(false);
+    expect(hasActiveLineManager('', {})).toBe(false);
+  });
+});
+
+describe('canDecideEarlyOutFor', () => {
+  const hr = { uid: 'hr1', roles: { hr: true } as RoleSet };
+  const mgr = { uid: 'm1', roles: { manager: true } as RoleSet };
+  it('active line manager decides; HR does not', () => {
+    expect(canDecideEarlyOutFor(mgr, 'u1', 'm1', {})).toBe(true);
+    expect(canDecideEarlyOutFor(hr, 'u1', 'm1', {})).toBe(false);
+  });
+  it('with no active line manager, HR decides', () => {
+    expect(canDecideEarlyOutFor(hr, 'u1', 'm1', { archived: true })).toBe(true);
+    expect(canDecideEarlyOutFor(hr, 'u1', undefined, null)).toBe(true);
+    expect(canDecideEarlyOutFor(mgr, 'u1', 'm1', { archived: true })).toBe(false);
+  });
+  it('never your own request', () => {
+    expect(canDecideEarlyOutFor(hr, 'hr1', undefined, null)).toBe(false);
   });
 });

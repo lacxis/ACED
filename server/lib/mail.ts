@@ -9,7 +9,6 @@ const ESC: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"
 export const esc = (s: unknown): string => String(s ?? '').replace(/[<>&"']/g, (c) => ESC[c]);
 
 const allowedDomain = () => (process.env.ALLOWED_EMAIL_DOMAIN || 'acedconsulting.com').toLowerCase();
-export const siteUrl = () => (process.env.DEPLOY_PRIME_URL || process.env.URL || '').replace(/\/+$/, '');
 
 /** Real sender: Resend over HTTPS. Key comes from the environment, never the repo. */
 export const resendSender: MailSender = async (msg) => {

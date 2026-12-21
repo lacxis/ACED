@@ -4,13 +4,15 @@ import { appraisalEditFlags } from '../src/domain/appraisal';
 import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
-import { sendTemplate, siteUrl, type MailOpts } from './lib/mail';
+import { sendTemplate, type MailOpts } from './lib/mail';
+import { siteUrl } from './lib/env';
+import { lineManagerOf } from './lib/manager';
+import { validDate } from './lib/dates';
 
 export type NotifyInput = { kind: 'leave' | 'correction' | 'earlyout' | 'appraisal'; refUid: string; refId: string };
 export type NotifyResult = { sent: number };
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LIMIT = 20;
 const WINDOW_MS = 3_600_000;
 
@@ -31,12 +33,10 @@ async function hrUids(store: Store): Promise<string[]> {
   return out;
 }
 
+/** The active line manager's uid, or undefined (then HR is asked instead). */
 async function managerOf(store: Store, uid: string): Promise<string | undefined> {
-  const pub = await store.get<Pub>(`usersPublic/${uid}`);
-  const m = pub?.reportingManager;
-  if (!m) return undefined;
-  const row = await store.get<Pub>(`usersPublic/${m}`);
-  return row && row.archived !== true ? m : undefined;
+  const lm = await lineManagerOf(store, uid);
+  return lm.active ? lm.manager : undefined;
 }
 
 async function rateLimit(store: Store, uid: string) {
@@ -57,7 +57,7 @@ export async function notify(store: Store, caller: Caller, input: NotifyInput, o
   if (kind !== 'leave' && kind !== 'correction' && kind !== 'earlyout' && kind !== 'appraisal') throw new ApiError('bad_request');
   const { refUid, refId } = input;
   if (typeof refUid !== 'string' || !ID_RE.test(refUid) || typeof refId !== 'string' || !ID_RE.test(refId)) throw new ApiError('bad_request');
-  if (kind === 'earlyout' && !DATE_RE.test(refId)) throw new ApiError('bad_request');
+  if (kind === 'earlyout' && !validDate(refId)) throw new ApiError('bad_request');
 
   await rateLimit(store, caller.uid);
 

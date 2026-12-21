@@ -1,11 +1,13 @@
 import type { EarlyOut } from '../src/types';
 import { businessDate, businessTime, hmToMinutes } from '../src/domain/time';
-import { isHR } from '../src/domain/permissions';
+import { canDecideEarlyOutFor } from '../src/domain/permissions';
 import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
+import { lineManagerOf } from './lib/manager';
+import { validDate } from './lib/dates';
 
 export type EarlyOutInput =
   | { action: 'request'; reason: string }
@@ -23,7 +25,7 @@ type Stored = Omit<EarlyOut, 'uid' | 'date'>;
 function targetDate(store: Store, d: unknown): string {
   const today = businessDate(store.now());
   if (d === undefined) return today;
-  if (!str(d) || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !(Date.parse(`${d}T12:00:00Z`) >= 0) || new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) !== d || d > today) {
+  if (!validDate(d) || d > today) {
     throw new ApiError('bad_request');
   }
   return d;
@@ -75,11 +77,8 @@ async function decide(store: Store, caller: Caller, inp: Extract<EarlyOutInput, 
   const req = await store.get<Stored>(path);
   if (!req) throw new ApiError('not_found');
 
-  const manager = (await store.get<string>(`usersPublic/${inp.ownerUid}/reportingManager`)) ?? undefined;
-  const managerRow = manager ? await store.get<{ archived?: boolean }>(`usersPublic/${manager}`) : null;
-  const hasLineManager = !!managerRow && managerRow.archived !== true;
-  const allowed = hasLineManager ? manager === caller.uid : isHR(caller.roles);
-  if (!allowed) throw new ApiError('forbidden');
+  const { manager, row } = await lineManagerOf(store, inp.ownerUid);
+  if (!canDecideEarlyOutFor(caller, inp.ownerUid, manager, row)) throw new ApiError('forbidden');
 
   const status = inp.approve ? 'approved' : 'rejected';
   const fields = { status, decidedBy: caller.uid, decidedByName: caller.name, decidedAt: store.now().toISOString() } as const;

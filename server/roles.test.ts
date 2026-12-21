@@ -76,4 +76,14 @@ describe('roles', () => {
   it('unknown user is not_found', async () => {
     expect(await code(roles(seed(), ADMIN, { action: 'revokeCover', uid: 'ghost' }))).toBe('not_found');
   });
+  it('grantCover refuses an archived or missing person (bad_request), writes nothing', async () => {
+    const s = memoryStore({
+      usersPublic: { adm: { firstName: 'A' }, gone: { firstName: 'G', archived: true } },
+      roles: { adm: { employee: true, admin: true } },
+    }, NOW);
+    expect(await code(roles(s, ADMIN, { action: 'grantCover', uid: 'gone', until: NOW.getTime() + DAY }))).toBe('bad_request');
+    expect(await code(roles(s, ADMIN, { action: 'grantCover', uid: 'ghost', until: NOW.getTime() + DAY }))).toBe('bad_request');
+    expect((s.dump() as any).roleGrants).toBeUndefined();
+    expect((s.dump() as any).audit).toBeUndefined();
+  });
 });

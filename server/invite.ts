@@ -6,6 +6,7 @@ import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { assertValidManager } from './lib/manager';
 import { sendTemplate, type MailSender } from './lib/mail';
+import { siteUrl } from './lib/env';
 
 export type InviteInput = {
   email: string; firstName: string; lastName: string; roles: RoleSet;
@@ -23,17 +24,16 @@ interface InviteRow {
 
 const WEEK_MS = 7 * 86_400_000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const ROLE_KEYS = ['employee', 'manager', 'admin', 'executive', 'hr'] as const;
+const ROLE_KEYS = ['employee', 'manager', 'admin'] as const;
 const sha = (s: string) => createHash('sha256').update(s).digest();
 const str = (v: unknown): v is string => typeof v === 'string';
 const clean = (v: unknown, max = 100) => (str(v) ? v.trim().slice(0, max) : '');
 
-const baseUrl = () => (process.env.URL || 'http://localhost:8888').replace(/\/+$/, '');
 const domain = () => (process.env.ALLOWED_EMAIL_DOMAIN || 'acedconsulting.com').toLowerCase();
 
 export async function createInvite(
   store: Store, caller: Caller, input: InviteInput, opts: InviteOpts = {},
-): Promise<{ id: string; link: string; emailed: boolean }> {
+): Promise<{ id: string; link?: string; emailed: boolean }> {
   if (!caller.roles.admin) throw new ApiError('forbidden');
   const email = clean(input?.email, 254).toLowerCase();
   const firstName = clean(input?.firstName);
@@ -43,6 +43,9 @@ export async function createInvite(
 
   const roles: RoleSet = { employee: true };
   const given = (input.roles ?? {}) as Record<string, unknown>;
+  // Private-data roles are never part of an invite: they are granted with roles.set after
+  // the person joins (audited, and an admin cannot give them to themselves there).
+  if (given.hr === true || given.executive === true) throw new ApiError('bad_request');
   for (const k of ROLE_KEYS) if (given[k] === true) roles[k] = true;
 
   const token = randomBytes(32).toString('base64url');
@@ -63,12 +66,13 @@ export async function createInvite(
 
   await store.update({
     [`invites/${id}`]: row,
-    ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email, ...(row.reportingManager ? { reportingManager: row.reportingManager } : {}) }),
+    ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email, roles, ...(row.reportingManager ? { reportingManager: row.reportingManager } : {}) }),
   });
-  const link = `${(opts.baseUrl ?? baseUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}`;
-  // The invite exists either way; the link stays as the admin's fallback if email is unavailable.
+  const link = `${(opts.baseUrl ?? siteUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}`;
+  // The link is a bearer secret: hand it back only when the email could not be sent,
+  // as the admin's fallback. Once emailed, only the invitee holds it.
   const emailed = await sendTemplate(email, 'invite', { name: firstName, link }, { send: opts.send, domain: opts.domain });
-  return { id, link, emailed };
+  return emailed ? { id, emailed } : { id, link, emailed };
 }
 
 export async function acceptInvite(
@@ -135,7 +139,7 @@ export async function importInvites(
     const email = clean((r as InviteInput)?.email, 254).toLowerCase();
     try {
       const out = await createInvite(store, caller, { ...r, roles: { employee: true } }, opts);
-      results.push({ email, ok: true, link: out.link, emailed: out.emailed });
+      results.push({ email, ok: true, emailed: out.emailed, ...(out.link ? { link: out.link } : {}) });
     } catch (e) {
       results.push({ email, ok: false, error: e instanceof ApiError ? e.code : 'server' });
     }

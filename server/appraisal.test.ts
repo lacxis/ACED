@@ -185,3 +185,50 @@ describe('appraisal create', () => {
     expect(await code(appraisal(mkEmpty(), HR, { action: 'create', appraisal: { ...draft, uid: 'ghost' } }))).toBe('not_found');
   });
 });
+
+describe('HR covers a stage whose assignee is archived or missing', () => {
+  const audits = (s: any) => Object.values(s.dump().audit ?? {}) as any[];
+  const adv = (patch: Partial<Appraisal> = {}) => ({ action: 'advance', uid: 'emp', id: 'q4', patch }) as const;
+
+  it('HR acts as project manager when the PM is archived; audited with coveredFor', async () => {
+    const s = mk(appr({ stage: 'pm' }));
+    expect(await code(appraisal(s, HR, adv()))).toBe('stage_mismatch'); // PM active: not HR's turn
+    await s.update({ 'usersPublic/pm/archived': true });
+    const kpis = [{ ...appr().kpis[0], pm: 4 }];
+    expect(await appraisal(s, HR, { action: 'save', uid: 'emp', id: 'q4', patch: { kpis } })).toEqual({ id: 'q4', stage: 'pm' });
+    expect(audits(s)[0]).toMatchObject({ actor: 'hr1', action: 'appraisal.saved', detail: { coveredFor: 'pm', coveredUid: 'pm' } });
+    expect(await appraisal(s, HR, adv({ kpis }))).toEqual({ id: 'q4', stage: 'manager' });
+    expect(stored(s).kpis[0].pm).toBe(4);
+    const a = audits(s).find((x) => x.action === 'appraisal.pm_submitted');
+    expect(a.detail).toMatchObject({ coveredFor: 'pm', coveredUid: 'pm', stage: 'manager' });
+  });
+  it('HR acts as line manager when the manager is deleted or the stage has no manager', async () => {
+    const s = mk(appr({ stage: 'manager' }));
+    await s.update({ 'usersPublic/mgr': null });
+    expect(await appraisal(s, HR, adv({ strengths: ['steady'] }))).toEqual({ id: 'q4', stage: 'hr' });
+    expect(stored(s).strengths).toEqual(['steady']);
+    const s2 = mk(appr({ stage: 'manager', lineManagerUid: undefined }));
+    expect(await appraisal(s2, HR, adv())).toEqual({ id: 'q4', stage: 'hr' });
+    expect(audits(s2)[0].detail.coveredFor).toBe('manager');
+  });
+  it('cover writes only that role\'s fields', async () => {
+    const s = mk(appr({ stage: 'pm' }));
+    await s.update({ 'usersPublic/pm/archived': true });
+    expect(await code(appraisal(s, HR, adv({ strengths: ['x'] })))).toBe('field_not_allowed');
+    expect(await code(appraisal(s, HR, adv({ finalScore: 90 })))).toBe('field_not_allowed');
+  });
+  it('nobody covers their own appraisal, and non-HR never covers', async () => {
+    const s = memoryStore({
+      usersPublic: { hr1: { reportingManager: 'gone' }, gone: { archived: true }, adm: {}, mgr: {} },
+      roles: { hr1: { employee: true, hr: true } },
+      appraisals: { hr1: { q4: appr({ uid: 'hr1', stage: 'manager', lineManagerUid: 'gone' }) } },
+    }, NOW);
+    expect(await code(appraisal(s, HR, { action: 'advance', uid: 'hr1', id: 'q4', patch: {} }))).toBe('stage_mismatch');
+    const s2 = mk(appr({ stage: 'manager' }));
+    await s2.update({ 'usersPublic/mgr/archived': true });
+    for (const who of [ADMIN, EXEC, PM]) {
+      expect(await code(appraisal(s2, who, adv()))).not.toBe('none');
+    }
+    expect(stored(s2).stage).toBe('manager');
+  });
+});

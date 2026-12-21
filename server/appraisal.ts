@@ -2,7 +2,7 @@ import type { Appraisal, AppraisalStage, RoleSet } from '../src/types';
 import { businessDate } from '../src/domain/time';
 import { isHR } from '../src/domain/permissions';
 import {
-  appraisalEditFlags, applyAppraisalPatch, gradeForPercent, nextAppraisalStage,
+  appraisalEditFlags, applyAppraisalPatch, gradeForPercent, hrCoverRole, nextAppraisalStage,
   provisionalScore, qualitativeTemplate, type AppraisalRole,
 } from '../src/domain/appraisal';
 import type { Store } from './lib/store';
@@ -79,13 +79,24 @@ const AUDIT: Record<AppraisalRole, string> = {
   manager: 'appraisal.manager_submitted', hr: 'appraisal.completed',
 };
 
-/** Which role the caller holds for this appraisal at its current stage, or null. */
-function actingRole(cur: Appraisal, caller: Caller, appraiseeIsHr: boolean): AppraisalRole | null {
-  const f = appraisalEditFlags(cur, { uid: caller.uid, isHr: isHR(caller.roles), isExecutive: !!caller.roles.executive }, appraiseeIsHr);
-  if (f.employee) return 'employee';
+/**
+ * Which role the caller holds for this appraisal at its current stage, or null.
+ * `coveredFor` is set when HR acts for a project manager or line manager who is
+ * archived or missing (`assigneeActive` false).
+ */
+function actingRole(
+  cur: Appraisal, caller: Caller, appraiseeIsHr: boolean, assigneeActive: boolean,
+): { role: AppraisalRole; coveredFor?: 'pm' | 'manager' } | null {
+  const actor = { uid: caller.uid, isHr: isHR(caller.roles), isExecutive: !!caller.roles.executive };
+  const f = appraisalEditFlags(cur, actor, appraiseeIsHr);
+  if (f.employee) return { role: 'employee' };
   // Nobody acts as pm, manager or hr on their own appraisal (covers cover grants, self-reporting, HR+executive).
   if (caller.uid === cur.uid) return null;
-  return f.pm ? 'pm' : f.manager ? 'manager' : f.hr ? 'hr' : null;
+  if (f.pm) return { role: 'pm' };
+  if (f.manager) return { role: 'manager' };
+  if (f.hr) return { role: 'hr' };
+  const cover = hrCoverRole(cur, actor, () => assigneeActive);
+  return cover ? { role: cover, coveredFor: cover } : null;
 }
 
 /** Compute the stored result of a save/advance against the live appraisal. */
@@ -114,12 +125,17 @@ async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   const appraiseeIsHr = !!roles?.hr;
   const today = businessDate(store.now());
   const full0: Appraisal = { ...cur0, id: inp.id, uid: inp.uid };
+  // The current stage's assignee (pm or line manager): still an active profile?
+  const assignee = cur0.stage === 'pm' ? cur0.pmUid : cur0.stage === 'manager' ? cur0.lineManagerUid : undefined;
+  const assigneeRow = assignee ? await store.get<{ archived?: boolean }>(`usersPublic/${assignee}`) : null;
+  const assigneeActive = !!assigneeRow && assigneeRow.archived !== true;
 
-  const role = actingRole(full0, caller, appraiseeIsHr);
-  if (!role) {
+  const acting = actingRole(full0, caller, appraiseeIsHr, assigneeActive);
+  if (!acting) {
     const related = [full0.uid, full0.pmUid, full0.lineManagerUid].includes(caller.uid) || isHR(caller.roles) || !!caller.roles.executive;
     throw new ApiError(related ? 'stage_mismatch' : 'forbidden');
   }
+  const { role, coveredFor } = acting;
   compute(full0, role, inp.patch, advance, today); // throws field_not_allowed / bad_request
 
   const stage = cur0.stage;
@@ -130,8 +146,12 @@ async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   });
   if (tx.committed && tx.value === null) throw new ApiError('not_found');
   if (!tx.committed || !tx.value) throw new ApiError('conflict');
+  // HR acting for an archived or missing assignee is always audited, saves included.
+  const cover = coveredFor ? { coveredFor, coveredUid: assignee ?? null } : {};
   if (advance) {
-    await store.update(auditUpdate(store, caller.uid, AUDIT[role], { uid: inp.uid, cycle: inp.id, stage: tx.value.stage }));
+    await store.update(auditUpdate(store, caller.uid, AUDIT[role], { uid: inp.uid, cycle: inp.id, stage: tx.value.stage, ...cover }));
+  } else if (coveredFor) {
+    await store.update(auditUpdate(store, caller.uid, 'appraisal.saved', { uid: inp.uid, cycle: inp.id, stage: tx.value.stage, ...cover }));
   }
   return { id: inp.id, stage: tx.value.stage };
 }

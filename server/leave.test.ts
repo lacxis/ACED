@@ -121,4 +121,16 @@ describe('leave', () => {
     expect(await code(leave(mk(), U, { ...ap, startDate: 'x' }))).toBe('bad_request');
     expect(await code(leave(mk(), U, { action: 'nope' } as any))).toBe('bad_request');
   });
+  it('a malformed calendar date is bad_request, never a server error', async () => {
+    for (const d of ['9999-99-99', '2026-02-30', '2026-00-10']) {
+      expect(await code(leave(mk(), U, { ...ap, startDate: d }))).toBe('bad_request');
+      expect(await code(leave(mk(), U, { ...ap, endDate: d }))).toBe('bad_request');
+    }
+  });
+  it('an archived line manager no longer decides; HR finalizes in one step', async () => {
+    const s = mk();
+    const { id } = await leave(s, U, ap);
+    await s.update({ 'usersPublic/m1/archived': true });
+    expect((await leave(s, HR, { action: 'approve', ownerUid: 'u1', id })).status).toBe('approved');
+  });
 });

@@ -92,6 +92,22 @@ export function canActOnAppraisalNow(
   return f.pm || f.manager || f.hr;
 }
 
+/**
+ * The stage role HR may take over because that stage's assignee (project manager or line
+ * manager) is archived or missing, so the appraisal is not stuck. `isActive(uid)` says
+ * whether a uid has an existing, non-archived profile. Never on your own appraisal.
+ */
+export function hrCoverRole(
+  a: Pick<Appraisal, 'stage' | 'uid' | 'pmUid' | 'lineManagerUid'>,
+  actor: AppraisalActor,
+  isActive: (uid: string | undefined) => boolean,
+): 'pm' | 'manager' | null {
+  if (!actor.isHr || actor.uid === a.uid) return null;
+  if (a.stage === 'pm' && !isActive(a.pmUid)) return 'pm';
+  if (a.stage === 'manager' && !isActive(a.lineManagerUid)) return 'manager';
+  return null;
+}
+
 /** The stage an appraisal advances to on submit, skipping stages with no assignee. */
 export function nextAppraisalStage(
   stage: AppraisalStage,

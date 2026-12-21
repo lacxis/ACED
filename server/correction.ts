@@ -5,6 +5,7 @@ import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
+import { validDate } from './lib/dates';
 
 export type CorrectionInput =
   | { action: 'request'; date: string; clockIn?: string | null; clockOut?: string | null; workLocation?: WorkLocation; reason: string }
@@ -14,14 +15,11 @@ export type CorrectionInput =
 type Stored = CorrectionRequest & { applying?: boolean };
 export type CorrectionResult = { id: string; status: CorrectionRequest['status'] };
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_REASON = 300;
 const LOCATIONS: WorkLocation[] = ['office', 'home', 'client_site'];
 const str = (v: unknown): v is string => typeof v === 'string';
-const validDate = (d: unknown): d is string =>
-  str(d) && DATE_RE.test(d) && Number.isFinite(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
 
 export async function correction(store: Store, caller: Caller, input: CorrectionInput): Promise<CorrectionResult> {
   const a = input as { action?: string };

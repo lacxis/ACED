@@ -88,3 +88,27 @@ export function roleLabel(roles: RoleSet): string {
   const held = order.filter((r) => roles[r]);
   return held.length ? held.map((r) => names[r]).join(' · ') : 'Employee';
 }
+
+/** The part of a profile row that decides whether someone still counts. */
+export type ProfileRow = { archived?: boolean } | null | undefined;
+
+/**
+ * True when `managerUid` names a line manager who still has an active (existing, not
+ * archived) profile. One rule for the leave screen and the leave, early-out and notify
+ * functions: with no active line manager, HR decides instead.
+ */
+export function hasActiveLineManager(managerUid: string | null | undefined, managerRow: ProfileRow): boolean {
+  return !!managerUid && !!managerRow && managerRow.archived !== true;
+}
+
+/**
+ * May `me` decide this person's early clock-out request? Their active line manager
+ * decides; with none, HR does. Never your own request.
+ */
+export function canDecideEarlyOutFor(
+  me: { uid: string; roles: RoleSet }, ownerUid: string,
+  managerUid: string | null | undefined, managerRow: ProfileRow,
+): boolean {
+  if (ownerUid === me.uid) return false;
+  return hasActiveLineManager(managerUid, managerRow) ? managerUid === me.uid : isHR(me.roles);
+}

@@ -1,8 +1,11 @@
-import type { Store } from './lib/store';
+import type { Appraisal, LeaveRequest } from '../src/types';
+import { isWorkingDay } from '../src/domain/schedule';
+import { getAdminApp, type Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { assertValidManager } from './lib/manager';
+import { loadSettings } from './lib/settings';
 
 export type AdminInput =
   | { action: 'archive'; uid: string; archived: boolean }
@@ -13,13 +16,40 @@ export type AdminInput =
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_KEYS = 50;
 const MAX_DAYS = 366;
+/** Leave that still marks someone as away (same set the privacy backfill indexes). */
+const LIVE_LEAVE = ['pending', 'manager_approved', 'approved'];
+/** Appraisal stages still waiting on (or before) the line manager. */
+const OPEN_FOR_MANAGER = ['employee', 'pm', 'manager'];
+
+/** Seam over Firebase Auth for archive/restore. Injected in tests. */
+export interface AdminAuth {
+  /** Disable (or re-enable) the login. A login that no longer exists is not an error. */
+  setDisabled(uid: string, disabled: boolean): Promise<void>;
+  /** Sign the person out everywhere (refresh tokens stop working). */
+  revokeTokens(uid: string): Promise<void>;
+}
+
+const notFound = (e: unknown) => (e as { code?: string })?.code === 'auth/user-not-found';
+export const firebaseAdminAuth: AdminAuth = {
+  async setDisabled(uid, disabled) {
+    try { await getAdminApp().auth().updateUser(uid, { disabled }); } catch (e) { if (!notFound(e)) throw e; }
+  },
+  async revokeTokens(uid) {
+    try { await getAdminApp().auth().revokeRefreshTokens(uid); } catch (e) { if (!notFound(e)) throw e; }
+  },
+};
+
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * Admin-only housekeeping that used to be written straight from the browser.
+ * Archiving also disables the login and signs the person out; restoring re-enables it.
  * Deleting an employee removes their profile and roles (and any HR cover grant);
  * the Firebase login account is not touched (it never was).
  */
-export async function admin(store: Store, caller: Caller, input: AdminInput): Promise<{ ok: true }> {
+export async function admin(
+  store: Store, caller: Caller, input: AdminInput, auth: AdminAuth = firebaseAdminAuth,
+): Promise<{ ok: true }> {
   if (!caller.roles.admin) throw new ApiError('forbidden');
   const a = input as { action?: string; uid?: unknown };
   if (typeof a?.uid !== 'string' || !ID_RE.test(a.uid)) throw new ApiError('bad_request');
@@ -30,6 +60,9 @@ export async function admin(store: Store, caller: Caller, input: AdminInput): Pr
     if (typeof archived !== 'boolean') throw new ApiError('bad_request');
     if (uid === caller.uid) throw new ApiError('bad_request');
     if (!(await store.get(`usersPublic/${uid}`))) throw new ApiError('not_found');
+    // Login first: if Auth fails nothing is written and the admin can simply retry.
+    await auth.setDisabled(uid, archived);
+    if (archived) await auth.revokeTokens(uid);
     await store.update({
       [`usersPublic/${uid}/archived`]: archived ? true : null,
       ...auditUpdate(store, caller.uid, archived ? 'employee.archived' : 'employee.restored', { uid }),
@@ -58,10 +91,34 @@ export async function admin(store: Store, caller: Caller, input: AdminInput): Pr
     if (m !== null) {
       await assertValidManager(store, caller, m, uid);
     }
-    await store.update({
-      [`usersPublic/${uid}/reportingManager`]: m,
-      ...auditUpdate(store, caller.uid, 'employee.managerSet', { uid, managerUid: m }),
-    });
+    const old = row.reportingManager ?? null;
+    const [appraisals, leaves, settings] = await Promise.all([
+      store.get<Record<string, Appraisal>>(`appraisals/${uid}`),
+      store.get<Record<string, LeaveRequest>>(`leaves/${uid}`),
+      loadSettings(store),
+    ]);
+    const updates: Record<string, unknown> = { [`usersPublic/${uid}/reportingManager`]: m };
+    // Open appraisals follow the new line manager (complete and HR-stage ones keep their history).
+    const moved: string[] = [];
+    for (const [id, a] of Object.entries(appraisals ?? {})) {
+      if (!a || !OPEN_FOR_MANAGER.includes(a.stage) || (a.lineManagerUid ?? null) === m) continue;
+      updates[`appraisals/${uid}/${id}/lineManagerUid`] = m;
+      moved.push(id);
+    }
+    // Live leave moves from the old manager's team-away index to the new one's.
+    const away: Record<string, true | null> = {};
+    for (const l of Object.values(leaves ?? {})) {
+      if (!l || !LIVE_LEAVE.includes(l.status) || typeof l.startDate !== 'string' || typeof l.endDate !== 'string') continue;
+      for (let d = l.startDate, n = 0; d <= l.endDate && n <= MAX_DAYS; d = addDays(d, 1), n++) {
+        if (old) away[`teamAway/${old}/${d}/${uid}`] = null;
+        if (m && isWorkingDay(d, settings)) away[`teamAway/${m}/${d}/${uid}`] = true;
+      }
+    }
+    Object.assign(updates, away);
+    Object.assign(updates, auditUpdate(store, caller.uid, 'employee.managerSet', {
+      uid, managerUid: m, ...(moved.length ? { appraisalsMoved: moved } : {}),
+    }));
+    await store.update(updates);
     return { ok: true };
   }
 
