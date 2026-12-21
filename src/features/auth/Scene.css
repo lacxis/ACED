@@ -1,0 +1,49 @@
+.scn { min-height: 100dvh; padding: var(--s4); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s4); color: var(--ink); line-height: 1.5; }
+.scn h1 { font-family: var(--fd); font-weight: var(--dispW); font-size: 1.4rem; line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+.scn small { font-size: .86rem; color: var(--ink2); }
+.scn__logo { justify-self: start; }
+.scn__in { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-content: start; width: 100%; max-width: 1000px; margin: 0 auto; }
+.scn__form { width: 100%; max-width: 400px; margin: 0 auto; }
+.scn__form > :is(p, form > p) { margin-top: var(--s2); }
+.scn__form .ui-btn { width: 100%; min-height: 48px; margin-top: var(--s4); }
+.scn__form .ui-btn + .ui-btn { margin-top: var(--s2); }
+.scn__dial { position: relative; width: 190px; margin: 0 auto; }
+.scn__dial svg { display: block; width: 100%; overflow: visible; }
+.scn__mid { position: absolute; inset: 0; display: grid; place-content: center; padding: 20%; text-align: center; }
+.scn__mid b { font-family: var(--fd); font-weight: var(--dispW); font-size: 1.7rem; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.scn__arc { fill: none; stroke: var(--track); stroke-width: var(--ring-fill-w, 12); stroke-linecap: var(--ring-cap, round); }
+.scn__arc.is-done { stroke: var(--acc); }
+.scn__arc.is-now { stroke: var(--ink); }
+.scn__tick { stroke: var(--ink2); stroke-width: 1; opacity: .5; }
+
+.scn__fld { margin-top: var(--s3); }
+.scn__fld label { display: block; font-weight: 700; font-size: .9rem; }
+.scn__fld > div { display: flex; align-items: center; gap: var(--s1); margin-top: 4px; border: 1px solid var(--ink2); border-radius: var(--r2); background: var(--bg); }
+.scn__fld input { flex: 1; min-width: 0; min-height: 50px; padding: 0 var(--s3); border: 0; border-radius: inherit; background: none; color: var(--ink); font: 500 1rem var(--fb); outline: 0; }
+.scn__fld > div:has(input:focus-visible) { outline: 3px solid var(--acc); outline-offset: 1px; }
+.scn__fld.is-bad > div { border: 2px solid var(--bad); }
+.scn__fld p { margin-top: 4px; font-size: .9rem; font-weight: 600; }
+.scn__fld p.is-bad { border-left: 3px solid var(--bad); padding-left: var(--s2); }
+.scn__link { min-height: 44px; padding: 0 var(--s3); border: 0; background: none; color: var(--ink); font: 700 .92rem var(--fb); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.scn__link:disabled { color: var(--ink2); text-decoration: none; cursor: default; }
+.scn__link:focus-visible { outline: 3px solid var(--acc); outline-offset: -2px; border-radius: var(--r2); }
+.scn__ctr { text-align: center; }
+.scn__note { margin-top: var(--s3); padding: var(--s3); border: 1px solid var(--acc); border-radius: var(--r2); font-size: .92rem; }
+.scn__note b, .scn__who :is(b, small) { display: block; }
+.scn__who { display: grid; gap: 2px; margin-top: var(--s4); padding: 2px 0 2px var(--s3); border-left: 3px solid var(--acc); overflow-wrap: anywhere; }
+.scn__seg { display: flex; gap: 2px; margin-top: var(--s4); padding: 3px; border: 1px solid var(--line); border-radius: calc(var(--r2) + 2px); }
+.scn__seg button { flex: 1; min-height: 44px; border: 0; border-radius: var(--r2); background: none; color: var(--ink2); font: 700 .9rem var(--fb); cursor: pointer; }
+.scn__seg button[aria-pressed="true"] { background: var(--panel2); color: var(--ink); box-shadow: inset 0 -2px 0 var(--acc); }
+.scn__seg button:focus-visible { outline: 3px solid var(--acc); }
+.scn__steps { list-style: none; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s3); }
+.scn__steps li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--s3); align-items: center; }
+.scn__steps svg { width: 48px; height: 48px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel2); stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (min-width: 760px) {
+  .scn { padding: var(--s5); }
+  .scn__in { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; align-items: center; }
+  .scn h1 { font-size: 1.7rem; }
+  .scn__dial { width: min(100%, 330px); }
+  .scn__mid b { font-size: 2.6rem; }
+}
+.scn__of { font-size: .5em; }
+.scn__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

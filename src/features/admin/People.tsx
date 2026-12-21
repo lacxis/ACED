@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { Employee } from '@/types';
 import { fmtDay } from '@/domain/dates';
 import { businessDate } from '@/domain/time';
@@ -16,7 +17,7 @@ const dayOf = (ms: number) => fmtDay(businessDate(new Date(ms)));
 
 export function People({ me, staff }: { me: Employee; staff: Employee[] }) {
   const [view, setView] = useState<'list' | 'tree'>('list');
-  const [filter, setFilter] = useState<'all' | 'inv' | 'none' | 'gone'>('all');
+  const [filter, setFilter] = useState<'all' | 'inv' | 'none' | 'gone'>(useSearchParams()[0].get('show') === 'invited' ? 'inv' : 'all');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState('');
   const [inviting, setInviting] = useState<'' | 'one' | 'many'>('');
@@ -33,6 +34,7 @@ export function People({ me, staff }: { me: Employee; staff: Employee[] }) {
   const find = q.trim().toLowerCase();
   const list = (filter === 'gone' ? gone : filter === 'none' ? none : live).filter((p) => !find || `${full(p)} ${p.position} ${p.department} ${accessOf(p).join(' ')}`.toLowerCase().includes(find));
   const manages = (uid: string) => live.filter((p) => p.reportingManager === uid).length;
+  const asking = (invites ?? []).filter((i) => i.askedAt);
   const sent = () => { void load(); setFilter('inv'); setView('list'); };
 
   return (
@@ -43,6 +45,7 @@ export function People({ me, staff }: { me: Employee; staff: Employee[] }) {
       </header>
       {inviting === 'one' && <InviteOne me={me} staff={staff} onClose={() => setInviting('')} onSent={sent} />}
       {inviting === 'many' && <InviteMany onClose={() => setInviting('')} onSent={sent} />}
+      {asking.length > 0 && filter !== 'inv' && <p className="adm__ask"><b>{asking.map((i) => `${i.firstName} ${i.lastName}`).join(', ')}</b> asked for a new link. <button type="button" className="adm__link" onClick={() => { setView('list'); setFilter('inv'); }}>See invitations</button></p>}
       <Pick label="View" value={view} onChange={setView} options={[['list', 'List'], ['tree', 'Reporting lines']]} />
       {view === 'tree' ? <Lines staff={live} onPick={(p) => { setView('list'); setFilter('all'); setQ(full(p)); setOpen(p.uid); }} /> : (
         <>
@@ -100,7 +103,7 @@ function Invited({ invites, staff, onChanged }: { invites: PendingInvite[]; staf
           return (
             <li key={i.id} className="adm__row">
               <span><b>{i.firstName} {i.lastName}</b><small>{i.email}{boss ? `, reports to ${full(boss)}` : ''}</small></span>
-              <span><i className={`adm__chip ${old ? 'is-bad' : ''}`}>{old ? 'Expired' : 'Expires'} {dayOf(i.expiresAt)}</i></span>
+              <span><i className={`adm__chip ${old ? 'is-bad' : ''}`}>{old ? 'Expired' : 'Expires'} {dayOf(i.expiresAt)}</i>{i.askedAt && <> <i className="adm__chip is-warn">Asked for a new link</i></>}</span>
               <span className="adm__acts">
                 <Button variant="ghost" disabled={!!busy} busy={busy === `c${i.id}`} onClick={async () => { if (await act(`c${i.id}`, () => cancelInvite(i.id), 'Invitation cancelled. The link no longer works.')) await onChanged(); }}>Cancel<span className="adm__sr"> {i.firstName}’s invitation</span></Button>
                 <Button variant="ghost" disabled={!!busy} busy={busy === `r${i.id}`} onClick={() => void resend(i)}>Send again<span className="adm__sr"> to {i.firstName}</span></Button>

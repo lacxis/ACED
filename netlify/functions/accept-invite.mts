@@ -1,6 +1,6 @@
 import { handle } from '../../server/lib/handler';
 import { getAdminApp } from '../../server/lib/store';
-import { acceptInvite } from '../../server/invite';
+import { join, type JoinInput } from '../../server/join';
 
 const auth = {
   async createUser(email: string, password: string, displayName: string) {
@@ -8,7 +8,5 @@ const auth = {
   },
 };
 
-export default handle(
-  (store, _caller, input: { id: string; token: string; password: string }) => acceptInvite(store, auth, input),
-  { anonymous: true },
-);
+/** Anonymous: whoever holds an invitation link. The link's secret is checked for every action. */
+export default handle((store, _caller, input: JoinInput) => join(store, auth, input), { anonymous: true });

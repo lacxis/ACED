@@ -31,21 +31,26 @@ interface AuthState {
 }
 const Ctx = createContext<AuthState | null>(null);
 
-/** Firebase auth error codes → plain English. */
-function friendly(err: unknown): string {
-  const code = (err as { code?: string })?.code ?? '';
-  switch (code) {
-    case 'auth/invalid-email': return 'That email address looks wrong.';
-    case 'auth/user-not-found':
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password': return 'Email or password is incorrect.';
-    case 'auth/email-already-in-use': return 'An account with this email already exists — sign in instead.';
-    case 'auth/weak-password': return 'Password must be at least 6 characters.';
-    case 'auth/too-many-requests': return 'Too many attempts. Wait a moment and try again.';
-    case 'auth/network-request-failed': return 'Network problem — check your connection.';
-    default: return 'Something went wrong. Please try again.';
+/** Why a sign-in or reset didn't work, so the screen can answer each in its own place. */
+export type AuthErrorKind = 'wrong' | 'email' | 'offline' | 'closed' | 'other';
+export class AuthError extends Error {
+  kind: AuthErrorKind;
+  constructor(code: string) {
+    const [kind, message] = REASONS[code] ?? ['other', 'Something went wrong. Try again.'];
+    super(message);
+    this.name = 'AuthError';
+    this.kind = kind;
   }
 }
+const WRONG: [AuthErrorKind, string] = ['wrong', 'That email and password don’t match. Check both, or reset your password.'];
+const REASONS: Record<string, [AuthErrorKind, string]> = {
+  'auth/invalid-email': ['email', 'That doesn’t look like an email address.'],
+  'auth/user-not-found': WRONG, 'auth/invalid-credential': WRONG, 'auth/invalid-login-credentials': WRONG, 'auth/wrong-password': WRONG,
+  'auth/user-disabled': ['closed', 'This account is closed.'],
+  'auth/too-many-requests': ['other', 'Too many tries. Wait a few minutes, or reset your password.'],
+  'auth/network-request-failed': ['offline', 'No internet connection.'],
+};
+const codeOf = (err: unknown) => (err as { code?: string })?.code ?? '';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [fbUser, setFbUser] = useState<{ uid: string; email: string | null } | null>(null);
@@ -116,12 +121,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signIn(email: string, password: string) {
     try { await signInWithEmailAndPassword(auth, email.trim(), password); }
-    catch (err) { throw new Error(friendly(err)); }
+    catch (err) { throw new AuthError(codeOf(err)); }
   }
 
   async function resetPassword(email: string) {
     try { await sendPasswordResetEmail(auth, email.trim()); }
-    catch (err) { throw new Error(friendly(err)); }
+    // Never say whether an address has an account.
+    catch (err) { if (codeOf(err) !== 'auth/user-not-found') throw new AuthError(codeOf(err)); }
   }
 
   /** On a shared phone a queued clock only goes out as its owner: warn before leaving it behind. */

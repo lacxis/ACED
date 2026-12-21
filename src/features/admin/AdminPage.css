@@ -105,3 +105,4 @@ button.adm__row { cursor: pointer; }
 }
 .adm .ui-card .adm__rows { margin-top: var(--s3); }
 .adm__three > .ui-btn { justify-self: start; }
+.adm__ask { margin-bottom: var(--s3); }

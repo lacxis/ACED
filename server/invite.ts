@@ -7,6 +7,8 @@ import { auditUpdate } from './lib/audit';
 import { assertValidManager } from './lib/manager';
 import { sendTemplate, type MailSender } from './lib/mail';
 import { siteUrl } from './lib/env';
+import { fmtDay } from '../src/domain/dates';
+import { businessDate } from '../src/domain/time';
 
 export type InviteInput = {
   email: string; firstName: string; lastName: string; roles: RoleSet;
@@ -20,6 +22,7 @@ interface InviteRow {
   emailLower: string; firstName: string; lastName: string; roles: RoleSet;
   reportingManager?: string; department?: string; position?: string; gender?: 'male' | 'female';
   tokenHash: string; expiresAt: number; createdBy: string; usedAt?: number;
+  /** When the person asked for a new link (see join.ts). */ askedAt?: number;
 }
 
 const WEEK_MS = 7 * 86_400_000;
@@ -72,10 +75,10 @@ export async function createInvite(
     ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email, roles, ...(row.reportingManager ? { reportingManager: row.reportingManager } : {}) }),
   });
   opts.taken?.set(email, 'already_invited');
-  return sendLink(id, token, email, firstName, opts);
+  return sendLink(store, caller, id, token, email, firstName, opts);
 }
 
-export interface PendingInvite { id: string; email: string; firstName: string; lastName: string; reportingManager?: string; expiresAt: number }
+export interface PendingInvite { id: string; email: string; firstName: string; lastName: string; reportingManager?: string; expiresAt: number; /** They asked for a new link. */ askedAt?: number }
 export type InviteActionInput =
   | (InviteInput & { action?: undefined })
   | { action: 'list' }
@@ -88,8 +91,8 @@ export async function invite(store: Store, caller: Caller, input: InviteActionIn
   if (input.action === 'list') {
     const all = (await store.get<Record<string, InviteRow>>('invites')) ?? {};
     const invites: PendingInvite[] = Object.entries(all).filter(([, r]) => r?.tokenHash && !r.usedAt).map(([id, r]) => ({
-      id, email: r.emailLower, firstName: r.firstName, lastName: r.lastName, expiresAt: r.expiresAt, ...(r.reportingManager ? { reportingManager: r.reportingManager } : {}),
-    })).sort((a, b) => b.expiresAt - a.expiresAt);
+      id, email: r.emailLower, firstName: r.firstName, lastName: r.lastName, expiresAt: r.expiresAt, ...(r.reportingManager ? { reportingManager: r.reportingManager } : {}), ...(r.askedAt ? { askedAt: r.askedAt } : {}),
+    })).sort((a, b) => Number(!!b.askedAt) - Number(!!a.askedAt) || b.expiresAt - a.expiresAt);
     return { invites };
   }
   if (input.action !== 'cancel' && input.action !== 'resend') throw new ApiError('bad_request');
@@ -104,15 +107,16 @@ export async function invite(store: Store, caller: Caller, input: InviteActionIn
   await store.update({
     [`invites/${input.id}/tokenHash`]: sha(token).toString('hex'), // the old link stops working
     [`invites/${input.id}/expiresAt`]: store.now().getTime() + WEEK_MS,
+    [`invites/${input.id}/askedAt`]: null,
     ...auditUpdate(store, caller.uid, 'invite.resent', { inviteId: input.id, email: row.emailLower }),
   });
-  return sendLink(input.id, token, row.emailLower, row.firstName, opts);
+  return sendLink(store, caller, input.id, token, row.emailLower, row.firstName, opts);
 }
 
 /** The link is a bearer secret: it comes back only when the email could not be sent, for the admin to pass on. */
-async function sendLink(id: string, token: string, email: string, firstName: string, opts: InviteOpts): Promise<{ id: string; link?: string; emailed: boolean }> {
+async function sendLink(store: Store, caller: Caller, id: string, token: string, email: string, firstName: string, opts: InviteOpts): Promise<{ id: string; link?: string; emailed: boolean }> {
   const link = `${(opts.baseUrl ?? siteUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}`;
-  const emailed = await sendTemplate(email, 'invite', { name: firstName, link }, { send: opts.send, domain: opts.domain });
+  const emailed = await sendTemplate(email, 'invite', { name: firstName, link, inviter: caller.name, until: fmtDay(businessDate(new Date(store.now().getTime() + WEEK_MS))) }, { send: opts.send, domain: opts.domain });
   return emailed ? { id, emailed } : { id, link, emailed };
 }
 

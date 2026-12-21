@@ -2,7 +2,7 @@ export interface MailMessage { from: string; to: string; subject: string; html: 
 /** Sends one message; throws on failure. Injected in tests so nothing touches the network. */
 export type MailSender = (msg: MailMessage) => Promise<void>;
 
-export type Template = 'invite' | 'request';
+export type Template = 'invite' | 'request' | 'newLink';
 export interface MailOpts { send?: MailSender; domain?: string; baseUrl?: string }
 
 const ESC: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' };
@@ -30,19 +30,35 @@ function shell(title: string, intro: string, detail: string, link: string, cta: 
       <h2 style="margin:0 0 6px;font-size:18px;color:#0b1b4d">${esc(title)}</h2>
       <p style="margin:0 0 14px;color:#444;font-size:14px">${esc(intro)}</p>
       ${detail ? `<div style="background:#f5f6fa;border-radius:10px;padding:12px 14px;font-size:14px;color:#222;margin-bottom:18px">${esc(detail)}</div>` : ''}
-      <a href="${esc(link)}" style="display:inline-block;background:#f07a1a;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:11px">${esc(cta)} &rarr;</a>
-      <p style="margin:18px 0 0;color:#8a90a2;font-size:12px">${esc(foot)} ${esc(link)}</p>
+      <a href="${esc(link)}" style="display:inline-block;background:#b94c06;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 20px;border-radius:11px">${esc(cta)} &rarr;</a>
+      <p style="margin:18px 0 0;color:#4a5066;font-size:13px">${esc(foot)} ${esc(link)}</p>
     </div>
   </div>`;
 }
 
+/** The first thing a new person sees of ACED. Plain tables-free HTML that reads well with pictures blocked. */
+function inviteHtml(v: Record<string, string>): string {
+  const first = (v.inviter || '').split(' ')[0];
+  const p = (t: string) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:#1f2433">${t}</p>`;
+  return `
+  <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #d9dce6;border-radius:14px;padding:24px 22px">
+    <img src="${esc(new URL('/logo.png', v.link).href)}" alt="ACED" height="34" style="height:34px;width:auto;display:block;margin:0 0 16px">
+    <h1 style="margin:0 0 14px;font-size:23px;line-height:1.2;color:#0b1b4d">Welcome, ${esc(v.name || 'there')}</h1>
+    ${p(`${esc(v.inviter || 'Your admin')} has set up your ACED account. You’ll use it to clock in, ask for leave and see your appraisals.`)}
+    ${p('It takes about two minutes. <b>Open this on your phone if you can.</b>')}
+    <a href="${esc(v.link)}" style="display:inline-block;margin:4px 0 18px;background:#b94c06;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 22px;border-radius:12px">Set up my account</a>
+    <p style="margin:0 0 10px;font-size:14px;line-height:1.5;color:#4a5066">This link is only for you. It works once, until ${esc(v.until || 'a week from now')}. Not expecting this? Ignore it, or ask ${esc(first || 'your admin')}.</p>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#4a5066;word-break:break-all">Button not working? Open ${esc(v.link)}</p>
+  </div>`;
+}
+
 export function render(template: Template, vars: Record<string, string>): { subject: string; html: string } {
-  if (template === 'invite') {
-    const name = vars.name || 'there';
+  if (template === 'invite') return { subject: 'You’re invited to ACED Attendance', html: inviteHtml(vars) };
+  if (template === 'newLink') {
     return {
-      subject: 'You are invited to ACED Attendance',
-      html: shell('Welcome to ACED Attendance', `Hi ${name}, you have been invited to join ACED Attendance. This link works once and expires in 7 days.`,
-        '', vars.link, 'Set up my account', 'If the button does not work, open:'),
+      subject: `${vars.name} asked for a new link`,
+      html: shell(`${vars.name} asked for a new link`, 'Their invitation expired before they used it. Send a new one from the People screen; it only goes to the address you invited.',
+        '', vars.link, 'Open People', 'If the button does not work, open:'),
     };
   }
   return {
