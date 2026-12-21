@@ -4,12 +4,14 @@ import { businessDate, businessTime, fmt12, fmt12s, durationLabel, nowParts, hmT
 import { scheduledLocation, isWfhDay, isWorkingDay, isHoliday, holidayName } from '@/domain/schedule';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { approvedLeaveDates } from '@/domain/reports';
-import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
+import { useRecord, useSettingsState, useClients, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { getPosition, evaluateGeofence, type Position } from '@/domain/geo';
 import { ServerError } from '@/services/api';
 import { QUEUED, hasPendingClock, queueClock, retryQueuedClock, subscribeClockQueue, type Outcome } from '@/data/clockQueue';
+import { useConnection } from '@/data/connection';
+import { readToday, saveToday } from '@/data/offlineCache';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
 const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
@@ -30,6 +32,8 @@ function workingDaysInRange(from: string, to: string, s: AttendanceSettings): st
   return out;
 }
 const isOffline = (e: unknown) => e instanceof ServerError && e.code === 'offline';
+const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+const QUEUED_TEXTS = new Set<string>(Object.values(QUEUED));
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const mmss = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
 
@@ -61,10 +65,17 @@ function Timeline({ settings, nowMin, clockInMin }: { settings: AttendanceSettin
 
 export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   const uid = me.uid;
-  const settings = useSettings();
+  const { settings, known: settingsKnown } = useSettingsState();
   const clients = useClients();
   const today = businessDate();
-  const { rec, loading } = useRecord(uid, today);
+  const liveRec = useRecord(uid, today);
+  const connection = useConnection();
+  // Keep today's record on the device; offline, before the database answers, show that copy
+  // (nothing cached: show Clock In — the queue and the server handle a duplicate).
+  useEffect(() => { if (!liveRec.loading) saveToday(uid, today, liveRec.rec); }, [uid, today, liveRec.loading, liveRec.rec]);
+  const offlineStart = liveRec.loading && connection === 'offline';
+  const rec = offlineStart ? readToday(uid, today)?.rec ?? null : liveRec.rec;
+  const loading = liveRec.loading && !offlineStart;
   const earlyOut = useMyEarlyOut(uid, today);
   const { leaves } = useMyLeaves(uid);
   const onLeave = approvedLeaveDates(leaves, today, today, settings).has(today);
@@ -88,12 +99,14 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
     const refresh = () => {
       void Promise.all([hasPendingClock(uid, 'in'), hasPendingClock(uid, 'out')])
         .then(([i, o]) => { if (live) setQueued({ in: i, out: o }); });
+      setOkMsg((m) => (QUEUED_TEXTS.has(m) ? '' : m)); // the queue changed: an old "saved" line no longer holds
     };
     refresh();
     const unsub = subscribeClockQueue(refresh);
     return () => { live = false; unsub(); };
   }, [uid]);
-  const show = (o: Outcome) => (o.tone === 'error' ? setError(o.msg) : setOkMsg(o.msg));
+  // "Saved, will be sent" is shown from the queue state itself (so it goes when the queue is sent), never as okMsg.
+  const show = (o: Outcome) => (o.tone === 'error' ? setError(o.msg) : QUEUED_TEXTS.has(o.msg) ? undefined : setOkMsg(o.msg));
   const queuedMsg = queued.in ? QUEUED.in : queued.out ? QUEUED.out : '';
 
   const workingToday = isWorkingDay(today, settings);
@@ -132,7 +145,11 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
           setError(`You appear to be about ${distance} m from ${gf.label || 'the office'} (limit ${gf.radiusM} m). Office clock-in is only allowed on site.`);
           setBusy(false); return;
         }
+      } else if (!settingsKnown) {
+        // Settings never loaded on this device: the geofence may be on, so send a position if one can be had.
+        try { position = await getPosition(); } catch { /* the server decides */ }
       }
+      if (browserOffline()) { show(await queueClock(uid, 'in', { location: 'office', ...(position ? { position } : {}) })); return; }
       await api.clockIn(uid, today, businessTime(), 'office', undefined, position);
     } catch (e) {
       if (!isOffline(e)) { setError('Could not clock in. Try again.'); return; }
@@ -141,6 +158,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   }
   const doClockOut = () => wrap(async () => {
     if (await hasPendingClock(uid, 'out')) { show(await retryQueuedClock(uid, 'out')); return; }
+    if (browserOffline()) { show(await queueClock(uid, 'out', {})); return; }
     try { await api.clockOut(uid, today, businessTime()); }
     catch (e) {
       if (!isOffline(e)) throw e;

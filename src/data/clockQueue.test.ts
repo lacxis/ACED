@@ -21,6 +21,7 @@ function memoryStorage(): Storage {
 
 let q: QueueModule;
 let ServerError: ApiModule['ServerError'];
+const nextMs = () => new Promise((r) => setTimeout(r, 2));
 const ok = () => vi.fn(async () => ({ date: '2026-12-21', time: '07:58', flagged: false }));
 
 beforeEach(async () => {
@@ -72,6 +73,7 @@ describe('clock queue', () => {
 
   it('offline error keeps item', async () => {
     await q.enqueueClock('uA', 'in', { location: 'office' });
+    await nextMs(); // a later device time, so the order is not left to the id tie-break
     await q.enqueueClock('uA', 'out', {});
     const send = vi.fn(async () => { throw new ServerError('offline'); });
     const r = await q.flushClockQueue('uA', send);
@@ -94,6 +96,7 @@ describe('clock queue', () => {
 
   it('server error keeps item and counts a try', async () => {
     await q.enqueueClock('uA', 'in', { location: 'office' });
+    await nextMs(); // a later device time, so the order is not left to the id tie-break
     await q.enqueueClock('uA', 'out', {});
     const send = vi.fn(async () => { throw new ServerError('server'); });
     const r = await q.flushClockQueue('uA', send);
@@ -171,6 +174,27 @@ describe('clock queue', () => {
     window.dispatchEvent(new Event('online'));
     await new Promise((r) => setTimeout(r, 30));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("on start, other people's past-day items lose their position but are kept", async () => {
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2025-03-05T09:00:00Z'));
+    const oldB = await q.enqueueClock('uB', 'in', { location: 'office', position: { lat: 6.5, lng: 3.3 } });
+    const oldA = await q.enqueueClock('uA', 'in', { location: 'office', position: { lat: 6.6, lng: 3.4 } });
+    spy.mockRestore();
+    const todayC = await q.enqueueClock('uC', 'in', { location: 'office', position: { lat: 6.7, lng: 3.5 } });
+    const send = vi.fn(async () => { throw new ServerError('offline'); });
+    const stop = q.startClockQueue('uA', { send, sync: vi.fn(async () => ({})), notify: vi.fn() });
+    await vi.waitFor(async () => {
+      const items = await q.pendingClocks();
+      expect(items.find((i) => i.id === oldB.id)?.body.position).toBeUndefined();
+      expect(items.find((i) => i.id === oldA.id)).toBeUndefined();
+    });
+    stop();
+    const left = await q.pendingClocks();
+    const b = left.find((i) => i.id === oldB.id)!;
+    expect(b.body).toMatchObject({ action: 'in', location: 'office', offline: { deviceTime: oldB.deviceTime } });
+    expect(left.find((i) => i.id === todayC.id)?.body.position).toEqual({ lat: 6.7, lng: 3.5 }); // today's: untouched
+    expect(left.find((i) => i.id === oldA.id)).toBeUndefined(); // the signed-in person's own past-day item is dropped as before
   });
 
   it('a queued clock from an earlier day is dropped, not sent as today', async () => {
