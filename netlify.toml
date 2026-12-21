@@ -13,3 +13,14 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# The worker and manifest must always revalidate so a new deploy is noticed.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache"

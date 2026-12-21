@@ -101,3 +101,20 @@ describe('core components', () => {
     expect(screen.getByRole('tab', { name: 'B' }).getAttribute('tabindex')).toBe('-1');
   });
 });
+
+describe('toast action', () => {
+  it('shows an action button that fires and stays visible', () => {
+    vi.useFakeTimers();
+    const onClick = vi.fn();
+    function Trigger() {
+      const t = useToast();
+      return <button onClick={() => t.show('New version', 'info', { label: 'Reload', onClick })}>fire</button>;
+    }
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    act(() => { screen.getByText('fire').click(); });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    act(() => { screen.getByRole('button', { name: 'Reload' }).click(); });
+    expect(onClick).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+});

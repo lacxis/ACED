@@ -15,6 +15,7 @@ import { ToastProvider as UiToastProvider, ConnectionBanner, LoadingState } from
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { RouteErrorBoundary } from '@/ui/RouteErrorBoundary';
 import { lazyRoute } from '@/data/lazyRoute';
+import { useServiceWorkerUpdate } from '@/data/swUpdate';
 import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
 const EmployeeDirectory = lazyRoute(() => import('@/features/admin/EmployeeDirectory').then((m) => ({ default: m.EmployeeDirectory })));
@@ -42,6 +43,7 @@ function Deactivated() {
 
 function Shell() {
   const { user, status } = useAuth();
+  useServiceWorkerUpdate();
   if (window.location.pathname === '/join') return <JoinPage />;
   if (SHOW_GALLERY && window.location.pathname === '/ui') return <ErrorBoundary><Suspense fallback={null}><GalleryPage /></Suspense></ErrorBoundary>;
   if (status === 'loading') {

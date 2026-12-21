@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import { loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { VitePWA } from 'vite-plugin-pwa';
 
 // Netlify sets CONTEXT during builds: production, deploy-preview, branch-deploy (or dev for
 // `netlify dev`). Only a production build may fall back to the committed production Firebase
@@ -22,7 +23,32 @@ export default defineConfig(({ mode }) => {
     }
   }
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        registerType: 'prompt',
+        injectRegister: false,
+        manifest: {
+          name: 'ACED Attendance',
+          short_name: 'ACED',
+          display: 'standalone',
+          start_url: '/',
+          scope: '/',
+          theme_color: '#0b1b4d',
+          background_color: '#050a1f',
+          icons: [
+            { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: 'maskable-icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+            { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          ],
+        },
+        injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], globIgnores: ['**/*.map'] },
+      }),
+    ],
     resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
     define: { __BUILD_CONTEXT__: JSON.stringify(context) },
     test: {
