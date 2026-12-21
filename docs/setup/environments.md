@@ -41,6 +41,12 @@ In Netlify open **Site configuration**, then **Environment variables**. Set each
 - **All contexts**
   - Keep the existing `RESEND_API_KEY`, `MAIL_FROM` and `ALLOWED_EMAIL_DOMAIN`.
 
+Two safety nets check this for you. A preview or branch build **fails** if the `VITE_FB_*`
+keys are missing (it will not fall back to the live database). And the server functions in
+a preview or branch deploy **refuse to start** if they are given the production key.
+
+When you are ready to go live, follow `release.md` in this folder.
+
 ## 4. Create web push keys (used in phase 4)
 
 **Why:** These let the app send notifications to phones and browsers.

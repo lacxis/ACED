@@ -1,15 +1,18 @@
 // Privacy backfill: moves leave reasons into `leaveReasons` and writes the `teamAway` index.
 //
-// Usage:  npx tsx scripts/backfill-privacy.mts [serviceAccount.json] [databaseURL] [--apply]
+// Usage (Node 23.6+ runs TypeScript directly; on Node 22.6-23.5 add --experimental-strip-types):
+//   node scripts/backfill-privacy.mts <serviceAccount.json> <databaseURL>            # dry run
+//   node scripts/backfill-privacy.mts <serviceAccount.json> <databaseURL> --apply    # write
 //   Credentials: the two positional args, or env FIREBASE_SERVICE_ACCOUNT / FIREBASE_DB_URL.
 //   DEFAULT IS A DRY RUN: prints counts and writes nothing. Pass --apply to write.
 //   With --apply: (1) copy reasons + write teamAway, (2) re-read and verify each copy exists,
-//   (3) only then set leaves/$uid/$id/reason to null.
+//   (3) only then set leaves/$uid/$id/reason to null. Safe to run again.
+//   See docs/setup/release.md for when to run it.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import type { Store } from '../server/lib/store';
-import type { AttendanceSettings, LeaveRequest } from '../src/types';
-import { DEFAULT_SETTINGS, isWorkingDay } from '../src/domain/schedule';
+import type { Store } from '../server/lib/store.ts';
+import type { AttendanceSettings, LeaveRequest } from '../src/types/index.ts';
+import { DEFAULT_SETTINGS, isWorkingDay } from '../src/domain/schedule.ts';
 
 type LeaveRow = Omit<LeaveRequest, 'id' | 'uid'>;
 const LIVE = ['pending', 'manager_approved', 'approved'];
@@ -72,7 +75,7 @@ async function main() {
   const [saPath, dbUrl] = args.filter((a) => !a.startsWith('--'));
   if (saPath) process.env.FIREBASE_SERVICE_ACCOUNT = readFileSync(saPath, 'utf8');
   if (dbUrl) process.env.FIREBASE_DB_URL = dbUrl;
-  const { adminStore, getAdminApp } = await import('../server/lib/store');
+  const { adminStore, getAdminApp } = await import('../server/lib/store.ts');
   const store = adminStore(getAdminApp().database());
   console.log(apply ? 'APPLY mode: writing changes' : 'DRY RUN: nothing will be written (pass --apply to write)');
   const r = await backfillPrivacy(store, { apply });

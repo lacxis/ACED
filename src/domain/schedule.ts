@@ -1,5 +1,5 @@
 import type { AttendanceSettings, WorkLocation } from '@/types';
-import { weekday } from './time';
+import { weekday } from './time.ts'; // .ts: scripts load this file with plain node
 
 /** Nigeria fixed-date public holidays (movable ones — Eid, Easter — are admin-added). */
 export const DEFAULT_HOLIDAYS = [
