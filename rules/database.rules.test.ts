@@ -376,3 +376,14 @@ describe('adminStore against the emulator (Task 6 deferred check)', () => {
     }
   });
 });
+
+describe('push and nudges are server-only', () => {
+  it('nobody reads or writes devices, nudges or job guards from the browser, not even their own', async () => {
+    for (const path of ['pushTokens/staff/t1', 'pushTokens/staff', 'nudges/2026-12-21/staff', 'jobs/remind-in/2026-12-21/staff']) {
+      for (const who of ['staff', 'hrOnly', 'adminOnly', 'mgr']) {
+        await assertFails(get(ref(as(who), path)));
+        await assertFails(set(ref(as(who), path), { token: 'x', at: 1 }));
+      }
+    }
+  });
+});

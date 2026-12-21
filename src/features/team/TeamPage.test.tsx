@@ -24,10 +24,10 @@ vi.mock('@/services/hooks', () => ({
   useLeaveTypes: () => DEFAULT_LEAVE_TYPES, useLeaveEntitlements: () => NONE, useLeaveReason: () => WHY,
 }));
 const EMPTY: never[] = [];
-vi.mock('@/services/db', () => ({ decideLeave: vi.fn(async () => {}), decideEarlyOut: vi.fn(async () => {}), decideCorrection: vi.fn(async () => {}) }));
+vi.mock('@/services/db', () => ({ decideLeave: vi.fn(async () => {}), decideEarlyOut: vi.fn(async () => {}), decideCorrection: vi.fn(async () => {}), nudgePeople: vi.fn(async (uids: string[]) => ({ nudged: uids, already: [], skipped: [] })) }));
 
 import { TeamPage } from './TeamPage';
-import { decideCorrection, decideEarlyOut, decideLeave } from '@/services/db';
+import { decideCorrection, decideEarlyOut, decideLeave, nudgePeople } from '@/services/db';
 
 const leave = (p: Partial<LeaveRequest>): LeaveRequest => ({ id: 'l1', uid: 'tobi', type: 'Annual', startDate: '2026-12-29', endDate: '2026-12-30', days: 2, status: 'pending', createdAt: '2026-12-18', ...p });
 const early: EarlyOut = { uid: 'ade', date: '2026-12-21', status: 'pending', reason: 'Clinic', requestedAt: '2026-12-21T08:00:00Z' };
@@ -48,6 +48,13 @@ describe('Team today', () => {
     expect(screen.getByText(/1 of 3 working\./)).toBeTruthy();
     expect(screen.getByText(/isn’t in and has no leave/).textContent).toContain('Uche');
     expect(screen.getByRole('button', { name: '1 request is waiting for you' })).toBeTruthy();
+  });
+  it('a nudge goes to someone not in, once', async () => {
+    show();
+    await userEvent.click(screen.getByRole('button', { name: 'Nudge Uche' }));
+    expect(nudgePeople).toHaveBeenCalledWith(['uche']);
+    expect(await screen.findByText('Nudged')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Nudge Uche' })).toBeNull();
   });
 });
 

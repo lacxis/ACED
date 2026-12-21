@@ -7,3 +7,6 @@
 .ui-btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .ui-btn:disabled { opacity: .45; cursor: not-allowed; }
 .ui-btn[aria-busy="true"] { cursor: progress; }
+.ui-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ui-nudged { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s2); font-weight: 700; font-size: .9rem; color: var(--ink2); }
+.ui-nudged::before { content: '✓'; margin-right: 6px; color: var(--good); }

@@ -2,7 +2,7 @@ export interface MailMessage { from: string; to: string; subject: string; html: 
 /** Sends one message; throws on failure. Injected in tests so nothing touches the network. */
 export type MailSender = (msg: MailMessage) => Promise<void>;
 
-export type Template = 'invite' | 'request' | 'newLink';
+export type Template = 'invite' | 'request' | 'newLink' | 'decision' | 'nudge';
 export interface MailOpts { send?: MailSender; domain?: string; baseUrl?: string }
 
 const ESC: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' };
@@ -54,6 +54,8 @@ function inviteHtml(v: Record<string, string>): string {
 
 export function render(template: Template, vars: Record<string, string>): { subject: string; html: string } {
   if (template === 'invite') return { subject: 'You’re invited to ACED Attendance', html: inviteHtml(vars) };
+  if (template === 'decision') return { subject: vars.title, html: shell(vars.title, vars.detail ?? '', '', vars.link, 'Open ACED', 'If the button does not work, open:') };
+  if (template === 'nudge') return { subject: 'You’re not clocked in yet', html: shell(`Morning${vars.name ? `, ${vars.name}` : ''}. You’re not clocked in yet`, vars.body ?? '', '', vars.link, 'Open ACED', 'If the button does not work, open:') };
   if (template === 'newLink') {
     return {
       subject: `${vars.name} asked for a new link`,

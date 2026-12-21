@@ -9,6 +9,7 @@ import { businessDate } from '@/domain/time';
 import { useStaff, useAnnouncements, useMyLeaves, useMyCorrections } from '@/services/hooks';
 import * as api from '@/services/db';
 import type { Employee } from '@/types';
+import { PushCard } from './PushCard';
 
 const fmtWhen = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
 const statusBadge = (s: string) => s === 'approved' ? 'present' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late';
@@ -36,6 +37,8 @@ function Notifications({ user }: { user: Employee }) {
   return (
     <>
       <PageHeader title="Notifications" subtitle="Approvals, updates and company announcements." />
+
+      <div style={{ marginBottom: '1.05rem' }}><PushCard /></div>
 
       {items.length > 0 && (
         <Card style={{ marginBottom: '1.05rem' }}>

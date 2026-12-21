@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS } from '@/domain/schedule';
 const h = vi.hoisted(() => {
   class AuthError extends Error { kind: string; constructor(kind: string, m = 'That email and password don’t match.') { super(m); this.kind = kind; } }
   class ServerError extends Error { code: string; constructor(c: string) { super(c); this.code = c; } }
-  return { AuthError, ServerError, status: 'signed_out', now: 540, signIn: vi.fn(), reset: vi.fn(), call: vi.fn() };
+  return { AuthError, ServerError, push: 'unavailable', turnOn: vi.fn(), status: 'signed_out', now: 540, signIn: vi.fn(), reset: vi.fn(), call: vi.fn() };
 });
 vi.mock('@/firebase/config', () => ({ auth: {}, db: {} }));
 vi.mock('@/context/AuthContext', () => ({ AuthError: h.AuthError, useAuth: () => ({ status: h.status, user: h.status === 'ready' ? { firstName: 'Ada' } : null, signIn: h.signIn, resetPassword: h.reset }) }));
@@ -15,6 +15,7 @@ vi.mock('@/services/api', () => ({ callServer: h.call, ServerError: h.ServerErro
 vi.mock('@/services/hooks', () => ({ useSettings: () => DEFAULT_SETTINGS }));
 vi.mock('@/data/useToday', () => ({ useToday: () => '2026-12-21' }));
 vi.mock('@/data/useNowMinute', () => ({ useNowMinute: () => h.now }));
+vi.mock('@/data/push', () => ({ pushState: () => h.push, turnOnPush: h.turnOn }));
 
 import { askToInstall, canAskToInstall, listenForInstall, phoneKind } from './install';
 import { JoinPage } from './JoinPage';
@@ -27,7 +28,7 @@ const click = (n: string | RegExp) => userEvent.click(screen.getByRole('button',
 const agent = (ua: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
 const READY = { state: 'ready', firstName: 'Ada', lastName: 'Udeh', position: 'SAP consultant', email: 'ada@acedconsulting.com', manager: 'Bola Adeyemi', inviter: 'Ife' };
 
-beforeEach(() => { h.status = 'signed_out'; h.now = 540; vi.resetAllMocks(); });
+beforeEach(() => { h.status = 'signed_out'; h.now = 540; h.push = 'unavailable'; vi.resetAllMocks(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('Sign in', () => {
@@ -74,6 +75,17 @@ describe('Joining', () => {
     expect(screen.getByText(/sign in once more/)).toBeTruthy();
     await click('Android'); expect(screen.getByText(/three dots/)).toBeTruthy();
     await click('Not now'); expect(screen.getByRole('heading', { name: 'You’re all set, Ada' })).toBeTruthy();
+  });
+  it('where the device can take notifications, reminders come before the last step', async () => {
+    h.push = 'off'; h.status = 'ready'; h.turnOn.mockResolvedValueOnce('blocked').mockResolvedValueOnce('on');
+    join('/join?step=remind');
+    expect(screen.getByText('Never on leave, holidays or days off.')).toBeTruthy();
+    await click('Turn on reminders');
+    expect(h.turnOn).toHaveBeenCalledWith(true);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/phone said no/);
+    await click('Carry on'); expect(at()).toBe('/join?step=ready');
+    cleanup(); join('/join?step=remind'); await click('Turn on reminders');
+    await waitFor(() => expect(at()).toBe('/join?step=ready'));
   });
   it('the last step knows the next working day', () => {
     h.status = 'ready'; h.now = 1080; join('/join?step=ready'); // Monday 21 December, after work

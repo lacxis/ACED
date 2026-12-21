@@ -59,9 +59,10 @@ describe('Overview', () => {
   it('HR gives the final yes from the list', async () => {
     h.leaves = [leave({}), leave({ id: 'l2', uid: 'ade', status: 'pending' })];
     show();
-    const row = within(screen.getByText('Tobi X').closest('li')!);
+    const card = within(screen.getByRole('heading', { name: 'Final sign-off' }).closest('section')!);
+    const row = within(card.getByText('Tobi X').closest('li')!);
     expect(row.getByText(/Bola X said yes/)).toBeTruthy();
-    expect(screen.queryByText('Ade X')).toBeNull(); // still with the line manager
+    expect(card.queryByText('Ade X')).toBeNull(); // still with the line manager
     await userEvent.click(row.getByRole('button', { name: 'Approve Tobi' }));
     expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, '');
     expect(screen.getByText(/Nothing waiting/)).toBeTruthy();

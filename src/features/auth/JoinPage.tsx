@@ -11,6 +11,7 @@ import { hmAp } from '@/features/today/view';
 import { callServer, reasonFor, ServerError } from '@/services/api';
 import { useSettings } from '@/services/hooks';
 import { Button } from '@/ui/components';
+import { pushState, turnOnPush } from '@/data/push';
 import { askToInstall, canAskToInstall, installed, phoneKind, type Phone } from './install';
 import { LoginPage, Starting } from './LoginPage';
 import { Field, Scene, StepDial } from './Scene';
@@ -30,12 +31,15 @@ export function JoinPage() {
   if (step) {
     if (status === 'loading') return <Starting />;
     if (status !== 'ready' || !user) return <Navigate to="/" replace />;
-    return step === 'phone' ? <OnPhone /> : <Ready name={user.firstName} />;
+    return step === 'phone' ? <OnPhone /> : step === 'remind' ? <Remind /> : <Ready name={user.firstName} />;
   }
   return <Invitation link={{ id: params.get('i') ?? '', token: params.get('t') ?? '' }} />;
 }
-/** A computer, or ACED already opened from the Home Screen, skips the phone step. */
-const steps = () => (phoneKind() && !installed() ? 3 : 2);
+/** A computer, or ACED already opened from the Home Screen, skips the phone step; a device that can't take notifications skips reminders. */
+const onPhone = () => !!phoneKind() && !installed();
+const canRemind = () => pushState() === 'off';
+const steps = () => 2 + Number(onPhone()) + Number(canRemind());
+const after = (from: 'password' | 'phone') => (from === 'password' && onPhone() ? 'phone' : canRemind() ? 'remind' : 'ready');
 const Dial = ({ n, text }: { n: number; text: string }) => <StepDial of={steps()} done={n - 1} now={n - 1} big={<>{n}<span className="scn__of">/{steps()}</span></>} text={text} />;
 
 function Invitation({ link: { id, token } }: { link: Link }) {
@@ -86,7 +90,7 @@ function ChoosePassword({ link, who, onChanged }: { link: Link; who: Extract<Joi
     try {
       const { email } = await call<{ email: string }>({ ...link, password: pw });
       try { await signIn(email, pw); } catch { nav('/', { replace: true }); return; } // the account exists: the sign-in page takes over
-      nav(`/join?step=${steps() === 3 ? 'phone' : 'ready'}`, { replace: true });
+      nav(`/join?step=${after('password')}`, { replace: true });
     } catch (x) {
       setBusy(false);
       // Used or expired while the page was open: look again and show what it is now.
@@ -138,7 +142,7 @@ const Li = ({ icon, children }: { icon: keyof typeof ICON; children: ReactNode }
 function OnPhone() {
   const nav = useNavigate();
   const [os, setOs] = useState<Phone>(phoneKind() ?? 'android');
-  const next = () => nav('/join?step=ready', { replace: true });
+  const next = () => nav(`/join?step=${after('phone')}`, { replace: true });
   const oneTap = os === 'android' && canAskToInstall();
   return (
     <Scene title="Put ACED on your Home Screen" dial={<Dial n={2} text="On your phone" />}>
@@ -151,6 +155,32 @@ function OnPhone() {
       )}
       {oneTap ? <Button onClick={() => void askToInstall().then((yes) => { if (yes) next(); })}>Add ACED to my phone</Button> : <Button onClick={next}>I’ve added it</Button>}
       <Button variant="ghost" onClick={next}>Not now</Button>
+    </Scene>
+  );
+}
+
+function Remind() {
+  const nav = useNavigate();
+  const [busy, setBusy] = useState(false); const [note, setNote] = useState('');
+  const next = () => nav('/join?step=ready', { replace: true });
+  const on = async () => {
+    setBusy(true);
+    try {
+      const s = await turnOnPush(true);
+      if (s === 'on') { next(); return; }
+      setNote(s === 'blocked' ? 'Your phone said no. You can allow ACED in your phone’s settings later.' : 'That didn’t work this time. You can turn reminders on later from Notifications.');
+    } catch { setNote('That didn’t work this time. You can turn reminders on later from Notifications.'); }
+    setBusy(false);
+  };
+  const n = steps() - 1;
+  return (
+    <Scene title="Shall we remind you?" dial={<Dial n={n} text="Reminders" />}>
+      <p>Only when it helps:</p>
+      <ul className="scn__list"><li>you haven’t clocked in on a work day</li><li>you forgot to clock out</li><li>your leave or time fix has an answer</li></ul>
+      <p>Never on leave, holidays or days off.</p>
+      {note && <div className="scn__note" role="alert">{note}</div>}
+      {note ? <Button onClick={next}>Carry on</Button> : <><Button busy={busy} onClick={() => void on()}>Turn on reminders</Button><Button variant="ghost" onClick={next}>Not now</Button></>}
+      <p><small>Your phone will ask to confirm. You can change this in Notifications.</small></p>
     </Scene>
   );
 }

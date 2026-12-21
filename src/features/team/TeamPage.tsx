@@ -14,6 +14,7 @@ import { hm, hmAp } from '@/features/today/view';
 import { useAllLeaves, useSettings, useStaff, useTodayFor } from '@/services/hooks';
 import { Card, LoadingState, Tabs } from '@/ui/components';
 import { Approvals, Decided } from './Approvals';
+import { NudgeButton, useNudge } from './Nudge';
 import { useApprovals } from './useApprovals';
 import './TeamPage.css';
 
@@ -53,7 +54,8 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
     return { p, rec: map[p.uid] ?? null, st: presence(map[p.uid], today, settings, nowMin, onLeave) };
   });
   const by = (...ks: Presence[]) => rows.filter((r) => ks.includes(r.st));
-  const working = by(...WORKING); const missing = by('missing'); const remote = by('home', 'client'); const due = by('due');
+  const working = by(...WORKING); const nudge = useNudge();
+  const missing = by('missing'); const remote = by('home', 'client'); const due = by('due');
   const names = and(missing.slice(0, 3).map((r) => r.p.firstName).concat(missing.length > 3 ? [`${missing.length - 3} more`] : []));
   const lateLine = hmAp(hmToMinutes(rulesOn(today, settings).lateThreshold));
   const open = isWorkingDay(today, settings);
@@ -101,7 +103,7 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
               {missing.length > 0 && (
                 <Card as="section">
                   <h2>Not in, no leave</h2>
-                  <ul className="team__list">{missing.map(({ p }) => <li key={p.uid}><div><b>{p.firstName} {p.lastName}</b><small>Office day, nothing recorded</small></div></li>)}</ul>
+                  <ul className="team__list">{missing.map(({ p }) => <li key={p.uid}><div><b>{p.firstName} {p.lastName}</b><small>Office day, nothing recorded</small></div><NudgeButton uid={p.uid} name={p.firstName} nudge={nudge} /></li>)}</ul>
                 </Card>
               )}
               <Cover uids={uids} leaves={leaves} today={today} />

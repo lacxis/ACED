@@ -74,6 +74,8 @@ export default defineConfig(({ mode }) => {
           // Vendor code in its own long-cached chunks; the entry chunk keeps only app code.
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
+            // Messaging is only loaded when someone turns notifications on, so it stays out of the start-up chunk.
+            if (/node_modules[\\/](@firebase[\\/](messaging|installations)|firebase[\\/]messaging)[\\/]/.test(id)) return undefined;
             if (/node_modules[\\/](firebase|@firebase)[\\/]/.test(id)) return 'firebase';
             if (/node_modules[\\/](react|react-dom|react-router|react-router-dom|@remix-run|scheduler)[\\/]/.test(id)) return 'react';
             return undefined;

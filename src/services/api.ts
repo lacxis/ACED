@@ -15,7 +15,8 @@ export type ServerFn =
   | 'settings'
   | 'admin-import'
   | 'export'
-  | 'watch';
+  | 'watch'
+  | 'push';
 
 export class ServerError extends Error {
   code: ErrorCode | 'server' | 'offline';

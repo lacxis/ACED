@@ -13,6 +13,7 @@ import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { useNowMinute } from '@/data/useNowMinute';
 import { useToday } from '@/data/useToday';
+import { clearAtWork, showAtWork } from '@/data/push';
 import { Button, Card, ClockRing, LoadingState, useToast } from '@/ui/components';
 import { hmAp, todayView, type HoldAction } from './view';
 import { useClock } from './useClock';
@@ -79,6 +80,9 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   });
   const { action } = view;
   useEffect(() => { setShort(false); }, [action]);
+  // Where notifications are on, a quiet one says since when they've been at work.
+  const atWork = rec?.clockIn && !rec.clockOut && !rec.declared ? rec.clockIn : '';
+  useEffect(() => { void (atWork ? showAtWork(hmAp(hmToMinutes(atWork))) : clearAtWork()).catch(() => {}); }, [atWork]);
 
   const act = (a: HoldAction) => {
     setShort(false);

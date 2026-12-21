@@ -1,0 +1,6 @@
+.push h2 { font-family: var(--fd); font-size: 1rem; }
+.push p { margin: var(--s2) 0 var(--s3); color: var(--ink2); font-size: .95rem; }
+.push__opt { display: flex; gap: var(--s3); align-items: flex-start; margin-bottom: var(--s3); font-weight: 700; cursor: pointer; }
+.push__opt input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--acc); flex: none; }
+.push__opt small { display: block; font-weight: 500; color: var(--ink2); font-size: .86rem; }
+.push__opt input:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }

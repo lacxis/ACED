@@ -17,6 +17,7 @@ import { hmAp } from '@/features/today/view';
 import { reasonFor } from '@/services/api';
 import { dismissWatch } from '@/services/db';
 import { DeclineSheet, titleOf, useDecide } from '@/features/team/Approvals';
+import { NudgeButton, useNudge } from '@/features/team/Nudge';
 import { useApprovals } from '@/features/team/useApprovals';
 import { useAllAppraisals, useAllLeaves, useRangeRecords, useSettings, useStaff, useTodayFor, useWatchDismissed } from '@/services/hooks';
 import { ArrivalDial, Button, Card, FloorKey, FloorRing, LoadingState, Stat, useToast, type Arrival, type ArrivalKind, type FloorKind } from '@/ui/components';
@@ -231,6 +232,7 @@ function Watchlist({ people, data, today: todayRecs, leaves, settings }: { peopl
   const today = useToday(); const nowMin = useNowMinute();
   const dismissed = useWatchDismissed(true);
   const { show } = useToast();
+  const nudge = useNudge();
   const [gone, setGone] = useState<string[]>([]); const [all, setAll] = useState(false); const [busy, setBusy] = useState('');
   const flags = useMemo(() => {
     const recs = Object.fromEntries(people.map((p) => [p.uid, { ...(data[p.uid]?.recs ?? {}), ...(todayRecs[p.uid] ? { [today]: todayRecs[p.uid] as AttendanceRecord } : {}) }]));
@@ -250,6 +252,7 @@ function Watchlist({ people, data, today: todayRecs, leaves, settings }: { peopl
           {(all ? flags : flags.slice(0, SHOW)).map((f) => (
             <li key={f.key}>
               <div><span className="over__tag">{TAG[f.kind]}</span><b>{f.title}</b><small>{f.detail}</small>{f.rec && <small>{whyCheck(f.rec)}</small>}</div>
+              {f.kind === 'out' && <NudgeButton uid={f.uid} name={f.title.replace(/ isn’t in.*$/, '')} nudge={nudge} />}
               {ACTION[f.kind] && <Button variant="ghost" busy={busy === f.key} onClick={() => void dismiss(f.key)}>{ACTION[f.kind]}<span className="over__sr"> for {f.title}</span></Button>}
             </li>
           ))}

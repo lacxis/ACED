@@ -14,6 +14,7 @@ import type { PersonRecords } from '@/domain/register';
 import type { Position } from '@/domain/geo';
 import type { ExportFile, ExportInput } from '../../server/export';
 import type { SettingsInput } from '../../server/settings';
+import type { NudgeResult } from '../../server/push';
 import type { ImportResultRow, PendingInvite } from '../../server/invite';
 import { callServer } from './api';
 
@@ -355,6 +356,7 @@ export const saveSettings = (input: SettingsInput) => callServer<unknown>('setti
 export function subscribeWatchDismissed(cb: (d: Record<string, unknown>) => void, onError?: (e: Error) => void): Unsub {
   return onValue(ref(database, 'watchDismissed'), (s) => cb(s.val() ?? {}), (e) => onError?.(e));
 }
+export const nudgePeople = (uids: string[]) => callServer<NudgeResult>('push', { action: 'nudge', uids });
 export const dismissWatch = (key: string) => callServer<{ key: string }>('watch', { action: 'dismiss', key });
 
 export function subscribeLeaveTypes(cb: (t: LeaveType[] | null) => void, onError?: (e: unknown) => void): Unsub {
