@@ -14,6 +14,10 @@ import { SettingsPage } from '@/features/admin/SettingsPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
+import { ToastProvider as UiToastProvider } from '@/ui/components';
+import { GalleryPage, galleryEnabled } from '@/features/gallery/GalleryPage';
+
+const SHOW_GALLERY = galleryEnabled({ dev: import.meta.env.DEV, context: __BUILD_CONTEXT__ });
 
 function Deactivated() {
   const { signOut } = useAuth();
@@ -33,6 +37,7 @@ function Deactivated() {
 function Shell() {
   const { user, status } = useAuth();
   if (window.location.pathname === '/join') return <JoinPage />;
+  if (SHOW_GALLERY && window.location.pathname === '/ui') return <GalleryPage />;
   if (status === 'loading') {
     return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'var(--ink-2)' }}>Loading…</div>;
   }
@@ -60,9 +65,11 @@ export default function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
-        <AuthProvider>
-          <BrowserRouter><Shell /></BrowserRouter>
-        </AuthProvider>
+        <UiToastProvider>
+          <AuthProvider>
+            <BrowserRouter><Shell /></BrowserRouter>
+          </AuthProvider>
+        </UiToastProvider>
       </ToastProvider>
     </ThemeProvider>
   );

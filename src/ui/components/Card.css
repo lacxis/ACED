@@ -1,0 +1,2 @@
+.ui-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); backdrop-filter: var(--blur); color: var(--ink); }
+.ui-card--raised { background: var(--panel2); box-shadow: var(--shadow); }

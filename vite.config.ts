@@ -25,7 +25,15 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
     define: { __BUILD_CONTEXT__: JSON.stringify(context) },
-    test: { exclude: ['rules/**', 'node_modules/**'] },
+    test: {
+      exclude: ['rules/**', 'node_modules/**'],
+      // UI and data-layer tests need a DOM; everything else stays in node.
+      environmentMatchGlobs: [
+        ['src/ui/**/*.test.tsx', 'jsdom'],
+        ['src/data/**/*.test.tsx', 'jsdom'],
+        ['src/features/**/*.test.tsx', 'jsdom'],
+      ],
+    },
     build: { outDir: 'dist', sourcemap: true },
   };
 });

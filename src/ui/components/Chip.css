@@ -1,0 +1,8 @@
+.ui-chip { --chip: var(--leave); display: inline-flex; align-items: center; gap: 5px; font-size: .7rem; font-weight: 700; padding: 5px 10px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--chip) 45%, transparent); background: var(--panel); color: var(--ink); }
+.ui-chip > span { color: var(--chip); }
+.ui-chip--in { --chip: var(--good); }
+.ui-chip--late { --chip: var(--warn); }
+.ui-chip--out { --chip: var(--bad); }
+.ui-chip--home { --chip: var(--home); }
+.ui-chip--client { --chip: var(--client); }
+.ui-chip--leave { --chip: var(--leave); }
