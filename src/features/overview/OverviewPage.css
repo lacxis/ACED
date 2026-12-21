@@ -53,3 +53,5 @@
 }
 .over__tag { display: inline-block; margin-right: var(--s2); padding: 0 8px; border: 1px solid var(--ink2); border-radius: 20px; font-size: .78rem; font-weight: 700; vertical-align: 2px; }
 .over__more { border: 0; background: none; padding: 0; font-family: var(--fb); cursor: pointer; }
+.over__anchor { display: contents; }
+.over__anchor:target > * { outline: 3px solid var(--acc); outline-offset: 2px; }

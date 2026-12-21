@@ -16,11 +16,12 @@ const accessOf = (p: Employee) => ACCESS.filter(([k]) => p.roles[k]).map(([, l])
 const dayOf = (ms: number) => fmtDay(businessDate(new Date(ms)));
 
 export function People({ me, staff }: { me: Employee; staff: Employee[] }) {
+  const [params] = useSearchParams();
   const [view, setView] = useState<'list' | 'tree'>('list');
-  const [filter, setFilter] = useState<'all' | 'inv' | 'none' | 'gone'>(useSearchParams()[0].get('show') === 'invited' ? 'inv' : 'all');
+  const [filter, setFilter] = useState<'all' | 'inv' | 'none' | 'gone'>(params.get('show') === 'invited' ? 'inv' : 'all');
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState('');
-  const [inviting, setInviting] = useState<'' | 'one' | 'many'>('');
+  const [open, setOpen] = useState(params.get('person') ?? '');
+  const [inviting, setInviting] = useState<'' | 'one' | 'many'>(params.get('invite') ? 'one' : '');
   const grants = useRoleGrants();
   // Invitations are private to the server, so the list is asked for, not listened to.
   const [invites, setInvites] = useState<PendingInvite[] | null>(null);

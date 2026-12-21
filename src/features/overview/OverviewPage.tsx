@@ -118,7 +118,7 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
             </div>
           )}
           <div className="over__two">
-            {isHR(me.roles) && past && <Watchlist people={people} data={data} today={map} leaves={leaves} settings={settings} />}
+            {isHR(me.roles) && past && <div id="watchlist" className="over__anchor"><Watchlist people={people} data={data} today={map} leaves={leaves} settings={settings} /></div>}
             {past && <LateBars weeks={weeks} />}
             <ByTeam staff={staff} states={states} past={past} data={data} leaves={leaves} settings={settings} lastMonday={lastMonday} today={today} />
             {seesPrivate(me.roles) && <Appraisals me={me} staff={staff} />}

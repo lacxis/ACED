@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -8,7 +8,8 @@ import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, isHR
 import { useStaff } from '@/services/hooks';
 import { useApprovals } from '@/features/team/useApprovals';
 import type { Employee } from '@/types';
-import { Button, Sheet } from '@/ui/components';
+import { Button, Sheet, useCommandShortcut } from '@/ui/components';
+import { Commands, usesCommands } from '@/features/commands/Commands';
 import './AppShell.css';
 
 interface Item { to: string; icon: typeof IconGrid; label: string }
@@ -42,6 +43,9 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
   const { staff } = useStaff();
   const { pathname } = useLocation();
   const [more, setMore] = useState(false);
+  const cmds = usesCommands(user);
+  const [cmd, setCmd] = useState(false);
+  useCommandShortcut(useCallback(() => { if (cmds) setCmd(true); }, [cmds]));
   const { items: approvals } = useApprovals(user, staff);
   const themeLabel = theme === 'dark' ? 'Light look' : 'Dark look';
   const ThemeIcon = theme === 'dark' ? IconSun : IconMoon;
@@ -63,6 +67,7 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
             <NavLink key={it.to} to={it.to} end={it.to === '/'} className="nav-item"><it.icon size={20} /><span>{it.label}</span>{count(it.to)}</NavLink>
           ))}
         </nav>
+        {cmds && <button type="button" className="nav-item shell-cmd" aria-haspopup="dialog" onClick={() => setCmd(true)}><span>Commands</span><kbd>Ctrl K</kbd></button>}
         <div className="sidebar__foot">
           <button type="button" onClick={toggle} className="nav-item"><ThemeIcon size={19} /><span>{themeLabel}</span></button>
           <div className="shell-me"><span className="shell-av" aria-hidden="true">{initials(user.firstName, user.lastName)}</span><div><b>{user.firstName} {user.lastName}</b><small>{roleLabel(user.roles)}</small></div></div>
@@ -84,6 +89,7 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
         <button type="button" className={inRest ? 'active' : ''} aria-haspopup="dialog" onClick={() => setMore(true)}><IconGrid size={22} /><span>More</span></button>
       </nav>
 
+      {cmd && <Commands me={user} staff={staff} onClose={() => setCmd(false)} />}
       <div className="ui-new">
         <Sheet open={more} onClose={() => setMore(false)} title={`${user.firstName} ${user.lastName}`}>
           <p className="shell-role">{roleLabel(user.roles)}</p>
@@ -91,6 +97,7 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
             {rest.map((it) => (
               <NavLink key={it.to} to={it.to} className="nav-item" onClick={() => setMore(false)}><it.icon size={20} /><span>{it.label}</span>{count(it.to)}</NavLink>
             ))}
+            {cmds && <button type="button" className="nav-item" onClick={() => { setMore(false); setCmd(true); }}><IconGrid size={20} /><span>Commands</span></button>}
             <button type="button" onClick={toggle} className="nav-item"><ThemeIcon size={20} /><span>{themeLabel}</span></button>
           </nav>
           <Button variant="ghost" onClick={() => { setMore(false); void signOut(); }}>Sign out</Button>

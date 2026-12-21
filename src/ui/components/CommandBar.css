@@ -9,3 +9,7 @@
 .ui-cmd__none { margin: 0; padding: var(--s4); color: var(--ink2); }
 @keyframes ui-cmd-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ui-cmd__overlay { animation: none; } }
+.ui-cmd__group { padding: var(--s3) var(--s3) var(--s1); font-size: var(--fs-1); font-weight: 700; color: var(--ink2); }
+.ui-cmd__keys { margin: 0; padding: var(--s2) var(--s4); border-top: 1px solid var(--line); font-size: var(--fs-1); color: var(--ink2); }
+.ui-cmd__keys kbd { font: inherit; font-weight: 700; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; }
+@media (max-width: 759px) { .ui-cmd__keys { display: none; } }

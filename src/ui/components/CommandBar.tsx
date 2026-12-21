@@ -1,10 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { filterCommands, type CommandItem } from '../logic/commandFilter';
 import { useReturnFocus } from './hooks';
 import './CommandBar.css';
 
 export type { CommandItem };
-export interface CommandBarProps { open: boolean; onClose: () => void; items: CommandItem[] }
+export interface CommandBarProps { open: boolean; onClose: () => void; items: CommandItem[]; placeholder?: string; empty?: string }
 
 /** Binds Ctrl+K / Cmd+K to `open`. The caller decides where to mount it. */
 export function useCommandShortcut(open: () => void) {
@@ -18,7 +18,7 @@ export function useCommandShortcut(open: () => void) {
 }
 
 /** APG combobox (list autocomplete) with a listbox popup; DOM focus stays on the input. */
-export function CommandBar({ open, onClose, items }: CommandBarProps) {
+export function CommandBar({ open, onClose, items, placeholder = 'Type a command…', empty = 'No matching commands' }: CommandBarProps) {
   const uid = useId();
   const listId = `${uid}-list`;
   const [query, setQuery] = useState('');
@@ -47,19 +47,23 @@ export function CommandBar({ open, onClose, items }: CommandBarProps) {
       <div className="ui-cmd" role="dialog" aria-modal="true" aria-label="Command bar">
         <input
           ref={input} className="ui-cmd__input" role="combobox" aria-expanded={shown.length > 0} aria-controls={listId} aria-autocomplete="list"
-          aria-label="Search commands" aria-activedescendant={shown.length ? optId(idx) : undefined}
+          aria-label={placeholder.replace(/…$/, '')} aria-activedescendant={shown.length ? optId(idx) : undefined}
           value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} onKeyDown={onKeyDown}
-          placeholder="Type a command…"
+          placeholder={placeholder}
         />
         <ul id={listId} role="listbox" aria-label="Commands" className="ui-cmd__list">
           {shown.map((it, i) => (
-            <li key={it.id} id={optId(i)} role="option" aria-selected={i === idx} className={`ui-cmd__opt${i === idx ? ' ui-cmd__opt--on' : ''}`}
-              onMouseDown={(e) => e.preventDefault()} onClick={() => run(it)}>
-              <span>{it.label}</span>{it.hint && <kbd className="ui-cmd__hint">{it.hint}</kbd>}
-            </li>
+            <Fragment key={it.id}>
+              {it.group && it.group !== shown[i - 1]?.group && <li role="presentation" className="ui-cmd__group">{it.group}</li>}
+              <li id={optId(i)} role="option" aria-selected={i === idx} className={`ui-cmd__opt${i === idx ? ' ui-cmd__opt--on' : ''}`}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => run(it)}>
+                <span>{it.label}</span>{it.hint && <small className="ui-cmd__hint">{it.hint}</small>}
+              </li>
+            </Fragment>
           ))}
         </ul>
-        {shown.length === 0 && <p className="ui-cmd__none" role="status">No matching commands</p>}
+        {shown.length === 0 && <p className="ui-cmd__none" role="status">{empty}</p>}
+        <p className="ui-cmd__keys" aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to choose, <kbd>Esc</kbd> to close</p>
       </div>
     </div>
   );

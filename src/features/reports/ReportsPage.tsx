@@ -11,7 +11,8 @@ import { dayRow, finishedDays, monthEnd, monthRow, onTimePct, reportPeople, type
 import { workingDates } from '@/domain/reports';
 import { rulesOn } from '@/domain/schedule';
 import { reasonFor } from '@/services/api';
-import { exportReport } from '@/services/db';
+import type { exportReport } from '@/services/db';
+import { downloadReport } from './download';
 import { useAllCorrections, useAllLeaves, useLeavesFor, useRangeRecords, useSettings, useStaff, useTodayFor } from '@/services/hooks';
 import { Button, Card, LoadingState, useToast } from '@/ui/components';
 import './ReportsPage.css';
@@ -99,10 +100,7 @@ function ExportButton({ label, input, disabled }: { label: string; input: Parame
   const run = async () => {
     setBusy(true);
     try {
-      const { name, csv } = await exportReport(input);
-      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      const name = await downloadReport(input);
       show(`${name} is in your downloads.`);
     } catch (e) { show(reasonFor(e, 'The file couldn’t be made. Try again.'), 'error'); } finally { setBusy(false); }
   };

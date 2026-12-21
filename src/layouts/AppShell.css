@@ -30,3 +30,5 @@
   .bottom-nav .shell-n { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 4px; font-size: .72rem; }
   .bottom-nav > .active { color: var(--ink); box-shadow: inset 0 3px var(--acc); }
 }
+.shell-cmd { margin-top: var(--s2); justify-content: space-between; }
+.shell-cmd kbd { font: inherit; font-size: .78rem; font-weight: 700; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink2); }
