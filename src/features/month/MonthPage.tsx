@@ -123,7 +123,7 @@ function Fixes({ list, uid }: { list: CorrectionRequest[]; uid: string }) {
       <ul className="month__fixes">
         {(all ? sorted : sorted.slice(0, 3)).map((c) => (
           <li key={c.id}>
-            <div><b>{fmtDay(c.date)}</b><span>{[c.clockIn && `in ${at(c.clockIn)}`, c.clockOut && `out ${at(c.clockOut)}`].filter(Boolean).join(', ')}</span></div>
+            <div><b>{fmtDay(c.date)}</b><span>{[c.clockIn && `in ${at(c.clockIn)}`, c.clockOut && `out ${at(c.clockOut)}`].filter(Boolean).join(', ')}{c.status === 'rejected' && c.note ? `. “${c.note}”` : ''}</span></div>
             <span className={`month__st is-${c.status}`}>{STATE[c.status]}{c.status === 'rejected' && c.decidedBy ? ` by ${c.decidedBy.split(' ')[0]}` : ''}</span>
             {c.status === 'pending' && <button type="button" className="month__link" onClick={() => void cancel(c)}>Cancel<span className="month__sr"> the fix for {fmtDay(c.date)}</span></button>}
           </li>

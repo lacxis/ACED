@@ -54,8 +54,8 @@ describe('earlyOut', () => {
   it('line manager can reject', async () => {
     const s = mk();
     await earlyOut(s, U, { action: 'request', reason: 'r' });
-    await earlyOut(s, M, dec('u1', false));
-    expect((s.dump() as any).earlyOut.u1['2026-12-21'].status).toBe('rejected');
+    await earlyOut(s, M, { ...dec('u1', false), note: 'Client at 3' });
+    expect((s.dump() as any).earlyOut.u1['2026-12-21']).toMatchObject({ status: 'rejected', note: 'Client at 3' });
   });
   it('early-out falls to HR when requester has no line manager', async () => {
     const s = mk();

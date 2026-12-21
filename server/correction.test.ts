@@ -75,9 +75,9 @@ describe('correction', () => {
   it('reject changes status only; second decide conflicts', async () => {
     const s = mk();
     const r = await correction(s, U, req);
-    await correction(s, HR, { action: 'decide', ownerUid: 'u1', id: r.id, approve: false });
+    await correction(s, HR, { action: 'decide', ownerUid: 'u1', id: r.id, approve: false, note: 'The gate log says 9:10' });
     const d = s.dump() as any;
-    expect(d.corrections.u1[r.id].status).toBe('rejected');
+    expect(d.corrections.u1[r.id]).toMatchObject({ status: 'rejected', note: 'The gate log says 9:10' });
     expect(d.records).toBeUndefined();
     expect(await code(correction(s, HR, { action: 'decide', ownerUid: 'u1', id: r.id, approve: true }))).toBe('conflict');
   });

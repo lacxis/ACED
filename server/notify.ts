@@ -76,7 +76,7 @@ export async function notify(store: Store, caller: Caller, input: NotifyInput, o
     const recipients = l.status === 'pending' ? (mgr ? [mgr] : await hrUids(store))
       : l.status === 'manager_approved' ? await hrUids(store) : [];
     plan = {
-      title: 'Leave request', recipients, path: '/leave',
+      title: 'Leave request', recipients, path: '/attendance?view=approvals',
       detail: `${l.type}, ${l.startDate} to ${l.endDate} (${l.days} day${l.days === 1 ? '' : 's'})`,
     };
   } else if (kind === 'correction') {
@@ -84,7 +84,7 @@ export async function notify(store: Store, caller: Caller, input: NotifyInput, o
     if (!c) throw new ApiError('not_found');
     if (!owner && !callerHr) throw new ApiError('forbidden');
     plan = {
-      title: 'Attendance correction request', recipients: c.status === 'pending' ? await hrUids(store) : [], path: '/attendance',
+      title: 'Attendance correction request', recipients: c.status === 'pending' ? await hrUids(store) : [], path: '/attendance?view=approvals',
       detail: `${c.date}: requested ${c.clockIn || '—'} to ${c.clockOut || '—'}`,
     };
   } else if (kind === 'earlyout') {
@@ -92,7 +92,7 @@ export async function notify(store: Store, caller: Caller, input: NotifyInput, o
     if (!e) throw new ApiError('not_found');
     if (!owner && !callerIsMgr && !callerHr) throw new ApiError('forbidden');
     plan = {
-      title: 'Early clock-out request', path: '/attendance',
+      title: 'Early clock-out request', path: '/attendance?view=approvals',
       recipients: e.status === 'pending' ? (mgr ? [mgr] : await hrUids(store)) : [],
       detail: `${who} is asking to clock out early on ${refId}`,
     };

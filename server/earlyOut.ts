@@ -8,11 +8,12 @@ import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
 import { lineManagerOf } from './lib/manager';
 import { validDate } from './lib/dates';
+import { declineNote } from './lib/note';
 
 export type EarlyOutInput =
   | { action: 'request'; reason: string }
   | { action: 'cancel'; date?: string }
-  | { action: 'decide'; ownerUid: string; approve: boolean; date?: string };
+  | { action: 'decide'; ownerUid: string; approve: boolean; date?: string; note?: string };
 
 export type EarlyOutResult = { date: string; status: EarlyOut['status'] | 'cancelled' };
 
@@ -73,6 +74,7 @@ async function decide(store: Store, caller: Caller, inp: Extract<EarlyOutInput, 
   if (!str(inp.ownerUid) || !ID_RE.test(inp.ownerUid) || typeof inp.approve !== 'boolean') throw new ApiError('bad_request');
   if (inp.ownerUid === caller.uid) throw new ApiError('forbidden');
   const date = targetDate(store, inp.date);
+  const note = inp.approve ? '' : declineNote(inp.note);
   const path = `earlyOut/${inp.ownerUid}/${date}`;
   const req = await store.get<Stored>(path);
   if (!req) throw new ApiError('not_found');
@@ -81,7 +83,7 @@ async function decide(store: Store, caller: Caller, inp: Extract<EarlyOutInput, 
   if (!canDecideEarlyOutFor(caller, inp.ownerUid, manager, row)) throw new ApiError('forbidden');
 
   const status = inp.approve ? 'approved' : 'rejected';
-  const fields = { status, decidedBy: caller.uid, decidedByName: caller.name, decidedAt: store.now().toISOString() } as const;
+  const fields = { status, decidedBy: caller.uid, decidedByName: caller.name, decidedAt: store.now().toISOString(), ...(note ? { note } : {}) } as const;
   const tx = await store.transaction<Stored>(path, (cur) =>
     cur === null ? null : cur.status === 'pending' ? { ...cur, ...fields } : undefined);
   if (tx.committed && tx.value === null) throw new ApiError('not_found');

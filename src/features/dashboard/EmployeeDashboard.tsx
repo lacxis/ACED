@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Tile } from '@/components/ui';
-import { clocksIn, seesCompanyWide, canDecideCorrections } from '@/domain/permissions';
+import { clocksIn, seesCompanyWide } from '@/domain/permissions';
 import { isWorkingDay } from '@/domain/schedule';
-import { useSettings, useStaff, useTodayFor, useApprovalCount } from '@/services/hooks';
+import { useApprovals } from '@/features/team/useApprovals';
+import { useSettings, useStaff, useTodayFor } from '@/services/hooks';
 import { useToday } from '@/data/useToday';
 import { TodayPage } from '@/features/today/TodayPage';
 import { IconArrow } from '@/lib/icons';
@@ -18,7 +19,7 @@ export function EmployeeDashboard() {
   if (!user) return null;
   const pulse = seesCompanyWide(user.roles) && (
     <div style={{ marginTop: '1.5rem' }}>
-      <CompanyPulse staff={staff} settings={settings} today={today} decidesCorrections={canDecideCorrections(user.roles)} />
+      <CompanyPulse staff={staff} settings={settings} today={today} me={user} />
     </div>
   );
   if (clocksIn(user.roles)) return <TodayPage me={user} staff={staff}>{pulse}</TodayPage>;
@@ -32,10 +33,10 @@ export function EmployeeDashboard() {
 }
 
 /** Company pulse for admins/executives: how today looks + what's awaiting them. */
-function CompanyPulse({ staff, settings, today, decidesCorrections }: { staff: Employee[]; settings: AttendanceSettings; today: string; decidesCorrections: boolean }) {
+function CompanyPulse({ staff, settings, today, me }: { staff: Employee[]; settings: AttendanceSettings; today: string; me: Employee }) {
   const uids = staff.filter((s) => clocksIn(s.roles) && !s.archived).map((s) => s.uid);
   const { map, loading } = useTodayFor(uids, today);
-  const pending = useApprovalCount(true, [], decidesCorrections);
+  const pending = useApprovals(me, staff).items.length;
   const working = isWorkingDay(today, settings);
 
   const recs = uids.map((u) => map[u] ?? null);
@@ -53,7 +54,7 @@ function CompanyPulse({ staff, settings, today, decidesCorrections }: { staff: E
       </div>
       <div style={{ display: 'flex', gap: '.6rem', marginTop: '.8rem', flexWrap: 'wrap' }}>
         <QuickLink to="/attendance" label="Today’s register" />
-        <QuickLink to="/leave" label="Leave approvals" />
+        <QuickLink to="/attendance?view=approvals" label="Approvals" />
         <QuickLink to="/reports" label="Reports" />
       </div>
     </>

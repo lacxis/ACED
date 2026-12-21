@@ -18,6 +18,8 @@ export interface TodayInput {
   queued: { in?: number; out?: number };
   online: boolean;
   early?: EarlyOut['status'];
+  /** Why early leave was declined. */
+  earlyNote?: string;
   manager: string;
   usual: number | null;
   weekdayName: string;
@@ -99,7 +101,7 @@ export function todayView(i: TodayInput): TodayView {
     if (over && !online) return { ...base, ...act, tone: 'plain', title: 'You can still clock out', text: 'With no signal, the time is saved on this phone first.' };
     if (i.early === 'approved' && nowMin < end) return { ...base, ...act, tone: 'good', title: 'You’re cleared to leave early', text: `Approved by ${i.manager}. Clock out when you go.` };
     if (i.early === 'pending') return { ...base, ...act, tone: 'warn', title: `Waiting for ${i.manager}`, text: `You can clock out once it’s approved, or at ${hmAp(end)}.` };
-    if (i.early === 'rejected' && nowMin < end) return { ...base, ...act, tone: 'warn', title: 'Your early leave was declined', text: `Clock-out opens at ${hmAp(end)}. You can ask again.` };
+    if (i.early === 'rejected' && nowMin < end) return { ...base, ...act, tone: 'warn', title: 'Your early leave was declined', text: `${i.earlyNote ? `“${i.earlyNote}” ` : ''}Clock-out opens at ${hmAp(end)}.` };
     if (rec.review) return { ...base, ...act, tone: 'warn', title: 'You’re in. HR will check the time', text: `Your phone’s saved time couldn’t be confirmed, so ${hm(inAt)} was recorded. You don’t need to do anything.` };
     if (wasLate) return { ...base, ...act, tone: 'plain', title: `In at ${hm(inAt)}, ${inAt - late} min late`, text: `Clock-out opens at ${hmAp(end)}.` };
     return { ...base, ...act, tone: 'good', title: `In at ${hm(inAt)}, on time`, text: over ? 'Hold the ring when you leave.' : `Clock-out opens at ${hmAp(end)}.` };

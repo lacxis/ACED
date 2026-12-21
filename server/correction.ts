@@ -6,11 +6,12 @@ import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { validDate } from './lib/dates';
+import { declineNote } from './lib/note';
 
 export type CorrectionInput =
   | { action: 'request'; date: string; clockIn?: string | null; clockOut?: string | null; workLocation?: WorkLocation; reason: string }
   | { action: 'cancel'; id: string }
-  | { action: 'decide'; ownerUid: string; id: string; approve: boolean };
+  | { action: 'decide'; ownerUid: string; id: string; approve: boolean; note?: string };
 
 type Stored = CorrectionRequest & { applying?: boolean };
 export type CorrectionResult = { id: string; status: CorrectionRequest['status'] };
@@ -78,6 +79,7 @@ async function decide(store: Store, caller: Caller, inp: Extract<CorrectionInput
   const corr = await store.get<Stored>(path);
   if (!corr) throw new ApiError('not_found');
   const status = inp.approve ? 'approved' : 'rejected';
+  const note = inp.approve ? '' : declineNote(inp.note);
 
   // A retry may finish an approval whose record write did not complete (still flagged `applying`).
   const resume = inp.approve && corr.status === 'approved' && corr.applying === true;
@@ -87,7 +89,7 @@ async function decide(store: Store, caller: Caller, inp: Extract<CorrectionInput
     const tx = await store.transaction<Stored>(path, (cur) =>
       cur === null ? null
         : cur.status === 'pending'
-          ? { ...cur, status, decidedBy: caller.name, ...(inp.approve ? { applying: true } : {}) }
+          ? { ...cur, status, decidedBy: caller.name, ...(inp.approve ? { applying: true } : {}), ...(note ? { note } : {}) }
           : undefined);
     if (tx.committed && tx.value === null) throw new ApiError('not_found');
     if (!tx.committed || tx.value?.status !== status) throw new ApiError('conflict');

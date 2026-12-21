@@ -4,8 +4,10 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Logo } from '@/components/ui';
 import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon, IconInbox } from '@/lib/icons';
-import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, canDecideCorrections, myReports } from '@/domain/permissions';
-import { useStaff, useApprovalCount } from '@/services/hooks';
+import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure } from '@/domain/permissions';
+import { useStaff } from '@/services/hooks';
+import { useApprovals } from '@/features/team/useApprovals';
+import type { Employee } from '@/types';
 import { Button, Sheet } from '@/ui/components';
 import './AppShell.css';
 
@@ -15,8 +17,7 @@ interface Item { to: string; icon: typeof IconGrid; label: string }
 export function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[] {
   const own = clocksIn(roles);
   const items: Item[] = [{ to: '/', icon: own ? IconClock : IconGrid, label: own ? 'Today' : 'Overview' }];
-  items.push({ to: '/leave', icon: IconLeaf, label: 'Leave' });
-  if (own) items.push({ to: '/month', icon: IconAward, label: 'My month' });
+  if (own) items.push({ to: '/leave', icon: IconLeaf, label: 'Leave' }, { to: '/month', icon: IconAward, label: 'My month' });
   if (manages) items.push({ to: '/attendance', icon: IconUsers, label: 'Team' });
   items.push({ to: '/appraisals', icon: IconInbox, label: 'Appraisals' });
   if (manages || seesCompanyWide(roles)) {
@@ -31,22 +32,23 @@ const initials = (a: string, b: string) => `${a[0] ?? ''}${b[0] ?? ''}`.toUpperC
 const TABS = 4;
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
+  return user ? <Shell user={user}>{children}</Shell> : null;
+}
+
+function Shell({ user, children }: { user: Employee; children: ReactNode }) {
+  const { signOut } = useAuth();
   const { theme, toggle } = useTheme();
   const { staff } = useStaff();
   const { pathname } = useLocation();
   const [more, setMore] = useState(false);
-  if (!user) return null;
+  const { items: approvals } = useApprovals(user, staff);
   const themeLabel = theme === 'dark' ? 'Light look' : 'Dark look';
   const ThemeIcon = theme === 'dark' ? IconSun : IconMoon;
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const items = navFor(user.roles, manages);
-  const companyWide = seesCompanyWide(user.roles);
-  const decidesCorrections = canDecideCorrections(user.roles);
-  const canApprove = manages || canConfigure(user.roles) || decidesCorrections;
-  const reportUids = canApprove && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : [];
-  const attention = useApprovalCount(canApprove && companyWide, reportUids, decidesCorrections);
-  const count = (to: string) => (to === '/notifications' && attention > 0 ? <span className="shell-n">{attention}<span className="shell-sr"> waiting</span></span> : null);
+  const waiting = approvals.length;
+  const count = (to: string) => (to === '/attendance' && waiting > 0 ? <span className="shell-n">{waiting}<span className="shell-sr"> waiting for you</span></span> : null);
   const tabs = items.slice(0, TABS);
   const rest = items.slice(TABS);
   const inRest = rest.some((it) => pathname.startsWith(it.to));
@@ -69,16 +71,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <header className="mobile-top">
         <Logo height={22} pad={5} />
-        <NavLink to="/notifications" className="shell-icon" aria-label={attention ? `Notifications, ${attention} waiting` : 'Notifications'}>
-          <IconBell size={21} />{attention > 0 && <span className="shell-n" aria-hidden="true">{attention}</span>}
-        </NavLink>
+        <NavLink to="/notifications" className="shell-icon" aria-label="Notifications"><IconBell size={21} /></NavLink>
       </header>
 
       <main className="main"><div className="main-inner">{children}</div></main>
 
       <nav className="bottom-nav" aria-label="Main">
         {tabs.map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.to === '/'}><it.icon size={22} /><span>{it.label}</span></NavLink>
+          <NavLink key={it.to} to={it.to} end={it.to === '/'}><it.icon size={22} /><span>{it.label}</span>{count(it.to)}</NavLink>
         ))}
         <button type="button" className={inRest ? 'active' : ''} aria-haspopup="dialog" onClick={() => setMore(true)}><IconGrid size={22} /><span>More</span></button>
       </nav>

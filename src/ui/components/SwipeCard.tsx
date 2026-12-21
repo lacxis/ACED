@@ -46,7 +46,7 @@ export function SwipeCard({ title, meta, onApprove, onDecline, children }: Swipe
   return (
     <article className="ui-swipe" aria-label={title}>
       <div ref={surface} className="ui-swipe__surface" data-testid="swipe-surface" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={reset}>
-        <h3 className="ui-swipe__title">{title}</h3>
+        <h2 className="ui-swipe__title">{title}</h2>
         {meta && <p className="ui-swipe__meta">{meta}</p>}
         {children}
       </div>

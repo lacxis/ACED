@@ -210,7 +210,7 @@ function Requests({ leaves, manager, uid, settings }: { leaves: LeaveRequest[]; 
 
 function Request({ r, manager, uid, settings }: { r: LeaveRequest; manager: string | null; uid: string; settings: AttendanceSettings }) {
   const { show: toast } = useToast();
-  const reason = useLeaveReason(uid, r.id);
+  const { reason, declined } = useLeaveReason(uid, r.id);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   // Someone who has moved team since keeps the name of the person who actually said yes.
@@ -227,6 +227,7 @@ function Request({ r, manager, uid, settings }: { r: LeaveRequest; manager: stri
     <li>
       <div className="plan__row"><b>{fmtRange(r.startDate, r.endDate)}{r.startDate.slice(0, 4) !== r.createdAt.slice(0, 4) ? ` ${r.startDate.slice(0, 4)}` : ''}</b><span className={`plan__st is-${r.status}`}>{label}</span></div>
       <p className="plan__muted">{r.type}, {plural(r.days, 'day')}{r.status === 'approved' && back ? `. Back at work ${fmtDay(addDays(back.to, 1))}` : ''}{reason ? `. “${reason}”` : ''}</p>
+      {r.status === 'rejected' && declined && <p className="plan__warn">“{declined}”</p>}
       {r.status !== 'cancelled' && (
         <ol className="plan__track">{steps.map((s) => <li key={s.label} className={`is-${s.state}`} aria-current={s.state === 'now' ? 'step' : undefined}>{s.label}<span className="plan__sr">{s.state === 'done' ? ', done' : s.state === 'no' ? ', declined' : s.state === 'now' ? ', waiting' : ', not yet'}</span></li>)}</ol>
       )}

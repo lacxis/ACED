@@ -12,6 +12,7 @@ import { auditUpdate } from './lib/audit';
 import { loadSettings, loadLeaveTypes } from './lib/settings';
 import { lineManagerOf } from './lib/manager';
 import { validDate } from './lib/dates';
+import { declineNote } from './lib/note';
 
 export type LeaveInput =
   | { action: 'apply'; typeId: string; startDate: string; endDate: string; reason?: string }
@@ -116,6 +117,7 @@ async function withdraw(store: Store, caller: Caller, inp: Extract<LeaveInput, {
 
 async function decide(store: Store, caller: Caller, inp: Extract<LeaveInput, { action: 'approve' | 'reject' }>): Promise<LeaveResult> {
   if (!str(inp.ownerUid) || !ID_RE.test(inp.ownerUid) || !str(inp.id) || !ID_RE.test(inp.id)) throw new ApiError('bad_request');
+  const note = declineNote(inp.note);
   const path = `leaves/${inp.ownerUid}/${inp.id}`;
   const req = await store.get<LeaveRequest>(path);
   if (!req) throw new ApiError('not_found');
@@ -150,6 +152,8 @@ async function decide(store: Store, caller: Caller, inp: Extract<LeaveInput, { a
   const action = status === 'rejected' ? 'leave.rejected' : status === 'approved' ? 'leave.approved' : 'leave.manager_approved';
   await store.update({
     ...(status === 'rejected' ? clearAway(manager, inp.ownerUid, req) : {}),
+    // Kept with the private reason: only the person, their line manager and HR can read it.
+    ...(status === 'rejected' && note ? { [`leaveReasons/${inp.ownerUid}/${inp.id}/declined`]: note } : {}),
     ...auditUpdate(store, caller.uid, action, { uid: inp.ownerUid, leaveId: inp.id, by: caller.name }),
   });
   return { id: inp.id, status };

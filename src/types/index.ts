@@ -65,6 +65,8 @@ export interface AttendanceSettings {
   holidays?: Holiday[];
   /** Late days a month that don't end someone's on-time run. Default 2. */
   graceDays?: number;
+  /** Share of a team that should be available each day, in percent. Below it the day is flagged. Default 75. */
+  minAvailablePct?: number;
   /** Optional geofence for office clock-in. When enabled, office clock-in is only allowed on site. */
   geofence?: { enabled: boolean; lat: number; lng: number; radiusM: number; label?: string };
 }
@@ -84,6 +86,8 @@ export interface CorrectionRequest {
   createdAt: string;
   /** Server-only: approved but the record update has not finished yet (retry approve to finish). */
   applying?: boolean;
+  /** Why HR said no, if they gave a reason. */
+  note?: string;
 }
 
 export type EarlyOutStatus = 'pending' | 'approved' | 'rejected';
@@ -93,6 +97,8 @@ export interface EarlyOut {
   uid: string; date: string;
   status: EarlyOutStatus; reason: string; requestedAt: string;
   decidedBy?: string; decidedByName?: string; decidedAt?: string;
+  /** Why it was declined, if a reason was given. */
+  note?: string;
 }
 
 // ---------- Appraisals (quarterly performance review) ----------

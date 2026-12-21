@@ -9,7 +9,7 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { JoinPage } from '@/features/auth/JoinPage';
 import { ProfileSetup } from '@/features/auth/ProfileSetup';
 import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
-import { AttendancePage } from '@/features/attendance/AttendancePage';
+import { TeamPage } from '@/features/team/TeamPage';
 import { MonthPage } from '@/features/month/MonthPage';
 import { LeavePage } from '@/features/leave/LeavePage';
 import { ToastProvider as UiToastProvider, ConnectionBanner, LoadingState, useToast } from '@/ui/components';
@@ -70,7 +70,7 @@ function Shell() {
       <Suspense fallback={<div className="ui-new"><LoadingState label="Loading…" /></div>}>
       <Routes>
         <Route path="/" element={<EmployeeDashboard />} />
-        <Route path="/attendance" element={<AttendancePage />} />
+        <Route path="/attendance" element={<TeamPage />} />
         <Route path="/directory" element={<EmployeeDirectory />} />
         <Route path="/month" element={<MonthPage />} />
         <Route path="/leave" element={<LeavePage />} />

@@ -65,7 +65,7 @@ export function TodayPage({ me, staff, children }: { me: Employee; staff: Employ
     nowMin, settings, rec, onLeave: leaveDays.has(today), working: isWorkingDay(today, settings), place,
     holiday: isHoliday(today, settings) ? holidayName(today, settings) : undefined,
     queued: { in: queued.in === undefined ? undefined : minuteOf(queued.in), out: queued.out === undefined ? undefined : minuteOf(queued.out) },
-    online: clock.online, early: early?.status, manager, usual: usualArrival(history, today),
+    online: clock.online, early: early?.status, earlyNote: early?.note, manager, usual: usualArrival(history, today),
     weekdayName: fmtDay(today, { weekday: 'long' }), graceLeft: run.graceLeft, tomorrow: tomorrowText(today, settings),
   });
   const { action } = view;

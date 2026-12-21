@@ -35,18 +35,19 @@ export function useHistory(uid: string) {
   return { history, loading, reload };
 }
 
+const NO_RECORDS: Record<string, AttendanceRecord | null> = {};
+/** Today's records for a set of people, live. */
 export function useTodayFor(uids: string[], date: string) {
   const key = uids.join(',');
-  const [map, setMap] = useState<Record<string, AttendanceRecord | null>>({});
-  const [loading, setLoading] = useState(true);
-  const reload = useCallback(() => {
-    if (!uids.length) { setMap({}); setLoading(false); return; }
-    setLoading(true);
-    api.getTodayFor(uids, date).then((m) => { setMap(m); setLoading(false); });
+  const [answer, setAnswer] = useState<{ key: string; map: Record<string, AttendanceRecord | null> } | null>(null);
+  const want = `${date}|${key}`;
+  useEffect(() => {
+    if (!uids.length) return;
+    return api.subscribeTodayFor(uids, date, (map) => setAnswer({ key: want, map }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, date]);
-  useEffect(() => { reload(); }, [reload]);
-  return { map, loading, reload };
+  }, [want]);
+  const current = answer?.key === want ? answer : null; // yesterday's answer never shows as today's
+  return { map: current?.map ?? NO_RECORDS, loading: uids.length > 0 && !current };
 }
 
 export function useMonthRecords(uids: string[], month: string) {
@@ -78,7 +79,7 @@ export function useTeamAway(manager: string | undefined, from: string, to: strin
 
 /** A leave reason from leaveReasons/{uid}/{id}. Empty until loaded, or when the viewer may not read it. */
 export function useLeaveReason(uid: string, id: string) {
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState({ reason: '', declined: '' });
   useEffect(() => api.subscribeLeaveReason(uid, id, setReason), [uid, id]);
   return reason;
 }
@@ -146,21 +147,6 @@ export function useEarlyOutFor(reportUids: string[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return items;
-}
-
-/** Count of items awaiting this person's approval (for the bell badge).
- *  `decidesCorrections`: canDecideCorrections(roles) — HR, not admin. */
-export function useApprovalCount(companyWide: boolean, reportUids: string[], decidesCorrections: boolean): number {
-  const all = useAllLeaves(companyWide);
-  const scoped = useLeavesFor(reportUids);
-  const corr = useAllCorrections(decidesCorrections);
-  const earlyAll = useAllEarlyOut(companyWide);
-  const earlyScoped = useEarlyOutFor(companyWide ? [] : reportUids);
-  const leaves = companyWide ? all.leaves : scoped.leaves;
-  const early = companyWide ? earlyAll : earlyScoped;
-  return leaves.filter((l) => l.status === 'pending').length
-    + corr.corrections.filter((c) => c.status === 'pending').length
-    + early.filter((e) => e.status === 'pending').length;
 }
 
 export function useMyAppraisals(uid: string) {

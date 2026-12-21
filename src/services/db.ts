@@ -78,14 +78,12 @@ export async function getHistory(uid: string): Promise<{ date: string; rec: Atte
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
-/** Today's record for a set of people (register view). One read each — fine for a small company. */
-export async function getTodayFor(uids: string[], date: string): Promise<Record<string, AttendanceRecord | null>> {
+/** One day's record for a set of people, live. Someone whose record can't be read counts as no record. */
+export function subscribeTodayFor(uids: string[], date: string, cb: (map: Record<string, AttendanceRecord | null>) => void): Unsub {
   const out: Record<string, AttendanceRecord | null> = {};
-  await Promise.all(uids.map(async (uid) => {
-    const s = await get(ref(database, P.record(uid, date)));
-    out[uid] = s.val();
-  }));
-  return out;
+  const set = (uid: string, rec: AttendanceRecord | null) => { out[uid] = rec; if (Object.keys(out).length === uids.length) cb({ ...out }); };
+  const unsubs = uids.map((uid) => onValue(ref(database, P.record(uid, date)), (s) => set(uid, s.val()), () => set(uid, null)));
+  return () => unsubs.forEach((u) => u());
 }
 
 /** All records for a set of people in a given month ('YYYY-MM'). */
@@ -187,26 +185,17 @@ export async function cancelLeave(uid: string, id: string): Promise<void> {
   await callServer('leave', { action: 'withdraw', id });
 }
 
-/** Stage 1: the line manager approves (the server decides the resulting stage). */
-export async function managerApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
-  void byName;
-  await callServer('leave', { action: 'approve', ownerUid, id });
-}
-
-/** Final approval (HR). The server decides the resulting stage. */
-export async function adminApproveLeave(ownerUid: string, id: string, byName: string): Promise<void> {
-  void byName;
-  await callServer('leave', { action: 'approve', ownerUid, id });
-}
-
-export async function rejectLeave(ownerUid: string, id: string, byName: string): Promise<void> {
-  void byName;
-  await callServer('leave', { action: 'reject', ownerUid, id });
+/** Say yes or no to a leave request. The server works out the stage; a note with a no is shown to the person. */
+export async function decideLeave(ownerUid: string, id: string, approve: boolean, note = ''): Promise<void> {
+  await callServer('leave', { action: approve ? 'approve' : 'reject', ownerUid, id, ...(note ? { note } : {}) });
 }
 
 /** Leave reason, kept private in leaveReasons/{uid}/{id} (owner, line manager and HR can read). */
-export function subscribeLeaveReason(uid: string, id: string, cb: (reason: string) => void): Unsub {
-  return onValue(ref(database, `leaveReasons/${uid}/${id}`), (s) => cb((s.val() as { reason?: string } | null)?.reason ?? ''), () => cb(''));
+export function subscribeLeaveReason(uid: string, id: string, cb: (r: { reason: string; declined: string }) => void): Unsub {
+  return onValue(ref(database, `leaveReasons/${uid}/${id}`), (s) => {
+    const v = s.val() as { reason?: string; declined?: string } | null;
+    cb({ reason: v?.reason ?? '', declined: v?.declined ?? '' });
+  }, () => cb({ reason: '', declined: '' }));
 }
 
 // ---------- Attendance corrections ----------
@@ -244,10 +233,9 @@ export async function cancelCorrection(uid: string, id: string): Promise<void> {
 
 /** Approve (the server applies it to the record) or reject a correction. HR only. */
 export async function decideCorrection(
-  ownerUid: string, id: string, status: 'approved' | 'rejected', decidedBy: string,
+  ownerUid: string, id: string, approve: boolean, note = '',
 ): Promise<void> {
-  void decidedBy;
-  await callServer('correction', { action: 'decide', ownerUid, id, approve: status === 'approved' });
+  await callServer('correction', { action: 'decide', ownerUid, id, approve, ...(note ? { note } : {}) });
 }
 
 // ---------- Early clock-out requests (earlyOut/{uid}/{date}) ----------
@@ -297,10 +285,9 @@ export async function cancelEarlyOut(uid: string, date: string): Promise<void> {
 
 /** Approve or reject an early clock-out. The server checks who may decide. */
 export async function decideEarlyOut(
-  ownerUid: string, date: string, approve: boolean, byUid: string, byName: string,
+  ownerUid: string, date: string, approve: boolean, note = '',
 ): Promise<void> {
-  void byUid; void byName;
-  await callServer('early-out', { action: 'decide', ownerUid, approve, date });
+  await callServer('early-out', { action: 'decide', ownerUid, approve, date, ...(note ? { note } : {}) });
 }
 
 // ---------- Admin: profile + roles ----------

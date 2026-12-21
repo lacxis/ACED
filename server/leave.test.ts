@@ -98,6 +98,17 @@ describe('leave', () => {
     expect(d.teamAway?.m1 ?? {}).toEqual({});
     expect(d.leaves.u1[id]).toMatchObject({ status: 'rejected', rejectedBy: 'M Mgr' });
   });
+  it('a decline reason goes to the private node, never onto the leave record admin can read', async () => {
+    const s = mk();
+    const { id } = await leave(s, U, { ...ap, reason: 'Trip' });
+    expect(await code(leave(s, M, { action: 'reject', ownerUid: 'u1', id, note: 'x'.repeat(301) }))).toBe('bad_request');
+    expect((s.dump() as any).leaves.u1[id].status).toBe('pending');
+    await leave(s, M, { action: 'reject', ownerUid: 'u1', id, note: ' Year end cover ' });
+    const d = s.dump() as any;
+    expect(d.leaveReasons.u1[id]).toEqual({ reason: 'Trip', declined: 'Year end cover' });
+    expect(JSON.stringify(d.leaves)).not.toContain('Year end');
+    expect(JSON.stringify(d.audit)).not.toContain('Year end');
+  });
   it('withdraw only while pending or manager_approved', async () => {
     const s = mk();
     const a = await leave(s, U, ap);

@@ -13,10 +13,10 @@ vi.mock('@/data/connection', () => ({ useConnection: () => h.conn }));
 vi.mock('@/services/notify', () => ({ notifyApprovers: vi.fn() }));
 vi.mock('@/services/hooks', () => ({
   useSettings: () => SETTINGS, useMyLeaves: () => ({ leaves: h.leaves, loading: false }), useLeaveTypes: () => DEFAULT_LEAVE_TYPES,
-  useLeaveEntitlements: () => NONE, useLeaveReason: () => '', useTeamAway: () => h.away,
+  useLeaveEntitlements: () => NONE, useLeaveReason: () => WHY, useTeamAway: () => h.away,
 }));
 vi.mock('@/services/db', () => ({ applyLeave: vi.fn(async () => 'new1'), cancelLeave: vi.fn(async () => {}) }));
-const NONE = {};
+const NONE = {}; const WHY = { reason: '', declined: 'Year end cover' };
 const SETTINGS = { ...DEFAULT_SETTINGS };
 
 import { LeavePlanner } from './LeavePlanner';
@@ -86,6 +86,13 @@ describe('LeavePlanner', () => {
     await userEvent.click(card().getByRole('button', { name: 'Send to Bola' }));
     expect(card().getByRole('alert').textContent).toBeTruthy();
     expect(card().getByText('1 leave day')).toBeTruthy();
+  });
+
+  it('a decline shows who said no and why', () => {
+    h.leaves = [leave({ status: 'rejected', rejectedBy: 'Bola X' })];
+    render(<LeavePlanner me={me} staff={staff} />);
+    expect(screen.getByText('Declined by Bola')).toBeTruthy();
+    expect(screen.getByText('“Year end cover”')).toBeTruthy();
   });
 
   it('withdrawing asks first', async () => {
