@@ -54,6 +54,9 @@ function Shell() {
   if (status === 'loading') {
     return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'var(--ink-2)' }}>Loading…</div>;
   }
+  if (status === 'offline') {
+    return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '1.5rem', textAlign: 'center', color: 'var(--ink-2)' }}>You're offline. Connect once to finish signing in.</div>;
+  }
   if (status === 'signed_out') return <LoginPage />;
   if (status === 'no_profile' || !user) return <ProfileSetup />;
   if (user.archived) return <Deactivated />;

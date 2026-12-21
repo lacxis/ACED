@@ -1,8 +1,9 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
+import { readSettings } from '@/data/offlineCache';
 import { useStaffResource, useSettingsResource, useLeaveTypesResource, useAnnouncementsResource } from '@/data/providers';
 
 const NO_STAFF: Employee[] = [];
@@ -198,9 +199,19 @@ export function useAnnouncements() {
   return { announcements: r.status === 'ready' ? r.data : NO_ANNOUNCEMENTS, loading: r.status !== 'ready' };
 }
 
-export function useSettings(): AttendanceSettings {
+/**
+ * Settings and whether they are known: live, else the last good copy cached on this device, else the
+ * defaults (`known: false`, e.g. a first start offline — the geofence setting is then unknown).
+ */
+export function useSettingsState(): { settings: AttendanceSettings; known: boolean } {
   const r = useSettingsResource();
-  return r.status === 'ready' ? r.data : DEFAULT_SETTINGS;
+  const cached = r.status === 'ready' ? null : readSettings();
+  return useMemo(() => (r.status === 'ready' ? { settings: r.data, known: true }
+    : cached ? { settings: cached, known: true } : { settings: DEFAULT_SETTINGS, known: false }), [r, cached]);
+}
+
+export function useSettings(): AttendanceSettings {
+  return useSettingsState().settings;
 }
 
 export function useLeaveTypes(): LeaveType[] {

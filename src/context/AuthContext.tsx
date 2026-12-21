@@ -6,14 +6,25 @@ import {
 import type { Employee } from '@/types';
 import { auth } from '@/firebase/config';
 import { subscribeMe } from '@/services/db';
+import { hasPendingClock } from '@/data/clockQueue';
+import { clearUserCache, forgetMe, readMe, saveMe } from '@/data/offlineCache';
 
-export type AuthStatus = 'loading' | 'signed_out' | 'no_profile' | 'ready';
+/** `offline`: signed in, but the profile can't be read and none is cached on this device. */
+export type AuthStatus = 'loading' | 'signed_out' | 'no_profile' | 'ready' | 'offline';
+
+/** How long to wait for the profile before an offline device falls back to its cached copy. */
+export const OFFLINE_PROFILE_WAIT_MS = 3000;
+
+const unsentWarning = (what: 'clock-in' | 'clock-out') =>
+  `Your ${what} hasn't been sent yet. It will only be sent when you sign in again on this phone. Sign out anyway?`;
 
 interface AuthState {
   user: Employee | null;
   fbUser: { uid: string; email: string | null } | null;
   status: AuthStatus;
   loading: boolean;
+  /** True while `user` is the cached copy from this device (no database answer yet). Display only. */
+  offline: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -40,19 +51,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [fbUser, setFbUser] = useState<{ uid: string; email: string | null } | null>(null);
   const [user, setUser] = useState<Employee | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
-  const meUnsub = useRef<(() => void) | null>(null);
+  const [offline, setOffline] = useState(false);
+  const stopMe = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, (fb: FbUser | null) => {
-      meUnsub.current?.(); meUnsub.current = null;
+    const stopAuth = onAuthStateChanged(auth, (fb: FbUser | null) => {
+      stopMe.current?.(); stopMe.current = null;
+      setOffline(false);
       if (!fb) { setFbUser(null); setUser(null); setStatus('signed_out'); return; }
-      setFbUser({ uid: fb.uid, email: fb.email });
+      const uid = fb.uid;
+      setFbUser({ uid, email: fb.email });
       setStatus('loading');
-      meUnsub.current = subscribeMe(fb.uid, (me) => {
+
+      let answered = false;
+      // No answer from the database and no signal: show the cached profile (or say we're offline).
+      const fallBackToCache = () => {
+        if (answered || navigator.onLine) return;
+        window.removeEventListener('offline', fallBackToCache);
+        const cached = readMe(uid);
+        setUser(cached);
+        setOffline(true);
+        setStatus(cached ? 'ready' : 'offline');
+      };
+      const timer = setTimeout(() => {
+        fallBackToCache();
+        if (!answered) window.addEventListener('offline', fallBackToCache);
+      }, OFFLINE_PROFILE_WAIT_MS);
+      const stopWaiting = () => { clearTimeout(timer); window.removeEventListener('offline', fallBackToCache); };
+
+      const unsub = subscribeMe(uid, (me) => {
+        answered = true;
+        stopWaiting();
+        if (me) saveMe(me); else forgetMe(uid);
         setUser(me);
+        setOffline(false);
         setStatus(me ? 'ready' : 'no_profile');
       });
+      stopMe.current = () => { stopWaiting(); unsub(); };
     });
+    return () => { stopAuth(); stopMe.current?.(); stopMe.current = null; };
   }, []);
 
   async function signIn(email: string, password: string) {
@@ -65,10 +102,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     catch (err) { throw new Error(friendly(err)); }
   }
 
-  async function signOut() { await fbSignOut(auth); }
+  /** On a shared phone a queued clock only goes out as its owner: warn before leaving it behind. */
+  async function signOut() {
+    const uid = auth.currentUser?.uid ?? fbUser?.uid;
+    if (uid) {
+      const [pendingIn, pendingOut] = await Promise.all([hasPendingClock(uid, 'in'), hasPendingClock(uid, 'out')]);
+      if ((pendingIn || pendingOut) && !window.confirm(unsentWarning(pendingIn ? 'clock-in' : 'clock-out'))) return;
+    }
+    await fbSignOut(auth);
+    if (uid) clearUserCache(uid);
+  }
 
   return (
-    <Ctx.Provider value={{ user, fbUser, status, loading: status === 'loading', signIn, resetPassword, signOut }}>
+    <Ctx.Provider value={{ user, fbUser, status, loading: status === 'loading', offline, signIn, resetPassword, signOut }}>
       {children}
     </Ctx.Provider>
   );

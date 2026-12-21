@@ -7,12 +7,17 @@ import { useAuth } from '@/context/AuthContext';
 import * as api from '@/services/db';
 import type { Resource } from './resource';
 import { sharedFor, type SharedListener } from './shared';
+import { readSettings, saveSettings } from './offlineCache';
 
 const LOADING: Resource<never> = { status: 'loading' };
 
 const staffL = () => sharedFor<Employee[]>('staff', (d, e) => api.subscribeStaff(d, e));
 const settingsL = () => sharedFor<AttendanceSettings>('settings', (d, e) =>
-  api.subscribeSettings((s) => d({ ...DEFAULT_SETTINGS, ...(s ?? {}) }), e));
+  api.subscribeSettings((s) => {
+    const settings = { ...DEFAULT_SETTINGS, ...(s ?? {}) };
+    saveSettings(settings); // the last good settings, for an offline start
+    d(settings);
+  }, e));
 const leaveTypesL = () => sharedFor<LeaveType[]>('leaveTypes', (d, e) =>
   api.subscribeLeaveTypes((t) => d(t && t.length ? t : DEFAULT_LEAVE_TYPES), e));
 const announcementsL = () => sharedFor<Announcement[]>('announcements', (d, e) => api.subscribeAnnouncements(d, e));
@@ -31,7 +36,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 }
 
 export const useStaffResource = (): Resource<Employee[]> => useShared(staffL());
-export const useSettingsResource = (): Resource<AttendanceSettings> => useShared(settingsL());
+/** Live settings; while they load, the last good settings cached on this device (if any). */
+export function useSettingsResource(): Resource<AttendanceSettings> {
+  const r = useShared(settingsL());
+  const cached = r.status === 'loading' ? readSettings() : null;
+  return useMemo(() => (cached ? { status: 'ready', data: cached } : r), [cached, r]);
+}
 export const useLeaveTypesResource = (): Resource<LeaveType[]> => useShared(leaveTypesL());
 export const useAnnouncementsResource = (): Resource<Announcement[]> => useShared(announcementsL());
 

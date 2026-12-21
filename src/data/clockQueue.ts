@@ -3,6 +3,7 @@ import { callServer, messageFor, ServerError, type ServerFn } from '@/services/a
 import { syncClock } from '@/services/db';
 import { businessDate } from '@/domain/time';
 import { getDeviceId } from './deviceId';
+import { lastSyncKey } from './offlineCache';
 
 /**
  * Offline clock-in queue. A clock tapped with no signal is kept in IndexedDB with its device time
@@ -30,7 +31,6 @@ type Send = (fn: ServerFn, body: unknown) => Promise<unknown>;
 const DB_NAME = 'aced';
 const STORE = 'clockQueue';
 const MAX_TRIES = 20;
-const lastSyncKey = (uid: string) => `aced-last-sync:${uid}`;
 const LOCK_NAME = 'aced-clock-queue';
 const SYNC_EVERY_MS = 10 * 60_000;
 
@@ -274,6 +274,24 @@ export async function syncAndFlush(uid: string, opts: ClockQueueOptions): Promis
   } catch { /* offline or refused: try again next time */ }
 }
 
+/**
+ * Shared phone: another person's item from an earlier day can never be sent (it is dropped with a
+ * "day has ended" message when they next sign in), so it need not keep where they were. Strip the position, keep the item.
+ */
+export function stripOthersPastPositions(uid: string): Promise<void> {
+  const today = businessDate(new Date());
+  return inStore<void>('readwrite', (store) => {
+    const req = store.getAll();
+    req.onsuccess = () => {
+      for (const item of req.result as QueuedClock[]) {
+        if (item.uid === uid || businessDate(new Date(item.deviceTime)) === today || !('position' in item.body)) continue;
+        const { position: _drop, ...body } = item.body;
+        store.put({ ...item, body });
+      }
+    };
+  });
+}
+
 /** Run the queue for the signed-in `uid`: now, on every `online` event and when the app comes back into view. Returns the teardown. */
 export function startClockQueue(uid: string, opts: ClockQueueOptions): () => void {
   let active = true;
@@ -281,6 +299,7 @@ export function startClockQueue(uid: string, opts: ClockQueueOptions): () => voi
   const run = () => { void syncAndFlush(uid, { ...opts, notify }).catch(() => undefined); };
   const onVisible = () => { if (document.visibilityState === 'visible') run(); };
   const hasDoc = typeof document !== 'undefined';
+  void stripOthersPastPositions(uid).catch(() => undefined);
   run();
   window.addEventListener('online', run);
   if (hasDoc) document.addEventListener('visibilitychange', onVisible);
