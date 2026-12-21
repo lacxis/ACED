@@ -4,3 +4,7 @@
 .ui-toast--error { border-color: var(--bad); }
 @keyframes ui-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ui-toast { animation: none; } }
+/* Phones: sit above the bottom navigation (same offset as the old .toast-wrap). */
+@media (max-width: 879.98px) {
+  .ui-toast-region { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}

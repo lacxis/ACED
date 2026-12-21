@@ -130,6 +130,14 @@ describe('theme tokens', () => {
     expect(out).toMatch(/background:\s*(none|transparent)/);
     expect(out).toMatch(/border-color:\s*transparent/);
   });
+  it('the offline banner and toasts sit above the phone bottom nav (below 880 px)', () => {
+    for (const [file, cls] of [['components/ConnectionBanner.css', 'ui-connection'], ['components/Toast.css', 'ui-toast-region']]) {
+      const text = readFileSync(resolve(__dirname, file), 'utf8');
+      const media = /@media \(max-width: 879\.98px\)\s*\{([\s\S]*?\})\s*\}/.exec(text);
+      expect(media, file).not.toBeNull();
+      expect(media![1]).toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*bottom:\\s*calc\\(76px \\+ env\\(safe-area-inset-bottom, 0px\\)\\)`));
+    }
+  });
   it('flatten composites a translucent colour over its background', () => {
     expect(flatten('rgba(255,255,255,.5)', '#000000')).toBe('#808080');
     expect(flatten('#123456', '#ffffff')).toBe('#123456');

@@ -6,3 +6,7 @@
 }
 @keyframes ui-connection-in { from { transform: translateY(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ui-connection { animation: none; } }
+/* Phones: sit above the bottom navigation (same offset as the old .toast-wrap). */
+@media (max-width: 879.98px) {
+  .ui-connection { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
