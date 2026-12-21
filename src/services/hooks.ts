@@ -231,6 +231,13 @@ export function useRoleGrants(): Record<string, RoleGrants> {
   useEffect(() => api.subscribeRoleGrants(setG), []);
   return g;
 }
+/** Dismissed watchlist flags; null while loading. If they can't be read, nothing counts as dismissed. */
+export function useWatchDismissed(enabled: boolean): Record<string, unknown> | null {
+  const [d, setD] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => (enabled ? api.subscribeWatchDismissed(setD, () => setD({})) : undefined), [enabled]);
+  return d;
+}
+
 export function useAccessChecked(): Record<string, number> {
   const [c, setC] = useState<Record<string, number>>({});
   useEffect(() => api.subscribeAccessChecked(setC), []);

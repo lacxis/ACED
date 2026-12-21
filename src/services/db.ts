@@ -351,6 +351,12 @@ export function subscribeSettings(cb: (s: AttendanceSettings | null) => void, on
 /** Every settings change goes through the server, which checks it and writes it to the activity log. */
 export const saveSettings = (input: SettingsInput) => callServer<unknown>('settings', input);
 
+/** HR's dismissed watchlist flags (server-written, HR-only read). */
+export function subscribeWatchDismissed(cb: (d: Record<string, unknown>) => void, onError?: (e: Error) => void): Unsub {
+  return onValue(ref(database, 'watchDismissed'), (s) => cb(s.val() ?? {}), (e) => onError?.(e));
+}
+export const dismissWatch = (key: string) => callServer<{ key: string }>('watch', { action: 'dismiss', key });
+
 export function subscribeLeaveTypes(cb: (t: LeaveType[] | null) => void, onError?: (e: unknown) => void): Unsub {
   return onValue(ref(database, 'settings/leaveTypes'), (snap) => cb(snap.val()), (e) => onError?.(e));
 }

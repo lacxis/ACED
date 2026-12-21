@@ -1,4 +1,4 @@
-import type { AttendanceSettings } from '../src/types';
+import type { AttendanceSettings, WatchlistSettings } from '../src/types';
 import type { LeaveType } from '../src/domain/leave';
 import { normalizeSettings } from '../src/domain/schedule';
 import { businessDate } from '../src/domain/time';
@@ -19,6 +19,7 @@ export type SettingsInput =
   | { action: 'saveLeaveType'; type: { id?: string; name: string; days: number; appliesTo?: string; singleStage?: boolean } }
   | { action: 'geofence'; enabled: boolean; lat: number; lng: number; radiusM: number; label?: string }
   | { action: 'limits'; graceDays: number; minAvailablePct: number }
+  | ({ action: 'watchlist' } & Required<WatchlistSettings>)
   | { action: 'accessChecked'; uid: string };
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -128,6 +129,12 @@ export async function settings(store: Store, caller: Caller, input: SettingsInpu
       if (!Number.isInteger(graceDays) || !Number.isInteger(minAvailablePct)) throw bad();
       await change((s) => ({ ...s, graceDays, minAvailablePct }));
       return done('limits', { graceDays, minAvailablePct });
+    }
+    case 'watchlist': {
+      const int = (v: unknown, lo: number, hi: number) => { const n = num(v, lo, hi); if (!Number.isInteger(n)) throw bad(); return n; };
+      const w: Required<WatchlistSettings> = { lateSyncMin: int(input.lateSyncMin, 5, 720), sameDeviceMin: int(input.sameDeviceMin, 1, 60), lateWeekdays: int(input.lateWeekdays, 2, 5), longDayHours: int(input.longDayHours, 8, 16), longDays: int(input.longDays, 2, 7) };
+      await change((s) => ({ ...s, watchlist: w }));
+      return done('watchlist', w);
     }
     case 'accessChecked': {
       const uid = input.uid;

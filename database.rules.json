@@ -127,6 +127,9 @@
         }
       }
     },
+    "watchDismissed": {
+      ".read": "auth != null && (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"
+    },
     "audit": {
       ".indexOn": ["at"],
       ".read": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true)"

@@ -7,6 +7,7 @@ import { mondayOf } from '@/domain/register';
 import { DEFAULT_GRACE_DAYS } from '@/domain/run';
 import { rulesOn } from '@/domain/schedule';
 import { DEFAULT_MIN_AVAILABLE } from '@/domain/team';
+import { watchSettings } from '@/domain/watchlist';
 import { saveSettings } from '@/services/db';
 import { useClients, useLeaveTypes, useSettingsState } from '@/services/hooks';
 import { Button, Card, LoadingState } from '@/ui/components';
@@ -32,7 +33,7 @@ export function SettingsTab() {
         <WorkingWeek settings={settings} />
         <div className="adm__two">
           <Holidays settings={settings} />
-          <div className="adm__stack"><Clients /><Office settings={settings} /><Limits settings={settings} /></div>
+          <div className="adm__stack"><Clients /><Office settings={settings} /><Limits settings={settings} /><Watch settings={settings} /></div>
         </div>
         <LeaveTypes />
       </div>
@@ -155,6 +156,29 @@ function Limits({ settings }: { settings: AttendanceSettings }) {
         <label>Warn a manager when fewer than this share of the team is available, in percent<input type="number" min={0} max={100} value={d.minAvailablePct} onChange={(e) => setDraft({ ...d, minAvailablePct: n(e.target.value, 100) })} /></label>
       </div>
       {draft && <div className="adm__acts"><Button variant="ghost" onClick={() => setDraft(null)}>Undo</Button><Button busy={busy === 'lim'} onClick={async () => { if (await act('lim', () => saveSettings({ action: 'limits', ...d }), 'Saved.')) setDraft(null); }}>Save</Button></div>}
+    </Card>
+  );
+}
+
+const WATCH_FIELDS = [
+  ['lateWeekdays', 'Often late: late on this many of the same weekday in 5 weeks', 2, 5],
+  ['longDayHours', 'Long days: more than this many hours on site', 8, 16],
+  ['longDays', 'Long days: on this many days in one week', 2, 7],
+  ['sameDeviceMin', 'One phone: two people clocking in within this many minutes', 1, 60],
+  ['lateSyncMin', 'No signal: a clock that reaches us more than this many minutes late', 5, 720],
+] as const;
+/** The thresholds behind HR's watchlist. Admin sets them; only HR sees the flags. */
+function Watch({ settings }: { settings: AttendanceSettings }) {
+  const { busy, act } = useAct();
+  const saved = watchSettings(settings.watchlist);
+  const [draft, setDraft] = useState<typeof saved | null>(null);
+  const d = draft ?? saved;
+  return (
+    <Card as="section"><h2>Watchlist rules</h2><p className="adm__muted">When HR’s watchlist raises a flag. Only HR sees the flags.</p>
+      <div className="adm__fields adm__gap">
+        {WATCH_FIELDS.map(([k, label, lo, hi]) => <label key={k}>{label}<input type="number" min={lo} max={hi} value={d[k]} onChange={(e) => setDraft({ ...d, [k]: Math.max(lo, Math.min(hi, Math.round(Number(e.target.value)) || lo)) })} /></label>)}
+      </div>
+      {draft && <div className="adm__acts"><Button variant="ghost" onClick={() => setDraft(null)}>Undo</Button><Button busy={busy === 'watch'} onClick={async () => { if (await act('watch', () => saveSettings({ action: 'watchlist', ...d }), 'Saved.')) setDraft(null); }}>Save</Button></div>}
     </Card>
   );
 }

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { AttendanceRecord, Employee, LeaveRequest, RoleSet } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 
-const h = vi.hoisted(() => ({ me: 'grace', leaves: [] as unknown[], appraisals: [] as unknown[], range: { data: {} as Record<string, unknown>, loading: false, failed: false } }));
+const h = vi.hoisted(() => ({ dismissed: {} as Record<string, unknown>, me: 'grace', leaves: [] as unknown[], appraisals: [] as unknown[], range: { data: {} as Record<string, unknown>, loading: false, failed: false } }));
 const person = (uid: string, firstName: string, roles: RoleSet = { employee: true }, reportingManager?: string) => ({ uid, firstName, lastName: 'X', roles, reportingManager }) as Employee;
 const STAFF = [
   person('grace', 'Grace', { employee: true, hr: true }), person('dayo', 'Dayo', { executive: true }), person('ife', 'Ife', { employee: true, admin: true }),
@@ -24,18 +24,18 @@ vi.mock('@/services/hooks', () => ({
   useAllLeaves: (on: boolean) => ({ leaves: on ? h.leaves : EMPTY, loading: false }), useLeavesFor: () => ({ leaves: EMPTY, loading: false }),
   useAllEarlyOut: () => EMPTY, useEarlyOutFor: () => EMPTY, useAllCorrections: () => ({ corrections: EMPTY, loading: false }),
   useLeaveTypes: () => EMPTY, useLeaveEntitlements: () => NONE, useLeaveReason: () => ({ reason: '', declined: '' }),
-  useAllAppraisals: () => ({ appraisals: h.appraisals, loading: false }), useRangeRecords: () => h.range,
+  useAllAppraisals: () => ({ appraisals: h.appraisals, loading: false }), useRangeRecords: () => h.range, useWatchDismissed: () => h.dismissed,
 }));
-vi.mock('@/services/db', () => ({ decideLeave: vi.fn(async () => {}), decideEarlyOut: vi.fn(async () => {}), decideCorrection: vi.fn(async () => {}) }));
+vi.mock('@/services/db', () => ({ decideLeave: vi.fn(async () => {}), decideEarlyOut: vi.fn(async () => {}), decideCorrection: vi.fn(async () => {}), dismissWatch: vi.fn(async () => ({})) }));
 
 import { OverviewPage } from './OverviewPage';
-import { decideLeave } from '@/services/db';
+import { decideLeave, dismissWatch } from '@/services/db';
 
 const leave = (p: Partial<LeaveRequest>): LeaveRequest => ({ id: 'l1', uid: 'tobi', type: 'Annual', startDate: '2026-12-29', endDate: '2026-12-30', days: 2, status: 'manager_approved', managerApprovedBy: 'Bola X', createdAt: '2026-12-18', ...p });
 const show = () => render(<MemoryRouter><OverviewPage /></MemoryRouter>);
 
 beforeEach(() => {
-  Object.assign(h, { me: 'grace', leaves: [], appraisals: [], range: { data: {}, loading: false, failed: false } });
+  Object.assign(h, { dismissed: {}, me: 'grace', leaves: [], appraisals: [], range: { data: {}, loading: false, failed: false } });
   vi.clearAllMocks();
 });
 afterEach(cleanup);
@@ -82,10 +82,17 @@ describe('Overview', () => {
     expect(screen.queryByText('Late arrivals each week')).toBeNull();
   });
 
-  it('shows HR the offline times that could not be confirmed', () => {
+  it('HR’s watchlist says why each flag was raised; a dismissed flag goes, and is saved', async () => {
     h.range.data = { ade: { first: '2026-12-01', recs: { '2026-12-16': rec({ clockIn: '07:59', clockOut: '17:00', review: { reason: 'offline_unverified', at: 1 } }) } } };
+    h.dismissed = { 'out-grace-2026-12-21': { at: 1 } };
     show();
-    expect(screen.getByRole('heading', { name: 'Times to check' })).toBeTruthy();
+    const card = within(screen.getByRole('heading', { name: 'Watchlist' }).closest('section')!);
+    expect(card.getByText('Tobi X isn’t in and has no leave')).toBeTruthy(); // 9:30 am, past the late line
+    expect(card.queryByText(/^Grace X isn’t in/)).toBeNull();
+    expect(card.getByText('Ade X’s clock time couldn’t be confirmed')).toBeTruthy();
+    await userEvent.click(card.getByRole('button', { name: 'Mark checked for Ade X’s clock time couldn’t be confirmed' }));
+    expect(dismissWatch).toHaveBeenCalledWith('off-ade-2026-12-16');
+    expect(card.queryByText('Ade X’s clock time couldn’t be confirmed')).toBeNull();
   });
 
   it('an executive looks but does not decide; admin sees no appraisals', () => {
@@ -113,7 +120,7 @@ describe('why a time needs checking', () => {
   const T = Date.parse('2026-12-21T07:00:00Z'); // 8:00 am Lagos
   it('says the reason and the times in plain words', async () => {
     const { whyCheck } = await import('./OverviewPage');
-    const rec = { source: 'self', workLocation: 'office', clockIn: '08:00' } as const;
+    const rec = { source: 'self', workLocation: 'office', clockIn: '08:00', clockOut: null } as const;
     expect(whyCheck({ ...rec, review: { reason: 'offline_late', at: 1 }, offlineIn: { tapAt: T, arrivedAt: T + 3_600_000, trusted: true } })).toBe('Tapped at 8:00 am, reached us at 9:00 am. The time was kept.');
     expect(whyCheck({ ...rec, review: { reason: 'offline_unverified', at: 1 }, offlineIn: { tapAt: T, arrivedAt: T + 600_000, trusted: false } })).toBe('The phone said 8:00 am, and had never synced. We used 8:10 am, when it reached us.');
     expect(whyCheck({ ...rec, review: { reason: 'offline_unverified', at: 1 } })).toMatch(/couldn’t be confirmed/);

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import type { Appraisal, AttendanceRecord, AttendanceSettings, Employee, LeaveRequest } from '@/types';
 import { useAuth } from '@/context/AuthContext';
@@ -12,11 +12,14 @@ import { attendancePct, groupTally, mondayOf, type PersonRecords, type Tally } f
 import { isWorkingDay, rulesOn } from '@/domain/schedule';
 import { presence, WORKING, type Presence } from '@/domain/team';
 import { businessDate, hmToMinutes, nowParts } from '@/domain/time';
+import { watchlist, type FlagKind } from '@/domain/watchlist';
 import { hmAp } from '@/features/today/view';
+import { reasonFor } from '@/services/api';
+import { dismissWatch } from '@/services/db';
 import { DeclineSheet, titleOf, useDecide } from '@/features/team/Approvals';
 import { useApprovals } from '@/features/team/useApprovals';
-import { useAllAppraisals, useAllLeaves, useRangeRecords, useSettings, useStaff, useTodayFor } from '@/services/hooks';
-import { ArrivalDial, Button, Card, FloorKey, FloorRing, LoadingState, Stat, type Arrival, type ArrivalKind, type FloorKind } from '@/ui/components';
+import { useAllAppraisals, useAllLeaves, useRangeRecords, useSettings, useStaff, useTodayFor, useWatchDismissed } from '@/services/hooks';
+import { ArrivalDial, Button, Card, FloorKey, FloorRing, LoadingState, Stat, useToast, type Arrival, type ArrivalKind, type FloorKind } from '@/ui/components';
 import './OverviewPage.css';
 
 const WEEKS = 7;
@@ -114,7 +117,7 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
             </div>
           )}
           <div className="over__two">
-            {isHR(me.roles) && <OfflineChecks people={people} data={data} from={addDays(today, -14)} />}
+            {isHR(me.roles) && past && <Watchlist people={people} data={data} today={map} leaves={leaves} settings={settings} />}
             {past && <LateBars weeks={weeks} />}
             <ByTeam staff={staff} states={states} past={past} data={data} leaves={leaves} settings={settings} lastMonday={lastMonday} today={today} />
             {seesPrivate(me.roles) && <Appraisals me={me} staff={staff} />}
@@ -219,15 +222,40 @@ function SignOff({ me, staff }: { me: Employee; staff: Employee[] }) {
   );
 }
 
-/** Clock-ins made with no signal whose time the server could not confirm. */
-function OfflineChecks({ people, data, from }: { people: Employee[]; data: Record<string, PersonRecords>; from: string }) {
-  const list = people.flatMap((p) => Object.entries(data[p.uid]?.recs ?? {}).filter(([d, r]) => d >= from && r.review).map(([d, r]) => ({ p, d, r }))).sort((a, b) => (a.d < b.d ? 1 : -1));
-  if (!list.length) return null;
+const ACTION: Record<FlagKind, string> = { out: '', offline: 'Mark checked', device: 'Looked at', late: 'Dismiss', long: 'Dismiss' };
+const TAG: Record<FlagKind, string> = { out: 'Not in', offline: 'No signal', device: 'One phone', late: 'Often late', long: 'Long days' };
+const SHOW = 6;
+
+/** Set rules from the design, each with its reason and one action. Dismissing is logged and lasts until the facts change. */
+function Watchlist({ people, data, today: todayRecs, leaves, settings }: { people: Employee[]; data: Record<string, PersonRecords>; today: Record<string, AttendanceRecord | null>; leaves: LeaveRequest[]; settings: AttendanceSettings }) {
+  const today = useToday(); const nowMin = useNowMinute();
+  const dismissed = useWatchDismissed(true);
+  const { show } = useToast();
+  const [gone, setGone] = useState<string[]>([]); const [all, setAll] = useState(false); const [busy, setBusy] = useState('');
+  const flags = useMemo(() => {
+    const recs = Object.fromEntries(people.map((p) => [p.uid, { ...(data[p.uid]?.recs ?? {}), ...(todayRecs[p.uid] ? { [today]: todayRecs[p.uid] as AttendanceRecord } : {}) }]));
+    return watchlist({ people: people.map((p) => ({ uid: p.uid, name: `${p.firstName} ${p.lastName}` })), recs, leaves, settings, today, nowMin, dismissed, fmt: { time: hmAp, day: (d) => fmtDay(d) } });
+  }, [people, data, todayRecs, leaves, settings, today, nowMin, dismissed]).filter((f) => !gone.includes(f.key));
+  const dismiss = async (key: string) => {
+    setBusy(key);
+    try { await dismissWatch(key); setGone((g) => [...g, key]); show('Done. It comes back if it happens again.'); } catch (e) { show(reasonFor(e, 'That didn’t save. Try again.'), 'error'); } finally { setBusy(''); }
+  };
+  if (!dismissed) return null;
   return (
     <Card as="section">
-      <div className="over__ct"><h2>Times to check</h2><span>{list.length}</span></div>
-      <p className="over__muted">Clocked with no signal. Either the phone’s time couldn’t be confirmed, or it reached us late. From the last 14 days.</p>
-      <ul className="over__list">{list.map(({ p, d, r }) => <li key={`${p.uid}${d}`}><div><b>{p.firstName} {p.lastName}</b><small>{fmtDay(d)}: in {r.clockIn ?? 'not recorded'}{r.clockOut ? `, out ${r.clockOut}` : ''}</small><small>{whyCheck(r)}</small></div></li>)}</ul>
+      <div className="over__ct"><h2>Watchlist</h2><span>{flags.length}</span></div>
+      <p className="over__muted">Set rules, not guesses. Each flag says why it was raised.</p>
+      {!flags.length ? <p className="over__muted">Nothing to look at right now.</p> : (
+        <ul className="over__list">
+          {(all ? flags : flags.slice(0, SHOW)).map((f) => (
+            <li key={f.key}>
+              <div><span className="over__tag">{TAG[f.kind]}</span><b>{f.title}</b><small>{f.detail}</small>{f.rec && <small>{whyCheck(f.rec)}</small>}</div>
+              {ACTION[f.kind] && <Button variant="ghost" busy={busy === f.key} onClick={() => void dismiss(f.key)}>{ACTION[f.kind]}<span className="over__sr"> for {f.title}</span></Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {flags.length > SHOW && <button type="button" className="over__link over__more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${flags.length}`}</button>}
     </Card>
   );
 }

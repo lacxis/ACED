@@ -48,6 +48,7 @@ async function seed() {
       leaveEntitlements: { staff: { annual: 20 } },
       notifs: { staff: { n1: { read: false } } },
       audit: { a1: { actor: 'x', action: 'y', at: 1 } },
+      watchDismissed: { 'late-staff-1-2026-12-01': { by: 'hrOnly', at: 1 } },
     });
   });
 }
@@ -183,6 +184,11 @@ describe('privacy reads', () => {
     }
     const snap = await assertSucceeds(get(ref(as('staff'), 'corrections/staff/c1')));
     expect(snap.val().applying).toBe(true);
+  });
+  it('watchlist dismissals: HR and active cover read them; admin, staff and expired cover cannot; nobody writes', async () => {
+    for (const who of ['hrOnly', 'cover']) await assertSucceeds(get(ref(as(who), 'watchDismissed')));
+    for (const who of ['adminOnly', 'staff', 'expired', 'exec', 'mgr']) await assertFails(get(ref(as(who), 'watchDismissed')));
+    await assertFails(set(ref(as('hrOnly'), 'watchDismissed/out-staff-2026-12-01'), { by: 'hrOnly', at: 1 }));
   });
   it('audit is readable by admin only', async () => {
     await assertSucceeds(get(ref(as('adminOnly'), 'audit')));

@@ -78,6 +78,10 @@ describe('settings', () => {
     expect(await code(settings(s, ADMIN, { action: 'geofence', enabled: true, lat: 0, lng: 0, radiusM: 150 }))).toBe('bad_request');
     await settings(s, ADMIN, { action: 'geofence', enabled: true, lat: 6.45, lng: 3.4, radiusM: 150 });
     await settings(s, ADMIN, { action: 'limits', graceDays: 3, minAvailablePct: 60 });
+    const w = { lateSyncMin: 45, sameDeviceMin: 5, lateWeekdays: 3, longDayHours: 11, longDays: 3 };
+    await settings(s, ADMIN, { action: 'watchlist', ...w });
+    expect((s.dump() as any).settings.attendance.watchlist).toEqual(w);
+    for (const bad of [{ lateWeekdays: 6 }, { longDayHours: 9.5 }, { sameDeviceMin: '5' }]) expect(await code(settings(s, ADMIN, { action: 'watchlist', ...w, ...bad } as never))).toBe('bad_request');
     expect(await loadSettings(s)).toMatchObject({ graceDays: 3, minAvailablePct: 60, geofence: { enabled: true, radiusM: 150 }, workStart: '08:00' });
   });
 
