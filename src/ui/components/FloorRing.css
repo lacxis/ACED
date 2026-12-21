@@ -1,0 +1,18 @@
+.ui-floor { display: block; width: 100%; max-width: 340px; margin: 0 auto; }
+.ui-floor__s { fill: none; stroke-width: 26; }
+.ui-floor__s.is-in { stroke: var(--good); }
+.ui-floor__s.is-late { stroke: var(--warn); stroke-width: 12; }
+.ui-floor__s.is-away { stroke: var(--home); stroke-width: 8; }
+.ui-floor__s.is-out { stroke: var(--bad); }
+.ui-floor__s.is-hole { stroke: var(--bg); stroke-width: 21; }
+.ui-floor__s.is-leave { stroke: var(--ink2); stroke-width: 4; }
+.ui-floor__v { font-family: var(--fd); font-weight: var(--dispW); font-size: 44px; letter-spacing: -.03em; fill: var(--ink); }
+.ui-floor__c { font: 700 14px var(--fb); fill: var(--ink2); }
+.ui-floor__key { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); font-size: .88rem; }
+.ui-floor__key li { display: flex; align-items: center; gap: 6px; }
+.ui-floor__key i { width: 14px; height: 20px; border-radius: 2px; flex: none; }
+.ui-floor__key .is-in { background: var(--good); }
+.ui-floor__key .is-late { background: linear-gradient(transparent 50%, var(--warn) 50%); }
+.ui-floor__key .is-away { background: linear-gradient(var(--home) 6px, transparent 6px 14px, var(--home) 14px); }
+.ui-floor__key .is-out { border: 2px solid var(--bad); }
+.ui-floor__key .is-leave { background: linear-gradient(transparent 8px, var(--ink2) 8px 12px, transparent 12px); }

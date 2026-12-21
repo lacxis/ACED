@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Logo } from '@/components/ui';
 import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon, IconInbox } from '@/lib/icons';
-import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure } from '@/domain/permissions';
+import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, isHR } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 import { useApprovals } from '@/features/team/useApprovals';
 import type { Employee } from '@/types';
@@ -17,6 +17,7 @@ interface Item { to: string; icon: typeof IconGrid; label: string }
 export function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[] {
   const own = clocksIn(roles);
   const items: Item[] = [{ to: '/', icon: own ? IconClock : IconGrid, label: own ? 'Today' : 'Overview' }];
+  if (own && seesCompanyWide(roles)) items.push({ to: '/overview', icon: IconGrid, label: 'Overview' });
   if (own) items.push({ to: '/leave', icon: IconLeaf, label: 'Leave' }, { to: '/month', icon: IconAward, label: 'My month' });
   if (manages) items.push({ to: '/attendance', icon: IconUsers, label: 'Team' });
   items.push({ to: '/appraisals', icon: IconInbox, label: 'Appraisals' });
@@ -48,7 +49,8 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const items = navFor(user.roles, manages);
   const waiting = approvals.length;
-  const count = (to: string) => (to === '/attendance' && waiting > 0 ? <span className="shell-n">{waiting}<span className="shell-sr"> waiting for you</span></span> : null);
+  const badge = isHR(user.roles) ? '/overview' : '/attendance';
+  const count = (to: string) => (to === badge && waiting > 0 ? <span className="shell-n">{waiting}<span className="shell-sr"> waiting for you</span></span> : null);
   const tabs = items.slice(0, TABS);
   const rest = items.slice(TABS);
   const inRest = rest.some((it) => pathname.startsWith(it.to));

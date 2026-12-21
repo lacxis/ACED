@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AttendanceSettings, Employee } from '@/types';
-import { businessDate, businessTime, hmToMinutes, nowParts } from '@/domain/time';
+import { businessDate, businessTime, hmToMinutes } from '@/domain/time';
 import { holidayName, isHoliday, isWorkingDay, scheduledLocation } from '@/domain/schedule';
 import { approvedLeaveDates, workingDates } from '@/domain/reports';
 import { onTimeRun, usualArrival } from '@/domain/run';
-import { useHistory, useMyEarlyOut, useMyLeaves } from '@/services/hooks';
+import { useAuth } from '@/context/AuthContext';
+import { clocksIn } from '@/domain/permissions';
+import { OverviewPage } from '@/features/overview/OverviewPage';
+import { useHistory, useMyEarlyOut, useMyLeaves, useStaff } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
+import { useNowMinute } from '@/data/useNowMinute';
 import { useToday } from '@/data/useToday';
 import { Button, Card, ClockRing, LoadingState, useToast } from '@/ui/components';
 import { hmAp, todayView, type HoldAction } from './view';
@@ -34,7 +38,15 @@ function tomorrowText(today: string, s: AttendanceSettings): string {
   return kind === null ? 'Enjoy your days off.' : `Tomorrow, ${fmtDay(d, { weekday: 'long' })}, is ${kind === 'Home' ? 'a home day' : 'an office day'}.`;
 }
 
-export function TodayPage({ me, staff, children }: { me: Employee; staff: Employee[]; children?: ReactNode }) {
+/** The first screen: Today for everyone who clocks in, the company overview for executives. */
+export function HomePage() {
+  const { user } = useAuth();
+  const { staff } = useStaff();
+  if (!user) return null;
+  return clocksIn(user.roles) ? <TodayPage me={user} staff={staff} /> : <OverviewPage />;
+}
+
+export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const today = useToday();
   const nav = useNavigate();
   const { show: toast } = useToast();
@@ -44,11 +56,7 @@ export function TodayPage({ me, staff, children }: { me: Employee; staff: Employ
   const { leaves } = useMyLeaves(me.uid);
   const { history } = useHistory(me.uid);
 
-  const [nowMin, setNowMin] = useState(() => Math.floor(nowParts().sod / 60));
-  useEffect(() => {
-    const t = setInterval(() => setNowMin(Math.floor(nowParts().sod / 60)), 1000); // same minute: no redraw
-    return () => clearInterval(t);
-  }, []);
+  const nowMin = useNowMinute();
 
   // Where they say they are, if it isn't what the schedule says. Belongs to one day only.
   const [pick, setPick] = useState<{ day: string; place: 'office' | 'home' } | null>(null);
@@ -161,7 +169,6 @@ export function TodayPage({ me, staff, children }: { me: Employee; staff: Employ
           </Card>
         </div>
       </div>
-      {children}
 
       <EarlySheet
         open={sheet === 'early'} onClose={() => setSheet(null)} manager={manager} end={hmAp(hmToMinutes(settings.workEnd))} online={clock.online}

@@ -8,7 +8,8 @@ import { AppShell } from '@/layouts/AppShell';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { JoinPage } from '@/features/auth/JoinPage';
 import { ProfileSetup } from '@/features/auth/ProfileSetup';
-import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
+import { HomePage } from '@/features/today/TodayPage';
+import { OverviewPage } from '@/features/overview/OverviewPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import { MonthPage } from '@/features/month/MonthPage';
 import { LeavePage } from '@/features/leave/LeavePage';
@@ -69,9 +70,10 @@ function Shell() {
       <RouteErrorBoundary>
       <Suspense fallback={<div className="ui-new"><LoadingState label="Loading…" /></div>}>
       <Routes>
-        <Route path="/" element={<EmployeeDashboard />} />
+        <Route path="/" element={<HomePage />} />
         <Route path="/attendance" element={<TeamPage />} />
         <Route path="/directory" element={<EmployeeDirectory />} />
+        <Route path="/overview" element={<OverviewPage />} />
         <Route path="/month" element={<MonthPage />} />
         <Route path="/leave" element={<LeavePage />} />
         <Route path="/appraisals" element={<AppraisalsPage />} />

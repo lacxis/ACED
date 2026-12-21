@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
+import type { PersonRecords } from '@/domain/register';
 import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
@@ -48,6 +49,24 @@ export function useTodayFor(uids: string[], date: string) {
   }, [want]);
   const current = answer?.key === want ? answer : null; // yesterday's answer never shows as today's
   return { map: current?.map ?? NO_RECORDS, loading: uids.length > 0 && !current };
+}
+
+const NO_RANGE: Record<string, PersonRecords> = {};
+/** Records for a set of people between two dates, with each one's first ever day. `failed` when they could not be read. */
+export function useRangeRecords(uids: string[], from: string, to: string) {
+  const want = `${from}|${to}|${uids.join(',')}`;
+  const [answer, setAnswer] = useState<{ key: string; data: Record<string, PersonRecords>; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!uids.length) return;
+    let live = true;
+    api.getRecordsBetween(uids, from, to)
+      .then((data) => { if (live) setAnswer({ key: want, data, failed: false }); })
+      .catch(() => { if (live) setAnswer({ key: want, data: NO_RANGE, failed: true }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want]);
+  const current = answer?.key === want ? answer : null;
+  return { data: current?.data ?? NO_RANGE, loading: uids.length > 0 && !current, failed: !!current?.failed };
 }
 
 export function useMonthRecords(uids: string[], month: string) {

@@ -1,6 +1,6 @@
 import {
   ref, onValue, get, set, update, push, child,
-  query, orderByChild, orderByKey, startAt, endAt, limitToLast,
+  query, orderByChild, orderByKey, startAt, endAt, limitToLast, limitToFirst,
   type Database,
 } from 'firebase/database';
 import { db } from '@/firebase/config';
@@ -10,6 +10,7 @@ import type {
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
+import type { PersonRecords } from '@/domain/register';
 import type { Position } from '@/domain/geo';
 import { callServer } from './api';
 
@@ -87,6 +88,16 @@ export function subscribeTodayFor(uids: string[], date: string, cb: (map: Record
 }
 
 /** All records for a set of people in a given month ('YYYY-MM'). */
+/** Records between two dates, and each person's first ever day, read as ranges so no whole history is downloaded. */
+export async function getRecordsBetween(uids: string[], from: string, to: string): Promise<Record<string, PersonRecords>> {
+  const rows = await Promise.all(uids.map(async (uid) => {
+    const all = ref(database, P.records(uid));
+    const [some, start] = await Promise.all([get(query(all, orderByKey(), startAt(from), endAt(to))), get(query(all, orderByKey(), limitToFirst(1)))]);
+    return [uid, { recs: (some.val() as PersonRecords['recs'] | null) ?? {}, first: Object.keys((start.val() as object | null) ?? {})[0] }] as const;
+  }));
+  return Object.fromEntries(rows);
+}
+
 export async function getRecordsForMonth(
   uids: string[], month: string,
 ): Promise<Record<string, Record<string, AttendanceRecord>>> {
