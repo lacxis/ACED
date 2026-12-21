@@ -55,6 +55,10 @@ export function memoryStore(seed: object = {}, nowDate: Date = new Date()): Stor
 
   return {
     async get<T>(path: string) { return read(path) as T | null; },
+    async range<T>(path: string, r: { from?: string; to?: string; limit?: number }) {
+      const all = Object.entries((read(path) as Record<string, T> | null) ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+      return Object.fromEntries(all.filter(([k]) => (r.from === undefined || k >= r.from) && (r.to === undefined || k <= r.to)).slice(0, r.limit));
+    },
     async update(updates) {
       const keys = Object.keys(updates).map((k) => parts(k).join('/'));
       for (const a of keys) for (const b of keys) {

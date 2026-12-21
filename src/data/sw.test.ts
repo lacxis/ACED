@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { shouldHandle, cacheableAsset } from './swRoutes';
+import { scheduleUpdateChecks } from './swUpdate';
 
 const get = (url: string, mode = 'cors') => ({ url, method: 'GET', mode });
 
@@ -47,8 +48,7 @@ describe('runtime asset cache', () => {
 });
 
 describe('update checks', () => {
-  it('re-checks on visible at most hourly', async () => {
-    const { scheduleUpdateChecks } = await import('./swUpdate');
+  it('re-checks on visible at most hourly', () => {
     let t = 0;
     const handlers: Array<() => void> = [];
     const doc = { visibilityState: 'visible' as DocumentVisibilityState, addEventListener: (_: string, h: () => void) => { handlers.push(h); }, removeEventListener: () => {} };

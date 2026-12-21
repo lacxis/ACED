@@ -69,19 +69,6 @@ export function useRangeRecords(uids: string[], from: string, to: string) {
   return { data: current?.data ?? NO_RANGE, loading: uids.length > 0 && !current, failed: !!current?.failed };
 }
 
-export function useMonthRecords(uids: string[], month: string) {
-  const key = uids.join(',');
-  const [data, setData] = useState<Record<string, Record<string, AttendanceRecord>>>({});
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    if (!uids.length) { setData({}); setLoading(false); return; }
-    setLoading(true);
-    api.getRecordsForMonth(uids, month).then((d) => { setData(d); setLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, month]);
-  return { data, loading };
-}
-
 export function useMyLeaves(uid: string) {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);

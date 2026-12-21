@@ -25,8 +25,8 @@ export function leaveTypeDays(leaves: LeaveRequest[], from: string, to: string):
   return m;
 }
 
-/** `first` is the person's first ever recorded day: nobody is absent before they started. */
-export function dayCell(rec: AttendanceRecord | null | undefined, date: string, s: AttendanceSettings, o: { today: string; first?: string; leave?: string }): DayCell {
+/** `first` is the person's first ever recorded day and `last` the day they left: nobody is absent outside them. */
+export function dayCell(rec: AttendanceRecord | null | undefined, date: string, s: AttendanceSettings, o: { today: string; first?: string; last?: string; leave?: string }): DayCell {
   const cell = (code: DayCode, late = false): DayCell => ({ code, late });
   if (rec?.declared) return cell(rec.workLocation === 'client_site' ? 'C' : 'H');
   if (rec?.clockIn) {
@@ -37,7 +37,7 @@ export function dayCell(rec: AttendanceRecord | null | undefined, date: string, 
     if (rec.workLocation === 'client_site') return cell('C');
     return cell(late ? 'L' : 'P', late);
   }
-  if (!isWorkingDay(date, s) || date > o.today) return cell('-');
+  if (!isWorkingDay(date, s) || date > o.today || (o.last && date > o.last)) return cell('-');
   if (o.leave) return cell(/sick/i.test(o.leave) ? 'S' : 'V');
   if (date === o.today) return cell('N');
   return cell(!o.first || date < o.first ? '-' : 'A');

@@ -3,6 +3,8 @@ import { assertSafeProject } from './env.ts'; // .ts: scripts load this file wit
 
 export interface Store {
   get<T>(path: string): Promise<T | null>;
+  /** Children of `path` by key: from and to (both included), or only the first `limit`. */
+  range<T>(path: string, r: { from?: string; to?: string; limit?: number }): Promise<Record<string, T>>;
   update(updates: Record<string, unknown>): Promise<void>;
   transaction<T>(path: string, fn: (cur: T | null) => T | null | undefined): Promise<{ committed: boolean; value: T | null }>;
   newId(): string;
@@ -14,6 +16,13 @@ export function adminStore(db: admin.database.Database, clock: () => Date = () =
     async get<T>(path: string) {
       const snap = await db.ref(path).get();
       return snap.exists() ? (snap.val() as T) : null;
+    },
+    async range<T>(path: string, r: { from?: string; to?: string; limit?: number }) {
+      let q = db.ref(path).orderByKey();
+      if (r.from !== undefined) q = q.startAt(r.from);
+      if (r.to !== undefined) q = q.endAt(r.to);
+      if (r.limit !== undefined) q = q.limitToFirst(r.limit);
+      return ((await q.get()).val() as Record<string, T> | null) ?? {};
     },
     async update(updates) {
       await db.ref().update(updates);
