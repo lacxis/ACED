@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button, Modal } from '@/components/ui';
 import { isHR } from '@/domain/permissions';
-import { kpiTotals, provisionalScore, STAGE_LABEL, appraisalEditFlags } from '@/domain/appraisal';
+import { kpiTotals, provisionalScore, STAGE_LABEL, appraisalEditFlags, hrCoverRole } from '@/domain/appraisal';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { useToast } from '@/context/ToastContext';
@@ -34,7 +34,10 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   // Edit flags come from one pure, tested rule (see domain/appraisal).
   const actor = { uid: me.uid, isHr: isHR(me.roles), isExecutive: !!me.roles.executive };
   const flags = appraisalEditFlags(a, actor, appraiseeIsHr);
-  const editEmployee = flags.employee, editPm = flags.pm, editManager = flags.manager, editHr = flags.hr;
+  // HR steps in for a project manager or line manager who has left (archived or removed).
+  const isActive = (uid?: string) => staff.some((s) => s.uid === uid && !s.archived);
+  const cover = hrCoverRole(a, actor, isActive);
+  const editEmployee = flags.employee, editPm = flags.pm || cover === 'pm', editManager = flags.manager || cover === 'manager', editHr = flags.hr;
   const anyEdit = editEmployee || editPm || editManager || editHr;
 
   const nameOf = (uid?: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : '—'; };

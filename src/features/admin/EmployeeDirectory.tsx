@@ -6,7 +6,7 @@ import { leaveTypesFor } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
 import { useStaff, useLeaveTypes, useLeaveEntitlements } from '@/services/hooks';
 import * as api from '@/services/db';
-import { messageFor } from '@/services/api';
+import { messageFor, ServerError } from '@/services/api';
 import { IconUsers, IconSearch } from '@/lib/icons';
 import type { Employee, Role, RoleSet } from '@/types';
 
@@ -14,7 +14,7 @@ const ROLE_INFO: { id: Role; label: string; note: string }[] = [
   { id: 'employee', label: 'Employee', note: 'Clocks in, self-service' },
   { id: 'manager', label: 'Manager', note: 'Approves their direct reports' },
   { id: 'admin', label: 'Admin', note: 'Full system administration' },
-  { id: 'hr', label: 'HR', note: 'With Admin: signs off appraisals & final leave approval' },
+  { id: 'hr', label: 'HR', note: 'Final leave approval, time fixes, appraisal sign-off' },
   { id: 'executive', label: 'Executive', note: 'No clock-in, company-wide read-only' },
 ];
 
@@ -212,7 +212,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
       await api.setRoles(e.uid, e.roles);
       toast('Employee saved');
       onClose();
-    } catch { setError('Could not save. You need an admin role, and the person must already have an account.'); setBusy(false); }
+    } catch (err) { setError(messageFor(err instanceof ServerError ? err.code : 'server')); setBusy(false); }
   }
 
   return (
@@ -228,7 +228,7 @@ function Editor({ employee, staff, onClose }: { employee: Employee; staff: Emplo
           <F label="First name"><input value={e.firstName} onChange={(x) => set({ firstName: x.target.value })} style={inp} /></F>
           <F label="Last name"><input value={e.lastName} onChange={(x) => set({ lastName: x.target.value })} style={inp} /></F>
         </div>
-        <F label="Email"><input value={e.email} onChange={(x) => set({ email: x.target.value })} style={inp} /></F>
+        <F label="Email (sign-in address, can't be changed here)"><input value={e.email} readOnly aria-readonly="true" style={{ ...inp, background: 'var(--soft)', color: 'var(--ink-2)' }} /></F>
         <div style={{ display: 'flex', gap: '.7rem' }}>
           <F label="Department"><input value={e.department} onChange={(x) => set({ department: x.target.value })} style={inp} /></F>
           <F label="Position"><input value={e.position} onChange={(x) => set({ position: x.target.value })} style={inp} /></F>
@@ -390,7 +390,7 @@ function BulkImport({ onClose }: { onClose: () => void }) {
   return (
     <Modal onClose={onClose} width={720}>
       <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '.3rem', paddingRight: '2rem' }}>Bulk import employees</div>
-      <div className="muted" style={{ fontSize: '.78rem', marginBottom: '1rem' }}>Upload a CSV with columns: firstName, lastName, email, department, position, gender. Each person gets an invitation link (valid 7 days) to set their password and join. Copy the links from the results.</div>
+      <div className="muted" style={{ fontSize: '.78rem', marginBottom: '1rem' }}>Upload a CSV with columns: firstName, lastName, email, department, position, gender. Each person is emailed an invitation link (valid 7 days) to set their password and join. If an email can't be sent, its link is shown in the results for you to pass on privately. Everyone joins as an employee; give HR or executive access from the directory after they join.</div>
 
       <div style={{ display: 'flex', gap: '.6rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); }} style={{ fontSize: '.82rem' }} />
@@ -424,7 +424,7 @@ function BulkImport({ onClose }: { onClose: () => void }) {
                 <tr key={i}>
                   <td style={impTd}>{r.email}</td>
                   <td style={{ ...impTd, fontWeight: 700, color: r.ok ? 'var(--green)' : 'var(--red)' }}>{r.ok ? 'invited' : 'error'}</td>
-                  <td style={{ ...impTd, color: 'var(--ink-3)', userSelect: 'all' }}>{r.ok ? r.link : messageFor((r.error ?? 'server') as any)}</td>
+                  <td style={{ ...impTd, color: 'var(--ink-3)', userSelect: 'all' }}>{!r.ok ? messageFor((r.error ?? 'server') as any) : r.link ?? 'Invitation emailed'}</td>
                 </tr>
               ))}
             </tbody>

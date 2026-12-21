@@ -5,7 +5,7 @@ import { IconLeaf } from '@/lib/icons';
 import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from '@/domain/leave';
 import { useToast } from '@/context/ToastContext';
 import { businessDate } from '@/domain/time';
-import { managesPeople, myReports, canConfigure, seesCompanyWide, isHR } from '@/domain/permissions';
+import { managesPeople, myReports, canConfigure, seesCompanyWide, isHR, hasActiveLineManager } from '@/domain/permissions';
 import { useStaff, useMyLeaves, useAllLeaves, useLeavesFor, useSettings, useLeaveTypes, useLeaveEntitlements, useLeaveReason } from '@/services/hooks';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
@@ -143,7 +143,7 @@ function ApprovalQueue({ me, staff }: { me: Employee; staff: Employee[] }) {
   function actionFor(r: LeaveRequest): 'manager' | 'final' | null {
     const s = staffOf(r.uid);
     const isLineManager = !!s?.reportingManager && s.reportingManager === me.uid;
-    const hasLineManager = !!s?.reportingManager && !!staffOf(s.reportingManager);
+    const hasLineManager = hasActiveLineManager(s?.reportingManager, s?.reportingManager ? staffOf(s.reportingManager) : null);
     return leaveApprovalAction(r, { isHR: isHr, isLineManager, hasLineManager, isOwner: r.uid === me.uid });
   }
 

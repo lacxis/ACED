@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Avatar, Logo } from '@/components/ui';
 import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon } from '@/lib/icons';
-import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, myReports } from '@/domain/permissions';
+import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, canDecideCorrections, myReports } from '@/domain/permissions';
 import { useStaff, useApprovalCount } from '@/services/hooks';
 
 interface Item { to: string; icon: typeof IconGrid; label: string; short: string; }
@@ -39,9 +39,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const items = navFor(user.roles, manages);
   const companyWide = seesCompanyWide(user.roles);
   const isAdmin = canConfigure(user.roles);
-  const canApprove = manages || isAdmin;
+  const decidesCorrections = canDecideCorrections(user.roles);
+  const canApprove = manages || isAdmin || decidesCorrections;
   const reportUids = canApprove && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : [];
-  const attention = useApprovalCount(canApprove && companyWide, reportUids, isAdmin);
+  const attention = useApprovalCount(canApprove && companyWide, reportUids, decidesCorrections);
 
   return (
     <div className="app-shell">

@@ -1,10 +1,31 @@
 import { defineConfig } from 'vitest/config';
+import { loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
-  test: { exclude: ['rules/**', 'node_modules/**'] },
-  build: { outDir: 'dist', sourcemap: true },
+// Netlify sets CONTEXT during builds: production, deploy-preview, branch-deploy (or dev for
+// `netlify dev`). Only a production build may fall back to the committed production Firebase
+// config; any other Netlify build must bring its own VITE_FB_* (the test project) or it fails
+// here, so a preview can never talk to the live database. Locally CONTEXT is unset.
+const REQUIRED = ['VITE_FB_API_KEY', 'VITE_FB_AUTH_DOMAIN', 'VITE_FB_DATABASE_URL', 'VITE_FB_PROJECT_ID', 'VITE_FB_APP_ID'];
+
+export default defineConfig(({ mode }) => {
+  const context = process.env.CONTEXT ?? '';
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  if (context && context !== 'production') {
+    const missing = REQUIRED.filter((k) => !env[k]);
+    if (missing.length) {
+      throw new Error(`Netlify ${context} build: set ${missing.join(', ')} to the TEST Firebase project for this context (see docs/setup/environments.md).`);
+    }
+    if (env.VITE_FB_PROJECT_ID === 'aced-attendance') {
+      throw new Error(`Netlify ${context} build: VITE_FB_PROJECT_ID is the production project. Use the test project for this context.`);
+    }
+  }
+  return {
+    plugins: [react()],
+    resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
+    define: { __BUILD_CONTEXT__: JSON.stringify(context) },
+    test: { exclude: ['rules/**', 'node_modules/**'] },
+    build: { outDir: 'dist', sourcemap: true },
+  };
 });

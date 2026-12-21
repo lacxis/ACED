@@ -80,6 +80,8 @@ export interface CorrectionRequest {
   status: LeaveStatus;          // reuses pending|approved|rejected|cancelled
   decidedBy?: string;
   createdAt: string;
+  /** Server-only: approved but the record update has not finished yet (retry approve to finish). */
+  applying?: boolean;
 }
 
 export type EarlyOutStatus = 'pending' | 'approved' | 'rejected';

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Tile } from '@/components/ui';
 import { businessDate, businessTime, durationLabel, fmt12 } from '@/domain/time';
-import { clocksIn, seesCompanyWide, canConfigure } from '@/domain/permissions';
+import { clocksIn, seesCompanyWide, canDecideCorrections } from '@/domain/permissions';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { scheduledLocation, isWfhDay, isWorkingDay, isHoliday, holidayName } from '@/domain/schedule';
 import { remainingBalance, leaveTypesFor } from '@/domain/leave';
@@ -90,7 +90,7 @@ export function EmployeeDashboard() {
 
       {companyWide && (
         <div style={{ marginTop: '1.05rem' }}>
-          <CompanyPulse staff={staff} settings={settings} today={today} isAdmin={canConfigure(user.roles)} />
+          <CompanyPulse staff={staff} settings={settings} today={today} decidesCorrections={canDecideCorrections(user.roles)} />
         </div>
       )}
 
@@ -143,10 +143,10 @@ export function EmployeeDashboard() {
 }
 
 /** Company pulse for admins/executives: how today looks + what's awaiting them. */
-function CompanyPulse({ staff, settings, today, isAdmin }: { staff: Employee[]; settings: AttendanceSettings; today: string; isAdmin: boolean }) {
+function CompanyPulse({ staff, settings, today, decidesCorrections }: { staff: Employee[]; settings: AttendanceSettings; today: string; decidesCorrections: boolean }) {
   const uids = staff.filter((s) => clocksIn(s.roles) && !s.archived).map((s) => s.uid);
   const { map, loading } = useTodayFor(uids, today);
-  const pending = useApprovalCount(true, [], isAdmin);
+  const pending = useApprovalCount(true, [], decidesCorrections);
   const working = isWorkingDay(today, settings);
 
   const recs = uids.map((u) => map[u] ?? null);

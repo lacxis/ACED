@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Button, Badge, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconBell } from '@/lib/icons';
-import { managesPeople, seesCompanyWide, canConfigure, myReports } from '@/domain/permissions';
+import { managesPeople, seesCompanyWide, canConfigure, canDecideCorrections, myReports } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import {
   useStaff, useAnnouncements, useMyLeaves, useMyCorrections,
@@ -24,6 +24,7 @@ export function NotificationsPage() {
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const companyWide = seesCompanyWide(user.roles);
   const isAdmin = canConfigure(user.roles);
+  const decidesCorrections = canDecideCorrections(user.roles); // HR, not admin
   const reportUids = myReports(user.uid, staff).map((s) => s.uid);
 
   // Approvals awaiting this person
@@ -31,7 +32,7 @@ export function NotificationsPage() {
   const scopedLeaves = useLeavesFor(companyWide ? [] : reportUids);
   const teamLeaves: LeaveRequest[] = companyWide ? allLeaves.leaves : scopedLeaves.leaves;
   const pendingLeave = teamLeaves.filter((l) => l.status === 'pending').length;
-  const corr = useAllCorrections(isAdmin);
+  const corr = useAllCorrections(decidesCorrections);
   const pendingCorr = corr.corrections.filter((c) => c.status === 'pending').length;
   const earlyAll = useAllEarlyOut(companyWide);
   const earlyScoped = useEarlyOutFor(companyWide ? [] : reportUids);
@@ -49,13 +50,13 @@ export function NotificationsPage() {
     <>
       <PageHeader title="Notifications" subtitle="Approvals, updates and company announcements." />
 
-      {(manages || isAdmin) && (pendingLeave > 0 || pendingCorr > 0 || pendingEarly > 0) && (
+      {(manages || isAdmin || decidesCorrections) && (pendingLeave > 0 || pendingCorr > 0 || pendingEarly > 0) && (
         <Card style={{ marginBottom: '1.05rem' }}>
           <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.7rem' }}>Needs your attention</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
             {pendingLeave > 0 && <Link to="/leave" style={attn}><span><b>{pendingLeave}</b> leave request{pendingLeave > 1 ? 's' : ''} awaiting approval</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
             {pendingEarly > 0 && <Link to="/attendance" style={attn}><span><b>{pendingEarly}</b> early clock-out request{pendingEarly > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
-            {isAdmin && pendingCorr > 0 && <Link to="/attendance" style={attn}><span><b>{pendingCorr}</b> correction{pendingCorr > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
+            {decidesCorrections && pendingCorr > 0 && <Link to="/attendance" style={attn}><span><b>{pendingCorr}</b> correction{pendingCorr > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
           </div>
         </Card>
       )}

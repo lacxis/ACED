@@ -3,7 +3,7 @@ import { Card, Badge, Button, EmptyState, SkeletonList } from '@/components/ui';
 import { IconBrief, IconClock } from '@/lib/icons';
 import { businessDate, fmt12 } from '@/domain/time';
 import { useMyCorrections, useAllCorrections, useAllEarlyOut, useEarlyOutFor } from '@/services/hooks';
-import { isHR, myReports } from '@/domain/permissions';
+import { isHR, myReports, canDecideEarlyOutFor } from '@/domain/permissions';
 import * as api from '@/services/db';
 import { ServerError, messageFor } from '@/services/api';
 import { notifyApprovers } from '@/services/notify';
@@ -94,8 +94,12 @@ export function CorrectionQueue({ me, staff }: { me: Employee; staff: Employee[]
   const { corrections, loading } = useAllCorrections(true);
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
   const myName = `${me.firstName} ${me.lastName}`;
-  const decide = (ownerUid: string, id: string, status: 'approved' | 'rejected') =>
-    api.decideCorrection(ownerUid, id, status, myName).catch(() => {});
+  const [err, setErr] = useState('');
+  const decide = (ownerUid: string, id: string, status: 'approved' | 'rejected') => {
+    setErr('');
+    api.decideCorrection(ownerUid, id, status, myName)
+      .catch((e) => setErr(messageFor(e instanceof ServerError ? e.code : 'server')));
+  };
   const pending = corrections.filter((c) => c.status === 'pending');
 
   return (
@@ -104,6 +108,7 @@ export function CorrectionQueue({ me, staff }: { me: Employee; staff: Employee[]
       <div className="muted" style={{ fontSize: '.78rem', marginBottom: '.9rem' }}>
         Approving a request updates that day's record. {pending.length} awaiting review.
       </div>
+      {err && <div role="alert" style={{ color: 'var(--red)', fontSize: '.78rem', marginBottom: '.6rem' }}>{err}</div>}
       <Card>
         {loading ? <SkeletonList rows={2} />
           : corrections.length === 0 ? <EmptyState icon={IconBrief} title="No correction requests" hint="Requests to fix a day’s times will appear here for review." />
@@ -119,11 +124,15 @@ export function CorrectionQueue({ me, staff }: { me: Employee; staff: Employee[]
                     <Td mono>{c.clockIn ? fmt12(c.clockIn) : '—'} → {c.clockOut ? fmt12(c.clockOut) : '—'}</Td>
                     <Td><span style={{ fontSize: '.76rem', color: 'var(--ink-2)' }}>{c.reason}</span></Td>
                     <Td><Badge status={statusBadge(c.status)} label={cap(c.status)} /></Td>
-                    <Td>{c.status === 'pending' && (
+                    <Td>{c.uid !== me.uid && c.status === 'pending' && (
                       <div style={{ display: 'flex', gap: '.4rem' }}>
                         <button onClick={() => decide(c.uid, c.id, 'approved')} style={{ ...pillBtn, background: 'var(--green-t)', color: 'var(--green)' }}>Approve</button>
                         <button onClick={() => decide(c.uid, c.id, 'rejected')} style={{ ...pillBtn, background: 'var(--red-t)', color: 'var(--red)' }}>Reject</button>
                       </div>
+                    )}
+                    {c.uid !== me.uid && c.status === 'approved' && c.applying === true && (
+                      // Approved, but the record update did not finish: approving again completes it.
+                      <button onClick={() => decide(c.uid, c.id, 'approved')} style={{ ...pillBtn, background: 'var(--amber-t, var(--soft))', color: 'var(--ink)' }}>Finish applying</button>
                     )}</Td>
                   </tr>
                 ))}
@@ -145,6 +154,11 @@ export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }
   const items = companyWide ? all : scoped;
   const myName = `${me.firstName} ${me.lastName}`;
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
+  // Same rule as the server: the active line manager decides; with none, HR does.
+  const canDecide = (uid: string) => {
+    const mgr = staff.find((x) => x.uid === uid)?.reportingManager;
+    return canDecideEarlyOutFor(me, uid, mgr, mgr ? staff.find((x) => x.uid === mgr) : null);
+  };
   const [err, setErr] = useState('');
   const decide = (uid: string, date: string, approve: boolean) => {
     setErr('');
@@ -174,7 +188,7 @@ export function EarlyOutQueue({ me, staff }: { me: Employee; staff: Employee[] }
                     <Td>{fmtDate(e.date)}</Td>
                     <Td><span style={{ fontSize: '.76rem', color: 'var(--ink-2)' }}>{e.reason}</span></Td>
                     <Td><Badge status={statusBadge(e.status)} label={cap(e.status)} /></Td>
-                    <Td>{e.status === 'pending' && (
+                    <Td>{e.status === 'pending' && canDecide(e.uid) && (
                       <div style={{ display: 'flex', gap: '.4rem' }}>
                         <button onClick={() => decide(e.uid, e.date, true)} style={{ ...pillBtn, background: 'var(--green-t)', color: 'var(--green)' }}>Approve</button>
                         <button onClick={() => decide(e.uid, e.date, false)} style={{ ...pillBtn, background: 'var(--red-t)', color: 'var(--red)' }}>Reject</button>

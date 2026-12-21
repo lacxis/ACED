@@ -48,6 +48,7 @@ const ACTION_LABEL: Record<string, string> = {
   'employee.archived': 'archived an employee', 'employee.restored': 'restored an employee', 'employee.deleted': 'deleted an employee',
   'appraisal.created': 'started an appraisal', 'appraisal.employee_submitted': 'submitted self-appraisal',
   'appraisal.pm_submitted': 'submitted PM scores', 'appraisal.manager_submitted': 'submitted manager scores', 'appraisal.completed': 'completed an appraisal',
+  'appraisal.saved': 'saved an appraisal (covering)', 'roles.backfilled': 'gave the employee role to older accounts',
 };
 
 function AuditLog() {

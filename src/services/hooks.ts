@@ -135,11 +135,12 @@ export function useEarlyOutFor(reportUids: string[]) {
   return items;
 }
 
-/** Count of items awaiting this person's approval (for the bell badge). */
-export function useApprovalCount(companyWide: boolean, reportUids: string[], isAdmin: boolean): number {
+/** Count of items awaiting this person's approval (for the bell badge).
+ *  `decidesCorrections`: canDecideCorrections(roles) — HR, not admin. */
+export function useApprovalCount(companyWide: boolean, reportUids: string[], decidesCorrections: boolean): number {
   const all = useAllLeaves(companyWide);
   const scoped = useLeavesFor(reportUids);
-  const corr = useAllCorrections(isAdmin);
+  const corr = useAllCorrections(decidesCorrections);
   const earlyAll = useAllEarlyOut(companyWide);
   const earlyScoped = useEarlyOutFor(companyWide ? [] : reportUids);
   const leaves = companyWide ? all.leaves : scoped.leaves;
