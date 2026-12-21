@@ -11,7 +11,7 @@ import { isLive } from '@/domain/planner';
 import { attendancePct, groupTally, mondayOf, type PersonRecords, type Tally } from '@/domain/register';
 import { isWorkingDay, rulesOn } from '@/domain/schedule';
 import { presence, WORKING, type Presence } from '@/domain/team';
-import { hmToMinutes, nowParts } from '@/domain/time';
+import { businessDate, hmToMinutes, nowParts } from '@/domain/time';
 import { hmAp } from '@/features/today/view';
 import { DeclineSheet, titleOf, useDecide } from '@/features/team/Approvals';
 import { useApprovals } from '@/features/team/useApprovals';
@@ -226,10 +226,19 @@ function OfflineChecks({ people, data, from }: { people: Employee[]; data: Recor
   return (
     <Card as="section">
       <div className="over__ct"><h2>Times to check</h2><span>{list.length}</span></div>
-      <p className="over__muted">Clocked with no signal, and the phone’s time couldn’t be confirmed. From the last 14 days.</p>
-      <ul className="over__list">{list.map(({ p, d, r }) => <li key={`${p.uid}${d}`}><div><b>{p.firstName} {p.lastName}</b><small>{fmtDay(d)}: in {r.clockIn ?? 'not recorded'}{r.clockOut ? `, out ${r.clockOut}` : ''}</small></div></li>)}</ul>
+      <p className="over__muted">Clocked with no signal. Either the phone’s time couldn’t be confirmed, or it reached us late. From the last 14 days.</p>
+      <ul className="over__list">{list.map(({ p, d, r }) => <li key={`${p.uid}${d}`}><div><b>{p.firstName} {p.lastName}</b><small>{fmtDay(d)}: in {r.clockIn ?? 'not recorded'}{r.clockOut ? `, out ${r.clockOut}` : ''}</small><small>{whyCheck(r)}</small></div></li>)}</ul>
     </Card>
   );
+}
+
+const at = (ms: number) => hmAp(Math.round((ms - Date.parse(`${businessDate(new Date(ms))}T00:00:00+01:00`)) / 60_000));
+/** The reason in plain words, with the times the server saw. */
+export function whyCheck(r: AttendanceRecord): string {
+  const e = r.offlineIn ?? r.offlineOut;
+  if (r.review?.reason === 'offline_late' && e) return `Tapped at ${at(e.tapAt)}, reached us at ${at(e.arrivedAt)}. The time was kept.`;
+  if (!e) return 'The phone’s time couldn’t be confirmed, so we used the time it reached us.';
+  return `The phone said ${at(e.tapAt)}${e.lastSyncAt ? '' : ', and had never synced'}. We used ${at(e.arrivedAt)}, when it reached us.`;
 }
 
 const STAGES: Appraisal['stage'][] = ['employee', 'pm', 'manager', 'hr', 'complete'];

@@ -188,4 +188,38 @@ describe('clock', () => {
   it('unknown action is bad_request', async () => {
     expect(await code(clock(mk(), U, { action: 'zap' } as any))).toBe('bad_request');
   });
+
+  describe('offline evidence for HR', () => {
+    const now = new Date('2026-12-21T10:00:00Z'); const t = now.getTime(); // 11:00 Lagos
+    const sync = () => ({ clockSync: { u1: { dev1: { lastAt: t - 4 * H, offsetMs: 0 } } } });
+    it('a trusted clock that arrives within 30 min keeps its time and needs no look', async () => {
+      const s = mk(sync(), now);
+      await clock(s, U, { ...inIn, offline: { deviceTime: t - 20 * 60_000 }, deviceId: 'dev1' });
+      const rec = await s.get<any>('records/u1/2026-12-21');
+      expect(rec.review).toBeUndefined();
+      expect(rec.offlineIn).toEqual({ tapAt: t - 20 * 60_000, arrivedAt: t, lastSyncAt: t - 4 * H, trusted: true });
+    });
+    it('a trusted clock that arrives later than the setting goes to HR, time kept', async () => {
+      const s = mk(sync(), now);
+      const r = await clock(s, U, { ...inIn, offline: { deviceTime: t - 3 * H }, deviceId: 'dev1' });
+      expect(r.flagged).toBe(false);
+      expect(await s.get<any>('records/u1/2026-12-21')).toMatchObject({ clockIn: '08:00', review: { reason: 'offline_late', at: t } });
+      const s2 = mk({ ...sync(), settings: { attendance: { ...DEFAULT_SETTINGS, geofence: GF, watchlist: { lateSyncMin: 240 } } } }, now);
+      await clock(s2, U, { ...inIn, offline: { deviceTime: t - 3 * H }, deviceId: 'dev1' });
+      expect((await s2.get<any>('records/u1/2026-12-21')).review).toBeUndefined();
+    });
+    it('an untrusted clock keeps what the phone claimed, for HR to see', async () => {
+      const s = mk({}, now);
+      await clock(s, U, { ...inIn, offline: { deviceTime: t - 2 * H }, deviceId: 'dev1' });
+      expect((await s.get<any>('records/u1/2026-12-21')).offlineIn).toEqual({ tapAt: t - 2 * H, arrivedAt: t, trusted: false });
+    });
+    it('a late clock-out never hides an untrusted clock-in', async () => {
+      const out = new Date('2026-12-21T20:00:00Z'); const o = out.getTime(); // 21:00 Lagos, tapped at 19:00
+      const s = mk({ clockSync: { u1: { dev1: { lastAt: o - 3 * H, offsetMs: 0 } } }, records: { u1: { '2026-12-21': { clockIn: '08:00', clockOut: null, workLocation: 'office', source: 'self', review: { reason: 'offline_unverified', at: 1 } } } } }, out);
+      await clock(s, U, { action: 'out', offline: { deviceTime: o - 2 * H }, deviceId: 'dev1' });
+      const rec = await s.get<any>('records/u1/2026-12-21');
+      expect(rec.review).toEqual({ reason: 'offline_unverified', at: 1 });
+      expect(rec.offlineOut).toMatchObject({ trusted: true, tapAt: o - 2 * H });
+    });
+  });
 });

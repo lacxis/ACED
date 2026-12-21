@@ -40,10 +40,19 @@ export interface AttendanceRecord {
   createdAt?: string;
   /** Who stamped the time: the server clock, or a trusted offline device stamp. */
   stampedBy?: 'server' | 'device';
-  /** Set when an offline stamp could not be trusted; HR can look at it. */
-  review?: { reason: 'offline_unverified'; at: number };
+  /** Set when an offline stamp could not be trusted, or was trusted but reached the server late; HR can look at it. */
+  review?: { reason: 'offline_unverified' | 'offline_late'; at: number };
+  /** What the server knew about an offline clock-in or clock-out: when it was tapped, when it arrived, and the phone's last sync. */
+  offlineIn?: OfflineEvidence;
+  offlineOut?: OfflineEvidence;
   deviceId?: string;
 }
+
+/** ms epoch. `tapAt` is the phone's time corrected by its last sync when that could be trusted, else the phone's own claim. */
+export interface OfflineEvidence { tapAt: number; arrivedAt: number; lastSyncAt?: number; trusted: boolean }
+
+/** HR's watchlist thresholds. Missing values use WATCH_DEFAULTS in domain/watchlist. */
+export interface WatchlistSettings { lateSyncMin?: number; sameDeviceMin?: number; lateWeekdays?: number; longDayHours?: number; longDays?: number }
 
 export type LeaveStatus = 'pending' | 'manager_approved' | 'approved' | 'rejected' | 'cancelled';
 export interface LeaveRequest {
@@ -79,6 +88,7 @@ export interface AttendanceSettings {
   minAvailablePct?: number;
   /** Optional geofence for office clock-in. When enabled, office clock-in is only allowed on site. */
   geofence?: { enabled: boolean; lat: number; lng: number; radiusM: number; label?: string };
+  watchlist?: WatchlistSettings;
 }
 
 export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }

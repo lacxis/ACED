@@ -1,4 +1,5 @@
-import type { AttendanceRecord } from '../src/types';
+import type { AttendanceRecord, OfflineEvidence } from '../src/types';
+import { watchSettings } from '../src/domain/watchlist';
 import type { Position } from '../src/domain/geo';
 import { evaluateGeofence } from '../src/domain/geo';
 import { acceptOffline, type OfflineStamp } from '../src/domain/offline';
@@ -34,22 +35,33 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Resolve the stamp: trusted device time if the offline rule accepts it against the server-recorded sync, else server time (flagged). */
-async function stamp(store: Store, uid: string, input: { offline?: OfflineClaim; deviceId?: string }, now: Date) {
+type Stamp = { time: string; by: 'server' | 'device'; flagged: boolean; evidence?: OfflineEvidence };
+async function stamp(store: Store, uid: string, input: { offline?: OfflineClaim; deviceId?: string }, now: Date): Promise<Stamp> {
   const nowMs = now.getTime();
   const o = input.offline;
   if (o === undefined || o === null) {
     return { time: businessTime(now), by: 'server' as const, flagged: false };
   }
+  const claimed = typeof o === 'object' && typeof o.deviceTime === 'number' && Number.isFinite(o.deviceTime) && Math.abs(o.deviceTime) < MAX_TIME ? o.deviceTime : nowMs;
+  let lastSyncAt: number | undefined;
   const id = typeof input.deviceId === 'string' ? input.deviceId.slice(0, 100) : '';
   if (typeof o === 'object' && typeof o.deviceTime === 'number' && Number.isFinite(o.deviceTime) && DEVICE_ID_RE.test(id)) {
     const rec = await store.get<{ lastAt?: number; offsetMs?: number }>(`clockSync/${uid}/${id}`);
     if (rec && typeof rec.lastAt === 'number' && typeof rec.offsetMs === 'number') {
+      lastSyncAt = rec.lastAt;
       const stampIn: OfflineStamp = { deviceTime: o.deviceTime, offsetMs: rec.offsetMs, lastSyncAt: rec.lastAt };
       const r = acceptOffline(stampIn, nowMs);
-      if (r.accept) return { time: businessTime(new Date(r.at)), by: 'device' as const, flagged: false };
+      if (r.accept) return { time: businessTime(new Date(r.at)), by: 'device' as const, flagged: false, evidence: { tapAt: r.at, arrivedAt: nowMs, lastSyncAt, trusted: true } };
     }
   }
-  return { time: businessTime(now), by: 'server' as const, flagged: true };
+  return { time: businessTime(now), by: 'server' as const, flagged: true, evidence: { tapAt: claimed, arrivedAt: nowMs, ...(lastSyncAt !== undefined ? { lastSyncAt } : {}), trusted: false } };
+}
+
+/** HR looks at an offline clock the server couldn't trust, and at a trusted one that took too long to arrive. */
+function reviewOf(st: Stamp, lateSyncMin: number, nowMs: number): AttendanceRecord['review'] | undefined {
+  if (st.flagged) return { reason: 'offline_unverified', at: nowMs };
+  if (st.evidence && st.evidence.arrivedAt - st.evidence.tapAt > lateSyncMin * 60_000) return { reason: 'offline_late', at: nowMs };
+  return undefined;
 }
 
 export async function clock(store: Store, caller: Caller, input: Extract<ClockInput, { action: 'sync' }>): Promise<SyncResult>;
@@ -99,11 +111,13 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
       if (!evaluateGeofence(p, gf).within) throw new ApiError('outside_geofence');
     }
     const st = await stamp(store, uid, inp, now);
+    const review = reviewOf(st, watchSettings(settings.watchlist).lateSyncMin, nowMs);
     const deviceId = typeof inp.deviceId === 'string' && inp.deviceId ? inp.deviceId.slice(0, 100) : undefined;
     const full: AttendanceRecord = {
       clockIn: st.time, clockOut: null, workLocation: 'office', source: 'self',
       createdAt: now.toISOString(), stampedBy: st.by,
-      ...(st.flagged ? { review: { reason: 'offline_unverified' as const, at: nowMs } } : {}),
+      ...(review ? { review } : {}),
+      ...(st.evidence ? { offlineIn: st.evidence } : {}),
       ...(deviceId ? { deviceId } : {}),
     };
     const tx = await store.transaction<AttendanceRecord>(base, (cur) => (cur?.clockIn || cur?.declared ? undefined : full));
@@ -118,13 +132,16 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     if (!rec?.clockIn) throw new ApiError('not_clocked_in');
     if (rec.clockOut) throw new ApiError('already_clocked_out');
     const st = await stamp(store, uid, inp, now);
+    const review = reviewOf(st, watchSettings(settings.watchlist).lateSyncMin, nowMs);
     if (hmToMinutes(st.time) < hmToMinutes(rulesOn(date, settings).workEnd)) {
       const eo = await store.get<{ status?: string }>(`earlyOut/${uid}/${date}`);
       if (eo?.status !== 'approved') throw new ApiError('early_out_needed');
     }
     await store.update({
       [`${base}/clockOut`]: st.time,
-      ...(st.flagged ? { [`${base}/review`]: { reason: 'offline_unverified', at: nowMs } } : {}),
+      // A clock-in that already needs a look keeps its reason unless this one is worse.
+      ...(review && (st.flagged || !rec.review) ? { [`${base}/review`]: review } : {}),
+      ...(st.evidence ? { [`${base}/offlineOut`]: st.evidence } : {}),
       ...auditUpdate(store, uid, 'clock.out', { date, time: st.time, stampedBy: st.by, flagged: st.flagged }),
     });
     return { date, time: st.time, flagged: st.flagged };

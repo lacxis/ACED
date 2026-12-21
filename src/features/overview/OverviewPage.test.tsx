@@ -108,3 +108,14 @@ describe('Overview', () => {
     expect(screen.queryByRole('heading')).toBeNull();
   });
 });
+
+describe('why a time needs checking', () => {
+  const T = Date.parse('2026-12-21T07:00:00Z'); // 8:00 am Lagos
+  it('says the reason and the times in plain words', async () => {
+    const { whyCheck } = await import('./OverviewPage');
+    const rec = { source: 'self', workLocation: 'office', clockIn: '08:00' } as const;
+    expect(whyCheck({ ...rec, review: { reason: 'offline_late', at: 1 }, offlineIn: { tapAt: T, arrivedAt: T + 3_600_000, trusted: true } })).toBe('Tapped at 8:00 am, reached us at 9:00 am. The time was kept.');
+    expect(whyCheck({ ...rec, review: { reason: 'offline_unverified', at: 1 }, offlineIn: { tapAt: T, arrivedAt: T + 600_000, trusted: false } })).toBe('The phone said 8:00 am, and had never synced. We used 8:10 am, when it reached us.');
+    expect(whyCheck({ ...rec, review: { reason: 'offline_unverified', at: 1 } })).toMatch(/couldn’t be confirmed/);
+  });
+});
