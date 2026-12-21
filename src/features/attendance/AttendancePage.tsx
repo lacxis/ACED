@@ -2,49 +2,17 @@ import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { Navigate } from 'react-router-dom';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
-import { fmt12, durationLabel, businessDate } from '@/domain/time';
+import { fmt12, businessDate } from '@/domain/time';
 import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canDecideCorrections } from '@/domain/permissions';
-import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
+import { useStaff, useTodayFor, useSettings } from '@/services/hooks';
 import { CorrectionQueue, EarlyOutQueue } from './Corrections';
-import { IconPin, IconHome, IconBrief, IconClock, IconUsers } from '@/lib/icons';
+import { IconPin, IconHome, IconBrief, IconUsers } from '@/lib/icons';
 import type { WorkLocation, Employee, AttendanceSettings, AttendanceRecord } from '@/types';
 
 function LocationCell({ loc }: { loc: WorkLocation }) {
   const map = { office: [IconPin, 'Office'], home: [IconHome, 'Work from home'], client_site: [IconBrief, 'Client site'] } as const;
   const [Icon, label] = map[loc];
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', color: 'var(--ink-2)', fontWeight: 600, fontSize: '.76rem' }}><Icon size={15} />{label}</span>;
-}
-
-export function MyHistory({ uid, settings }: { uid: string; settings: AttendanceSettings }) {
-  const { history, loading } = useHistory(uid);
-  return (
-    <Card>
-      <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Recent attendance</div>
-      {loading ? <SkeletonList rows={3} />
-        : history.length === 0 ? <EmptyState icon={IconClock} title="No attendance yet" hint="Clock in on Today and your days will start showing up here." />
-        : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={tableStyle}>
-            <thead><tr><Th>Date</Th><Th>In</Th><Th>Out</Th><Th>Duration</Th><Th>Where</Th><Th>Status</Th></tr></thead>
-            <tbody>
-              {history.map(({ date, rec }) => {
-                const st = deriveStatus(rec, date, settings, { dayEnded: true });
-                return (
-                  <tr key={date}>
-                    <Td>{new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${date}T12:00:00Z`))}</Td>
-                    <Td mono>{fmt12(rec.clockIn)}</Td><Td mono>{fmt12(rec.clockOut)}</Td>
-                    <Td mono>{durationLabel(rec.clockIn, rec.clockOut)}</Td>
-                    <Td><LocationCell loc={rec.workLocation} /></Td>
-                    <Td><Badge status={st} label={STATUS_LABEL[st]} /></Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  );
 }
 
 function Register({ me, staff, settings }: { me: Employee; staff: Employee[]; settings: AttendanceSettings }) {
