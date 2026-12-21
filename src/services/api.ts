@@ -135,3 +135,7 @@ export function messageFor(code: ErrorCode | 'server' | 'offline'): string {
     ? (MESSAGES[code as keyof typeof MESSAGES] as string)
     : GENERIC;
 }
+
+/** The server's own reason where it gave one, else `fallback`. */
+export const reasonFor = (e: unknown, fallback: string) =>
+  (e instanceof ServerError && e.code !== 'server' && e.code !== 'bad_request' ? messageFor(e.code) : fallback);

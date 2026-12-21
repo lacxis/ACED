@@ -71,16 +71,6 @@ export function workingDaysBetween(
   return count;
 }
 
-/** Remaining balance for a type = entitlement minus days used by approved leave. */
-export function remainingBalance(
-  entitlement: number, requests: LeaveRequest[], typeId: string,
-): number {
-  const used = requests
-    .filter((r) => r.type.toLowerCase() === typeId.toLowerCase() && r.status === 'approved')
-    .reduce((sum, r) => sum + r.days, 0);
-  return Math.max(0, entitlement - used);
-}
-
 /** Does a new request overlap any existing non-rejected leave for the same person? */
 export function overlaps(a: LeaveRequest, others: LeaveRequest[]): boolean {
   return others.some(

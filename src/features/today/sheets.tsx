@@ -3,8 +3,8 @@ import type { AttendanceSettings } from '@/types';
 import { workingDates } from '@/domain/reports';
 import { useClients } from '@/services/hooks';
 import { Button, Sheet } from '@/ui/components';
-import { reasonFor } from './useClock';
-import { addDays } from './dates';
+import { reasonFor } from '@/services/api';
+import { addDays } from '@/domain/dates';
 
 const REASONS = ['Medical appointment', 'Family matter', 'Client meeting off-site'];
 

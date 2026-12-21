@@ -13,7 +13,7 @@ import { Button, Card, ClockRing, LoadingState, useToast } from '@/ui/components
 import { hmAp, todayView, type HoldAction } from './view';
 import { useClock } from './useClock';
 import { EarlySheet, PlaceSheet } from './sheets';
-import { addDays, fmtDay } from './dates';
+import { addDays, fmtDay } from '@/domain/dates';
 import './TodayPage.css';
 
 const PLAIN: Record<HoldAction, string> = { in: 'Clock in', out: 'Clock out', wfh: 'Confirm home day', early: 'Ask to leave early' };

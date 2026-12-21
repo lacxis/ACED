@@ -2,7 +2,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, PageHeader } from '@/components/ui';
 import { isWorkingDay, isHoliday } from '@/domain/schedule';
-import { remainingBalance, leaveTypesFor } from '@/domain/leave';
+import { leaveTypesFor } from '@/domain/leave';
+import { balanceIn } from '@/domain/planner';
 import { approvedLeaveDates } from '@/domain/reports';
 import { useRecord, useHistory, useMyLeaves, useSettings, useLeaveTypes, useStaff, useLeaveEntitlements } from '@/services/hooks';
 import { useToday } from '@/data/useToday';
@@ -32,14 +33,14 @@ function Month({ me }: { me: Employee }) {
       {fix && <MyCorrections me={me} staff={staff} prefill={fix} />}
       <div style={fix ? gap : undefined}><WeekStrip history={history} todayRec={rec} leaves={leaves} settings={settings} today={today} /></div>
       <div style={gap}><MonthCard history={history} todayRec={rec} settings={settings} today={today} /></div>
-      <div style={gap}><Balances me={me} leaves={leaves} /></div>
+      <div style={gap}><Balances me={me} leaves={leaves} settings={settings} today={today} /></div>
       <div style={gap}><MyHistory uid={me.uid} settings={settings} /></div>
       {!fix && <div style={gap}><MyCorrections me={me} staff={staff} /></div>}
     </>
   );
 }
 
-function Balances({ me, leaves }: { me: Employee; leaves: LeaveRequest[] }) {
+function Balances({ me, leaves, settings, today }: { me: Employee; leaves: LeaveRequest[]; settings: AttendanceSettings; today: string }) {
   const types = useLeaveTypes();
   const entitlements = useLeaveEntitlements(me.uid);
   return (
@@ -48,7 +49,7 @@ function Balances({ me, leaves }: { me: Employee; leaves: LeaveRequest[] }) {
       <div className="grid-3">
         {leaveTypesFor(types, me.gender).slice(0, 3).map((t) => {
           const total = entitlements[t.id] ?? t.days;
-          const left = remainingBalance(total, leaves, t.name);
+          const { left } = balanceIn(today.slice(0, 4), total, leaves, t.name, settings);
           return (
             <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.88rem' }}>
               <b>{t.name}</b><span className="muted">{left} of {total} left</span>

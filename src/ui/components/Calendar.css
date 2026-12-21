@@ -13,3 +13,11 @@
 .ui-cal__day--leave { border-color: var(--leave); } .ui-cal__day--leave .ui-cal__mark { color: var(--ink2); }
 .ui-cal__day--away { border-color: var(--home); } .ui-cal__day--away .ui-cal__mark { color: var(--home); }
 .ui-cal__day--pending { border-style: dashed; border-color: var(--warn); } .ui-cal__day--pending .ui-cal__mark { color: var(--ink); }
+.ui-cal__day.is-off { background: none; border-color: transparent; color: var(--ink2); font-weight: 500; cursor: default; }
+.ui-cal__day--holiday.is-off { border-color: var(--home); color: var(--ink); }
+.ui-cal__day--leave.is-off, .ui-cal__day--pending.is-off { border-color: var(--ink2); color: var(--ink); }
+.ui-cal__day.is-past { background: none; border-color: transparent; color: var(--ink2); font-weight: 500; }
+.ui-cal__day.is-today { border: 2px solid var(--ink); }
+.ui-cal__day.is-span { box-shadow: inset 0 -3px 0 var(--acc); }
+.ui-cal__day.is-on { background: var(--acc); border-color: var(--acc); color: var(--accInk); }
+.ui-cal__day.is-on .ui-cal__mark { color: currentColor; }

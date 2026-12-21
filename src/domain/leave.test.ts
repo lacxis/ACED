@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { workingDaysBetween, remainingBalance, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from './leave';
+import { workingDaysBetween, overlaps, canWithdrawLeave, leaveTypesFor, leaveApprovalAction } from './leave';
 import { DEFAULT_SETTINGS } from './schedule';
 import type { LeaveRequest } from '@/types';
 
@@ -24,17 +24,6 @@ describe('workingDaysBetween', () => {
   });
   it('end before start is 0', () => {
     expect(workingDaysBetween('2026-12-05', '2026-12-01', S)).toBe(0);
-  });
-});
-
-describe('remainingBalance', () => {
-  it('subtracts only approved leave of the matching type', () => {
-    const rs = [req({ type: 'Annual', days: 3, status: 'approved' }), req({ type: 'Annual', days: 2, status: 'pending' }), req({ type: 'Sick', days: 4, status: 'approved' })];
-    expect(remainingBalance(20, rs, 'annual')).toBe(17);
-  });
-  it('never goes below zero', () => {
-    const rs = [req({ type: 'Annual', days: 30, status: 'approved' })];
-    expect(remainingBalance(20, rs, 'annual')).toBe(0);
   });
 });
 

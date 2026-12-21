@@ -1,6 +1,6 @@
 import {
   ref, onValue, get, set, update, push, child,
-  query, orderByChild, limitToLast,
+  query, orderByChild, orderByKey, startAt, endAt, limitToLast,
   type Database,
 } from 'firebase/database';
 import { db } from '@/firebase/config';
@@ -149,6 +149,12 @@ export function subscribeAllLeaves(cb: (reqs: LeaveRequest[]) => void): Unsub {
     all.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     cb(all);
   });
+}
+
+export type AwayDays = Record<string, Record<string, true>>;
+/** Who in a line manager's team is on leave or has asked for it, by day. Names and days only: never the type or reason. */
+export function subscribeTeamAway(manager: string, from: string, to: string, cb: (away: AwayDays) => void): Unsub {
+  return onValue(query(ref(database, `teamAway/${manager}`), orderByKey(), startAt(from), endAt(to)), (s) => cb((s.val() as AwayDays) ?? {}), () => cb({}));
 }
 
 /** Leave for a specific set of people (a line manager's reports). */

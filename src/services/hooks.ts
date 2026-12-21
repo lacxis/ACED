@@ -69,6 +69,13 @@ export function useMyLeaves(uid: string) {
   return { leaves, loading };
 }
 
+/** Days a team is away (see subscribeTeamAway). Nothing to load without a manager. */
+export function useTeamAway(manager: string | undefined, from: string, to: string) {
+  const [away, setAway] = useState<api.AwayDays>({});
+  useEffect(() => { setAway({}); return manager ? api.subscribeTeamAway(manager, from, to, setAway) : undefined; }, [manager, from, to]);
+  return away;
+}
+
 /** A leave reason from leaveReasons/{uid}/{id}. Empty until loaded, or when the viewer may not read it. */
 export function useLeaveReason(uid: string, id: string) {
   const [reason, setReason] = useState('');

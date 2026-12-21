@@ -3,7 +3,7 @@ import type { AttendanceRecord, AttendanceSettings, Employee } from '@/types';
 import { businessTime } from '@/domain/time';
 import { useRecord, useSettingsState } from '@/services/hooks';
 import * as api from '@/services/db';
-import { ServerError, messageFor } from '@/services/api';
+import { ServerError, reasonFor } from '@/services/api';
 import { getPosition, evaluateGeofence, type Position } from '@/domain/geo';
 import { useConnection } from '@/data/connection';
 import { readToday, saveToday } from '@/data/offlineCache';
@@ -17,9 +17,6 @@ const RECORD_WAIT_MS = 3000;
 const QUEUED_TEXTS = new Set<string>(Object.values(QUEUED));
 const isOffline = (e: unknown) => e instanceof ServerError && e.code === 'offline';
 const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
-/** The server's own reason where it gave one, else `fallback`. */
-export const reasonFor = (e: unknown, fallback: string) =>
-  (e instanceof ServerError && e.code !== 'server' && e.code !== 'bad_request' ? messageFor(e.code) : fallback);
 
 export interface ClockState {
   rec: AttendanceRecord | null;
