@@ -120,4 +120,47 @@ describe('invite', () => {
     expect(r.results[1]).toEqual({ email: 'x@gmail.com', ok: false, error: 'bad_request' });
     expect(await code(importInvites(s, HR, { rows: [inp] }, opts))).toBe('forbidden');
   });
+
+  describe('reporting manager', () => {
+    const people = () => ({ usersPublic: { adm: { firstName: 'A' }, mia: { firstName: 'M' }, old: { firstName: 'O', archived: true } } });
+    const withMgr = (m: string) => ({ ...inp, reportingManager: m });
+    it('inviting with self (the admin) as manager is refused', async () => {
+      const s = memoryStore(people(), NOW);
+      expect(await code(createInvite(s, ADMIN, withMgr('adm'), opts))).toBe('bad_request');
+      expect((s.dump() as any).invites).toBeUndefined();
+    });
+    it('unknown, archived and malformed managers are refused', async () => {
+      const s = memoryStore(people(), NOW);
+      for (const m of ['ghost', 'old', '../x']) expect(await code(createInvite(s, ADMIN, withMgr(m), opts))).toBe('bad_request');
+    });
+    it('a valid manager is stored and recorded in the audit entry', async () => {
+      const s = memoryStore(people(), NOW);
+      const { id } = await createInvite(s, ADMIN, withMgr('mia'), opts);
+      const d = s.dump() as any;
+      expect(d.invites[id].reportingManager).toBe('mia');
+      expect(Object.values(d.audit as Record<string, any>)[0].detail.reportingManager).toBe('mia');
+    });
+    it('import refuses a row whose manager is the admin', async () => {
+      const s = memoryStore(people(), NOW);
+      const r = await importInvites(s, ADMIN, { rows: [withMgr('adm'), withMgr('mia')] as any }, opts);
+      expect(r.results.map((x) => x.ok)).toEqual([false, true]);
+    });
+    it('a manager archived between invite and accept is dropped, accept still works', async () => {
+      const s = memoryStore(people(), NOW);
+      const { link } = await createInvite(s, ADMIN, withMgr('mia'), opts);
+      await s.update({ 'usersPublic/mia/archived': true });
+      const { id, token } = parse(link);
+      await acceptInvite(s, fakeAuth(), { id, token, password: 'longenough1' });
+      const pub = (s.dump() as any).usersPublic.uid1;
+      expect(pub).toBeTruthy();
+      expect(pub.reportingManager).toBeUndefined();
+    });
+    it('a manager who is still active is kept at accept', async () => {
+      const s = memoryStore(people(), NOW);
+      const { link } = await createInvite(s, ADMIN, withMgr('mia'), opts);
+      const { id, token } = parse(link);
+      await acceptInvite(s, fakeAuth(), { id, token, password: 'longenough1' });
+      expect((s.dump() as any).usersPublic.uid1.reportingManager).toBe('mia');
+    });
+  });
 });

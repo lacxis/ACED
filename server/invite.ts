@@ -4,6 +4,7 @@ import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
+import { assertValidManager } from './lib/manager';
 import { sendTemplate, type MailSender } from './lib/mail';
 
 export type InviteInput = {
@@ -52,7 +53,9 @@ export async function createInvite(
     expiresAt: store.now().getTime() + WEEK_MS,
     createdBy: caller.uid,
   };
-  for (const k of ['reportingManager', 'department', 'position'] as const) {
+  const mgrGiven = clean(input.reportingManager);
+  if (mgrGiven) row.reportingManager = await assertValidManager(store, caller, mgrGiven);
+  for (const k of ['department', 'position'] as const) {
     const v = clean(input[k]);
     if (v) row[k] = v;
   }
@@ -60,7 +63,7 @@ export async function createInvite(
 
   await store.update({
     [`invites/${id}`]: row,
-    ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email }),
+    ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email, ...(row.reportingManager ? { reportingManager: row.reportingManager } : {}) }),
   });
   const link = `${(opts.baseUrl ?? baseUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}`;
   // The invite exists either way; the link stays as the admin's fallback if email is unavailable.
@@ -103,7 +106,11 @@ export async function acceptInvite(
     firstName: inv.firstName, lastName: inv.lastName, email: inv.emailLower, emailLower: inv.emailLower,
     department: inv.department ?? '', position: inv.position ?? '', status: 'active',
   };
-  if (inv.reportingManager) pub.reportingManager = inv.reportingManager;
+  // The manager may have been archived or deleted since the invite: drop it rather than fail.
+  if (inv.reportingManager) {
+    const mgr = await store.get<{ archived?: boolean }>(`usersPublic/${inv.reportingManager}`);
+    if (mgr && mgr.archived !== true && inv.reportingManager !== uid) pub.reportingManager = inv.reportingManager;
+  }
   if (inv.gender) pub.gender = inv.gender;
   await store.update({
     [`usersPublic/${uid}`]: pub,

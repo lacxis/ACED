@@ -303,10 +303,11 @@ export async function saveProfile(
   // The reporting line is not a browser write: the server checks it and audits it.
   const clean: Record<string, string | null> = {};
   for (const [k, v] of Object.entries(pub)) if (v !== undefined && k !== 'reportingManager') clean[k] = v;
-  await update(ref(database, P.userPublic(uid)), clean);
+  // Manager first: if the server refuses it, nothing else has been saved.
   if (pub.reportingManager !== undefined) {
     await callServer('admin', { action: 'setManager', uid, managerUid: pub.reportingManager });
   }
+  await update(ref(database, P.userPublic(uid)), clean);
 }
 
 export async function setRoles(uid: string, roles: RoleSet): Promise<void> {

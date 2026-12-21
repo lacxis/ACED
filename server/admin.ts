@@ -2,6 +2,7 @@ import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
+import { assertValidManager } from './lib/manager';
 
 export type AdminInput =
   | { action: 'archive'; uid: string; archived: boolean }
@@ -55,10 +56,7 @@ export async function admin(store: Store, caller: Caller, input: AdminInput): Pr
     if (!row) throw new ApiError('not_found');
     if ((row.reportingManager ?? null) === m) return { ok: true }; // unchanged: the Directory re-sends it on every save
     if (m !== null) {
-      // Nobody may become their own manager, and an admin cannot make themselves anyone's manager.
-      if (m === uid || m === caller.uid) throw new ApiError('bad_request');
-      const mgr = await store.get<{ archived?: boolean }>(`usersPublic/${m}`);
-      if (!mgr || mgr.archived === true) throw new ApiError('bad_request');
+      await assertValidManager(store, caller, m, uid);
     }
     await store.update({
       [`usersPublic/${uid}/reportingManager`]: m,
