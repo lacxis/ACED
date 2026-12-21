@@ -1,18 +1,18 @@
 /* Per-theme ring look. Custom properties follow the same scoping as tokens.css, so a container theme wins over the root theme. */
 :root[data-theme="dark"] .ui-new {
-  --ring-track-w: 18; --ring-aurora: inline; --ring-linen: none; --ring-fill-w: 18; --ring-cap: round; 
+  --ring-track-w: 18; --ring-aurora: inline; --ring-linen: none; --ring-fill-w: 18; --ring-cap: round; --clock-fill: url(#clock-grad); --clock-glow: drop-shadow(0 0 7px rgba(255,138,42,.55));
   --ring-track-c: var(--track); --ring-min: none; --ring-label: 700 .66rem var(--fb);
 }
 :root[data-theme="light"] .ui-new {
-  --ring-track-w: 1.5; --ring-aurora: none; --ring-linen: inline; --ring-fill-w: 8; --ring-cap: butt; 
+  --ring-track-w: 1.5; --ring-aurora: none; --ring-linen: inline; --ring-fill-w: 8; --ring-cap: butt; --clock-fill: var(--acc); --clock-glow: none;
   --ring-track-c: var(--ink3); --ring-min: block; --ring-label: italic 600 .8rem var(--fd);
 }
 .ui-new.ui-new.ui-new[data-theme="dark"] {
-  --ring-track-w: 18; --ring-aurora: inline; --ring-linen: none; --ring-fill-w: 18; --ring-cap: round; 
+  --ring-track-w: 18; --ring-aurora: inline; --ring-linen: none; --ring-fill-w: 18; --ring-cap: round; --clock-fill: url(#clock-grad); --clock-glow: drop-shadow(0 0 7px rgba(255,138,42,.55));
   --ring-track-c: var(--track); --ring-min: none; --ring-label: 700 .66rem var(--fb);
 }
 .ui-new.ui-new.ui-new[data-theme="light"] {
-  --ring-track-w: 1.5; --ring-aurora: none; --ring-linen: inline; --ring-fill-w: 8; --ring-cap: butt; 
+  --ring-track-w: 1.5; --ring-aurora: none; --ring-linen: inline; --ring-fill-w: 8; --ring-cap: butt; --clock-fill: var(--acc); --clock-glow: none;
   --ring-track-c: var(--ink3); --ring-min: block; --ring-label: italic 600 .8rem var(--fd);
 }
 

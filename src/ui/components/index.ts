@@ -7,6 +7,7 @@ export { Tabs, type TabDef } from './Tabs';
 export { ToastProvider, useToast } from './Toast';
 export { LoadingState, EmptyState, ErrorState } from './States';
 export { Ring, type RingProps } from './Ring';
+export { ClockRing, HOLD_MS, type ClockRingProps } from './ClockRing';
 export { HoldButton, type HoldButtonProps } from './HoldButton';
 export { SwipeCard, type SwipeCardProps } from './SwipeCard';
 export { Sheet, type SheetProps } from './Sheet';

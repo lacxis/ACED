@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, act, waitFor } from '@testing-library/react';
+import { render as rtl, screen, cleanup, act, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import type { AttendanceRecord, AttendanceSettings, Employee } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 
@@ -25,6 +26,7 @@ vi.mock('@/services/hooks', () => ({
   useSettings: () => h.settings.settings,
   useClients: () => [],
   useMyEarlyOut: () => null,
+  useHistory: () => ({ history: [], loading: false, reload: () => {} }),
   useMyLeaves: () => ({ leaves: [], loading: false }),
 }));
 vi.mock('@/data/connection', () => ({ useConnection: () => h.conn }));
@@ -35,6 +37,7 @@ vi.mock('@/data/clockQueue', async (orig) => {
   const changed = () => h.queueListeners.forEach((cb) => cb());
   return {
     ...actual,
+    pendingTimes: async () => ({ ...(h.pending.in ? { in: Date.now() } : {}), ...(h.pending.out ? { out: Date.now() } : {}) }),
     hasPendingClock: async (_uid: string, a: 'in' | 'out') => h.pending[a],
     subscribeClockQueue: (cb: () => void) => { h.queueListeners.add(cb); return () => { h.queueListeners.delete(cb); }; },
     queueClock: vi.fn(async (_uid: string, a: 'in' | 'out') => { h.pending[a] = true; changed(); return { msg: actual.QUEUED[a], tone: 'info' as const }; }),
@@ -42,8 +45,10 @@ vi.mock('@/data/clockQueue', async (orig) => {
   };
 });
 
-import { ClockCard } from './ClockCard';
-import { QUEUED, queueClock } from '@/data/clockQueue';
+import { TodayPage } from './TodayPage';
+import { queueClock } from '@/data/clockQueue';
+
+const render = () => rtl(<MemoryRouter><TodayPage me={me} staff={[]} /></MemoryRouter>);
 
 function memoryStorage(): Storage {
   const m = new Map<string, string>();
@@ -87,16 +92,23 @@ afterEach(() => {
   setOnLine(true);
 });
 
-const tapClockIn = () => userEvent.click(screen.getByRole('button', { name: 'Clock In' }));
+const ring = (name = /Hold to clock in/) => screen.getByRole('button', { name });
+/** Press the ring for its full 0.8 s. */
+async function hold(name?: RegExp) {
+  fireEvent.pointerDown(ring(name));
+  await act(() => new Promise((r) => { setTimeout(r, 850); }));
+}
+const SAVED = 'Your 8:30 clock-in isn’t sent yet';
 
-describe('ClockCard offline clock-in', () => {
+describe('Today: offline clock-in', () => {
   it('an expired token that cannot refresh offline (auth/network-request-failed) queues the tap', async () => {
     h.getIdToken = netFail;
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
+    h.conn = 'offline';
+    render();
+    await hold();
     await waitFor(() => expect(queueClock).toHaveBeenCalledWith('u1', 'in', { location: 'office' }));
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(await screen.findByText(QUEUED.in)).toBeTruthy();
+    expect(await screen.findByText(SAVED)).toBeTruthy();
     expect(screen.queryByText('Could not clock in. Try again.')).toBeNull();
   });
 
@@ -104,8 +116,8 @@ describe('ClockCard offline clock-in', () => {
     const getIdToken = vi.fn(async () => 'tok');
     h.getIdToken = getIdToken;
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
+    render();
+    await hold();
     await waitFor(() => expect(queueClock).toHaveBeenCalledTimes(1));
     expect(getIdToken).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -115,25 +127,25 @@ describe('ClockCard offline clock-in', () => {
     h.settings = { settings: { ...DEFAULT_SETTINGS, geofence: OFFICE }, known: true };
     h.getPosition = () => Promise.reject(new Error('denied'));
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
-    expect(await screen.findByText(/Location is required to clock in at the office/)).toBeTruthy();
+    render();
+    await hold();
+    expect(await screen.findByText(/Office clock-in needs your location/)).toBeTruthy();
     expect(queueClock).not.toHaveBeenCalled();
   });
 
   it('geofence on and on site: the queued tap carries the position', async () => {
     h.settings = { settings: { ...DEFAULT_SETTINGS, geofence: OFFICE }, known: true };
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
+    render();
+    await hold();
     await waitFor(() => expect(queueClock).toHaveBeenCalledWith('u1', 'in', { location: 'office', position: { lat: OFFICE.lat, lng: OFFICE.lng, accuracy: 10 } }));
   });
 
   it('settings unknown: still tries for a position and includes it', async () => {
     h.settings = { settings: DEFAULT_SETTINGS, known: false };
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
+    render();
+    await hold();
     await waitFor(() => expect(queueClock).toHaveBeenCalledWith('u1', 'in', { location: 'office', position: { lat: OFFICE.lat, lng: OFFICE.lng, accuracy: 10 } }));
   });
 
@@ -141,8 +153,8 @@ describe('ClockCard offline clock-in', () => {
     h.settings = { settings: DEFAULT_SETTINGS, known: false };
     h.getPosition = () => Promise.reject(new Error('timeout'));
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
+    render();
+    await hold();
     await waitFor(() => expect(queueClock).toHaveBeenCalledWith('u1', 'in', { location: 'office' }));
   });
 
@@ -150,25 +162,25 @@ describe('ClockCard offline clock-in', () => {
     const getPosition = vi.fn(h.getPosition);
     h.getPosition = getPosition;
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
+    render();
+    await hold();
     await waitFor(() => expect(queueClock).toHaveBeenCalledWith('u1', 'in', { location: 'office' }));
     expect(getPosition).not.toHaveBeenCalled();
   });
 });
 
-describe("ClockCard today's record offline", () => {
+describe("Today: today's record offline", () => {
   const clockedIn: AttendanceRecord = { clockIn: '08:05', clockOut: null, workLocation: 'office', source: 'self' };
 
   it('the live record is cached for today', () => {
     h.record = { rec: clockedIn, loading: false };
-    render(<ClockCard me={me} staff={[]} />);
+    render();
     expect(JSON.parse(localStorage.getItem('aced-today:u1')!)).toEqual({ date: TODAY, rec: clockedIn });
   });
 
   it('online and still loading: says so', () => {
     h.record = { rec: null, loading: true };
-    render(<ClockCard me={me} staff={[]} />);
+    render();
     expect(screen.getByText('Loading your day…')).toBeTruthy();
   });
 
@@ -177,40 +189,102 @@ describe("ClockCard today's record offline", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(`${TODAY}T07:30:00Z`));
     h.record = { rec: null, loading: true };
-    render(<ClockCard me={me} staff={[]} />);
+    render();
     act(() => { vi.advanceTimersByTime(2900); });
-    expect(screen.queryByRole('button', { name: 'Clock In' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hold to clock in/ })).toBeNull();
     act(() => { vi.advanceTimersByTime(200); });
-    expect(screen.getByRole('button', { name: 'Clock In' })).toBeTruthy();
+    expect(ring()).toBeTruthy();
   });
 
   it('offline and still loading: uses the cached record', () => {
     localStorage.setItem('aced-today:u1', JSON.stringify({ date: TODAY, rec: clockedIn }));
     h.record = { rec: null, loading: true };
     h.conn = 'offline';
-    render(<ClockCard me={me} staff={[]} />);
+    render();
     expect(screen.queryByText('Loading your day…')).toBeNull();
-    expect(screen.getByText(/Clocked in at/)).toBeTruthy();
+    expect(screen.getByText('In at 8:05, on time')).toBeTruthy();
   });
 
   it("offline, still loading, nothing cached (or yesterday's): shows Clock In", () => {
     localStorage.setItem('aced-today:u1', JSON.stringify({ date: '2026-12-18', rec: clockedIn }));
     h.record = { rec: null, loading: true };
     h.conn = 'offline';
-    render(<ClockCard me={me} staff={[]} />);
-    expect(screen.getByRole('button', { name: 'Clock In' })).toBeTruthy();
+    render();
+    expect(ring()).toBeTruthy();
   });
 });
 
-describe('ClockCard queued message', () => {
+describe('Today: queued message', () => {
   it('the "No signal" message goes once the queue is sent', async () => {
     setOnLine(false);
-    render(<ClockCard me={me} staff={[]} />);
-    await tapClockIn();
-    expect(await screen.findByText(QUEUED.in)).toBeTruthy();
+    render();
+    await hold();
+    expect(await screen.findByText(SAVED)).toBeTruthy();
     // Back online, the queue sends it in the background.
     h.pending = { in: false, out: false };
     act(() => h.queueListeners.forEach((cb) => cb()));
-    await waitFor(() => expect(screen.queryByText(QUEUED.in)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(SAVED)).toBeNull());
+  });
+});
+
+describe('Today: the ring', () => {
+  it('a short press does nothing but offers a plain button that clocks in', async () => {
+    setOnLine(false);
+    render();
+    fireEvent.pointerDown(ring());
+    fireEvent.pointerUp(ring());
+    expect(queueClock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Clock in' }));
+    await waitFor(() => expect(queueClock).toHaveBeenCalledTimes(1));
+  });
+
+  it('Space held for 0.8 s works like a finger; key repeat does not restart it', async () => {
+    setOnLine(false);
+    render();
+    fireEvent.keyDown(ring(), { key: ' ' });
+    fireEvent.keyDown(ring(), { key: ' ', repeat: true });
+    await act(() => new Promise((r) => { setTimeout(r, 850); }));
+    expect(queueClock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a screen reader click, which cannot be held, offers the plain button', () => {
+    render();
+    fireEvent.click(ring(), { detail: 0 });
+    expect(screen.getByRole('button', { name: 'Clock in' })).toBeTruthy();
+  });
+
+  it('shows why the server refused', async () => {
+    fetchMock.mockResolvedValue({ json: async () => ({ ok: false, error: 'not_working_day' }) });
+    render();
+    await hold();
+    expect(await screen.findByText("Today isn't a working day.")).toBeTruthy();
+  });
+
+  it('before closing time, holding opens the early leave sheet instead of clocking out', async () => {
+    h.record = { rec: { clockIn: '08:05', clockOut: null, workLocation: 'office', source: 'self' }, loading: false };
+    render();
+    await hold(/Hold to leave early/);
+    expect(screen.getByRole('dialog', { name: 'Leave before 5:00 pm?' })).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('offline all day: a clock-out is saved behind the saved clock-in', async () => {
+    h.pending = { in: true, out: false };
+    h.conn = 'offline';
+    setOnLine(false);
+    vi.setSystemTime(new Date(`${TODAY}T16:04:00Z`));
+    render();
+    await screen.findByRole('button', { name: /Hold to clock out/ });
+    await hold(/Hold to clock out/);
+    await waitFor(() => expect(queueClock).toHaveBeenCalledWith('u1', 'out', {}));
+  });
+
+  it("a clock whose day ended stays on screen until it is dismissed", async () => {
+    localStorage.setItem('aced-missed:u1', JSON.stringify({ action: 'out', deviceTime: Date.parse('2026-12-18T16:04:00Z') }));
+    render();
+    expect(screen.getByText('Friday’s clock-out wasn’t sent')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ask for a time fix, 5:04 pm' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(localStorage.getItem('aced-missed:u1')).toBeNull();
   });
 });

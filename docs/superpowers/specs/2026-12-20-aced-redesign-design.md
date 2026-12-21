@@ -289,6 +289,8 @@ Each phase is a set of pull requests on `redesign`. **Owner decision: one big re
 
 **Owner decision: mockups first.** Before phase 3 builds them, the screens not yet in the round-two reference (admin, appraisals with stage board, fairness view, trend and acknowledge, reports, sign-in and invitations, executive overview, command bar) are added to the reference in Aurora and Linen and approved by the owner.
 
+**All mockups approved (21 Dec 2026)**, the last three being offline Today, the command bar and the executive overview (`aced-last`), and phase 3 started. The Monday email shows numbers only, no names. Still open before launch: a sending address on the company domain (`MAIL_FROM`), without which invitations will not reach staff.
+
 **Before phase 1 starts, the owner sets up the following, with a step-by-step guide:**
 - a Firebase test project;
 - a `firebase-admin` service account key in Netlify environment variables;

@@ -7,6 +7,7 @@ import { isHR, myReports, canDecideEarlyOutFor } from '@/domain/permissions';
 import * as api from '@/services/db';
 import { ServerError, messageFor } from '@/services/api';
 import { notifyApprovers } from '@/services/notify';
+import { clearMissedClock } from '@/data/clockQueue';
 import type { Employee } from '@/types';
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
@@ -14,14 +15,14 @@ const statusBadge = (s: string) => s === 'approved' ? 'present' : s === 'rejecte
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Anyone who clocks in can ask for a missed/wrong time to be fixed. */
-export function MyCorrections({ me }: { me: Employee; staff: Employee[] }) {
+export function MyCorrections({ me, prefill }: { me: Employee; staff: Employee[]; prefill?: { date: string; clockIn: string; clockOut: string } }) {
   const uid = me.uid;
   const { corrections, loading } = useMyCorrections(uid);
-  const [open, setOpen] = useState(false);
-  const [date, setDate] = useState(businessDate());
-  const [clockIn, setClockIn] = useState('');
-  const [clockOut, setClockOut] = useState('');
-  const [reason, setReason] = useState('');
+  const [open, setOpen] = useState(!!prefill);
+  const [date, setDate] = useState(prefill?.date ?? businessDate());
+  const [clockIn, setClockIn] = useState(prefill?.clockIn ?? '');
+  const [clockOut, setClockOut] = useState(prefill?.clockOut ?? '');
+  const [reason, setReason] = useState(prefill ? 'No signal: my clock could not be sent that day' : '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -36,6 +37,7 @@ export function MyCorrections({ me }: { me: Employee; staff: Employee[] }) {
         ...(clockIn ? { clockIn } : {}), ...(clockOut ? { clockOut } : {}),
       });
       notifyApprovers('correction', uid, newId);
+      if (prefill) clearMissedClock(uid); // asked for: Today can stop showing it
       setClockIn(''); setClockOut(''); setReason(''); setOpen(false);
     } catch { setError('Could not submit. Try again.'); } finally { setBusy(false); }
   }

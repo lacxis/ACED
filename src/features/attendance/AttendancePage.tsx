@@ -1,11 +1,11 @@
 import { useAuth } from '@/context/AuthContext';
 import { Card, Badge, Tile, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
-import { ClockCard } from './ClockCard';
+import { Navigate } from 'react-router-dom';
 import { deriveStatus, STATUS_LABEL } from '@/domain/attendance';
 import { fmt12, durationLabel, businessDate } from '@/domain/time';
-import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canDecideCorrections, isHR } from '@/domain/permissions';
+import { clocksIn, managesPeople, seesCompanyWide, myReports, isReadOnly, canDecideCorrections } from '@/domain/permissions';
 import { useStaff, useHistory, useTodayFor, useSettings } from '@/services/hooks';
-import { MyCorrections, CorrectionQueue, EarlyOutQueue } from './Corrections';
+import { CorrectionQueue, EarlyOutQueue } from './Corrections';
 import { IconPin, IconHome, IconBrief, IconClock, IconUsers } from '@/lib/icons';
 import type { WorkLocation, Employee, AttendanceSettings, AttendanceRecord } from '@/types';
 
@@ -15,13 +15,13 @@ function LocationCell({ loc }: { loc: WorkLocation }) {
   return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '.35rem', color: 'var(--ink-2)', fontWeight: 600, fontSize: '.76rem' }}><Icon size={15} />{label}</span>;
 }
 
-function MyHistory({ uid, settings }: { uid: string; settings: AttendanceSettings }) {
+export function MyHistory({ uid, settings }: { uid: string; settings: AttendanceSettings }) {
   const { history, loading } = useHistory(uid);
   return (
     <Card>
       <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Recent attendance</div>
       {loading ? <SkeletonList rows={3} />
-        : history.length === 0 ? <EmptyState icon={IconClock} title="No attendance yet" hint="Clock in above and your days will start showing up here." />
+        : history.length === 0 ? <EmptyState icon={IconClock} title="No attendance yet" hint="Clock in on Today and your days will start showing up here." />
         : (
         <div style={{ overflowX: 'auto' }}>
           <table style={tableStyle}>
@@ -106,17 +106,15 @@ export function AttendancePage() {
   const { staff } = useStaff();
   const settings = useSettings();
   if (!user) return null;
-  const iClockIn = clocksIn(user.roles);
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
+  // Your own clock, history and time fixes live on Today and My month.
+  if (!manages) return <Navigate to={clocksIn(user.roles) ? '/month' : '/'} replace />;
 
   return (
     <>
-      <PageHeader title="Attendance" subtitle={`${iClockIn ? 'Clock in and out' : 'Team attendance'}${iClockIn && manages ? ', and keep an eye on your team.' : '.'}`} />
-      {iClockIn && <ClockCard me={user} staff={staff} />}
-      {iClockIn && !manages && <div style={{ marginTop: '1.05rem' }}><MyHistory uid={user.uid} settings={settings} /></div>}
-      {manages && <Register me={user} staff={staff} settings={settings} />}
-      {iClockIn && <div style={{ marginTop: '1.05rem' }}><MyCorrections me={user} staff={staff} /></div>}
-      {(manages || isHR(user.roles)) && <EarlyOutQueue me={user} staff={staff} />}
+      <PageHeader title="Team" subtitle="Who is in today, and anything waiting for you." />
+      <Register me={user} staff={staff} settings={settings} />
+      <EarlyOutQueue me={user} staff={staff} />
       {canDecideCorrections(user.roles) && <CorrectionQueue me={user} staff={staff} />}
     </>
   );

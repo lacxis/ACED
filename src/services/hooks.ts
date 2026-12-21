@@ -28,7 +28,8 @@ export function useHistory(uid: string) {
   const [loading, setLoading] = useState(true);
   const reload = useCallback(() => {
     setLoading(true);
-    api.getHistory(uid).then((h) => { setHistory(h); setLoading(false); });
+    // A failed read (no signal, signed out) leaves the last answer in place; it must not go unhandled.
+    api.getHistory(uid).then((h) => { setHistory(h); setLoading(false); }).catch(() => setLoading(false));
   }, [uid]);
   useEffect(() => { reload(); }, [reload]);
   return { history, loading, reload };

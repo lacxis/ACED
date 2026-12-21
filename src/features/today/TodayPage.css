@@ -1,0 +1,47 @@
+.today { max-width: 1080px; margin: 0 auto; width: 100%; }
+.today h1 { font-family: var(--fd); font-weight: var(--dispW); font-size: 1.25rem; letter-spacing: -.02em; line-height: 1.15; }
+.today h2, .today h3 { font-family: var(--fd); font-weight: var(--dispW); font-size: 1rem; line-height: 1.2; }
+.today__top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s2); margin-bottom: var(--s4); }
+.today__top p { font-size: .84rem; color: var(--ink2); margin-top: 4px; }
+.today__net { flex: none; font-size: .8rem; font-weight: 700; padding: 3px 10px; border: 1px solid var(--warn); border-radius: 20px; color: var(--ink); }
+.today__net.is-on { border-color: var(--good); }
+.today__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+.today__msg { margin-top: var(--s4); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel); line-height: 1.45; }
+.today__msg.is-good { border-color: var(--good); }
+.today__msg.is-warn { border-color: var(--warn); }
+.today__msg.is-bad { border-color: var(--bad); }
+.today__msg p { font-size: .93rem; margin-top: 2px; }
+.today__msg small { display: block; font-size: .84rem; color: var(--ink2); margin-top: var(--s2); }
+.today__msg .ui-btn { margin-top: var(--s3); }
+.today__acts { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
+.today__link { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; color: var(--ink); font: 700 .9rem var(--fb); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.today__link:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.today__note { font-size: .84rem; color: var(--ink2); }
+.today__side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); align-content: start; }
+.today__ct { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); margin-bottom: var(--s3); }
+.today__ct span { font-size: .84rem; font-weight: 700; color: var(--ink2); }
+.today__run { display: flex; align-items: center; gap: var(--s3); }
+.today__run b { font-family: var(--fd); font-weight: var(--dispW); font-size: 2rem; letter-spacing: -.03em; line-height: 1; }
+.today__run p { font-size: .88rem; color: var(--ink2); line-height: 1.4; }
+.today__dots { display: flex; gap: 5px; list-style: none; margin-top: var(--s4); padding: 0; }
+.today__dots li { position: relative; flex: 1; max-width: 28px; height: 22px; border-radius: min(5px, var(--r2)); background: var(--good); }
+/* Height and outline differ too, so the kind of day never rests on colour alone. */
+.today__dots .is-grace, .today__dots .is-late { background: linear-gradient(transparent 50%, var(--warn) 50%); }
+.today__dots .is-late, .today__dots .is-missed { box-shadow: inset 0 0 0 2px var(--bad); }
+.today__dots .is-missed { background: none; }
+.today__dots .is-today { background: var(--track); outline: 2px solid var(--acc); outline-offset: 2px; }
+.today__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.today__next { list-style: none; padding: 0; }
+.today__next li { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); font-size: .92rem; }
+.today__next li:first-child { border-top: 0; }
+.today__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); font-size: .95rem; line-height: 1.45; }
+.today__form label { display: grid; gap: 4px; font-size: .88rem; font-weight: 700; min-width: 0; }
+.today__form input { width: 100%; min-width: 0; min-height: 46px; padding: 0 var(--s3); border: 1px solid var(--ink2); border-radius: var(--r2); background: var(--bg); color: var(--ink); font: 500 1rem var(--fb); }
+.today__form input:focus-visible { outline: 3px solid var(--acc); outline-offset: 1px; }
+.today__two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.today__err { border-left: 3px solid var(--bad); padding-left: var(--s2); }
+@media (min-width: 960px) {
+  .today h1 { font-size: 1.75rem; }
+  .today__grid { grid-template-columns: 380px minmax(0, 1fr); gap: var(--s7); align-items: start; }
+  .today .ui-clock { max-width: 320px; }
+}

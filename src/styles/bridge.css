@@ -1,0 +1,16 @@
+/*
+ * Phase 3 bridge: screens not rebuilt yet still use the old token names. Under <body class="ui-new"> those
+ * names take the new look's values, so every page is Aurora or Linen meanwhile. Delete with the last old screen.
+ */
+body.ui-new {
+  --font: var(--fb); --mono: var(--fb);
+  --canvas: var(--bg); --soft: var(--panel2); --line-2: var(--line);
+  --ink-2: var(--ink2); --ink-3: var(--ink2);
+  --r-sm: var(--r2); --r-xs: var(--r2);
+  --sh: none; --sh-sm: none; --sh-hover: none; --sh-orange: none;
+  --orange: #c4540a; --orange-2: #a84404; /* white text on both passes AA */
+}
+:root[data-theme="dark"] body.ui-new { --card: #0d1638; --navy: #132a63; }
+:root[data-theme="light"] body.ui-new { --card: #fffaf2; --green: #0a7a4f; --amber: #8a5a00; --red: #b3261e; }
+.ui-new .tnum { font-family: inherit; font-variant-numeric: tabular-nums; }
+.ui-new .hero h2, .ui-new .hero { font-family: var(--fb); }

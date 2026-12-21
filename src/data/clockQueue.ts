@@ -168,6 +168,7 @@ async function flushNow(uid: string, send: Send): Promise<FlushResult> {
     if (businessDate(new Date(item.deviceTime)) !== today) {
       // The server would stamp it as today's clock: never send a past day's tap.
       await removeItem(item.id);
+      saveMissed(item);
       result.failed.push({ item, message: dayEnded(item) });
       continue;
     }
@@ -215,6 +216,30 @@ export function describeFlush(r: FlushResult): Outcome | null {
   if (acts.has('in')) return { msg: SENT.in, tone: 'info' };
   if (acts.has('out')) return { msg: SENT.out, tone: 'info' };
   return null;
+}
+
+/** `uid`'s queued clocks on this device, by action, as device times (empty if storage is unavailable). */
+export async function pendingTimes(uid: string): Promise<{ in?: number; out?: number }> {
+  const out: { in?: number; out?: number } = {};
+  try { for (const i of await pendingClocks()) if (i.uid === uid) out[i.action] ??= i.deviceTime; } catch { /* no storage */ }
+  return out;
+}
+
+/** A clock that was dropped because its day ended before it could be sent. Kept until the person deals with it. */
+export type MissedClock = { action: QueuedClock['action']; deviceTime: number };
+const missedKey = (uid: string) => `aced-missed:${uid}`;
+export function missedClock(uid: string): MissedClock | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(missedKey(uid)) ?? 'null') as MissedClock | null;
+    return v && (v.action === 'in' || v.action === 'out') && Number.isFinite(v.deviceTime) ? v : null;
+  } catch { return null; }
+}
+export function clearMissedClock(uid: string) {
+  try { localStorage.removeItem(missedKey(uid)); } catch { /* storage blocked */ }
+  changed();
+}
+function saveMissed(item: QueuedClock) {
+  try { localStorage.setItem(missedKey(item.uid), JSON.stringify({ action: item.action, deviceTime: item.deviceTime })); } catch { /* storage blocked */ }
 }
 
 /** Whether `uid` has a queued clock of this action on this device (false if storage is unavailable). */

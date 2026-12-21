@@ -24,7 +24,8 @@ export function CommandBar({ open, onClose, items }: CommandBarProps) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  useReturnFocus(open); // declared before the focus effect so it records the opener, not the input
+  const overlay = useRef<HTMLDivElement>(null);
+  useReturnFocus(open, overlay); // declared before the focus effect so it records the opener, not the input
   useEffect(() => { if (open) input.current?.focus(); else { setQuery(''); setActive(0); } }, [open]);
 
   const shown = useMemo(() => filterCommands(items, query), [items, query]);
@@ -42,7 +43,7 @@ export function CommandBar({ open, onClose, items }: CommandBarProps) {
   };
 
   return (
-    <div className="ui-cmd__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={overlay} className="ui-cmd__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="ui-cmd" role="dialog" aria-modal="true" aria-label="Command bar">
         <input
           ref={input} className="ui-cmd__input" role="combobox" aria-expanded={shown.length > 0} aria-controls={listId} aria-autocomplete="list"

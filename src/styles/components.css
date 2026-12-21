@@ -35,27 +35,6 @@ input:focus, select:focus, textarea:focus {
 }
 input[type="checkbox"] { accent-color: var(--orange); }
 
-/* ---- Sidebar nav hover ---- */
-@media (hover: hover) {
-  .nav-item { transition: background var(--tr), color var(--tr); }
-  .nav-item:not(.active):hover { background: var(--soft); color: var(--ink); }
-}
-
-/* ---- Bottom nav: active indicator + tap feedback ---- */
-.bottom-nav a { position: relative; transition: color var(--tr); }
-.bottom-nav a svg { transition: transform var(--tr); }
-.bottom-nav a.active svg { transform: translateY(-1px) scale(1.08); }
-.bottom-nav a.active::before {
-  content: ''; position: absolute; top: -1px; left: 50%; transform: translateX(-50%);
-  width: 20px; height: 3px; border-radius: 0 0 3px 3px; background: var(--orange);
-}
-.bottom-nav a:active { transform: scale(.94); }
-
-/* ---- Links / chips hover ---- */
-@media (hover: hover) {
-  .m-menu-link:hover { background: var(--line); }
-}
-
 /* ---- Toasts ---- */
 .toast-wrap {
   position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);

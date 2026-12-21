@@ -163,12 +163,14 @@ describe('Sheet', () => {
     const dlg = screen.getByRole('dialog', { name: 'Details' });
     expect(dlg.getAttribute('aria-modal')).toBe('true');
     expect(dlg.contains(document.activeElement)).toBe(true);
+    expect(opener.hasAttribute('inert')).toBe(true); // the page behind can't be reached
     // tab around many times: focus never leaves the dialog
     for (let i = 0; i < 6; i++) { await user.tab(); expect(dlg.contains(document.activeElement)).toBe(true); }
     for (let i = 0; i < 6; i++) { await user.tab({ shift: true }); expect(dlg.contains(document.activeElement)).toBe(true); }
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+    expect(opener.hasAttribute('inert')).toBe(false);
   });
 });
 

@@ -12,7 +12,8 @@ export interface SheetProps { open: boolean; onClose: () => void; title: string;
 export function Sheet({ open, onClose, title, children }: SheetProps) {
   const titleId = useId();
   const dlg = useRef<HTMLDivElement>(null);
-  useReturnFocus(open);
+  const overlay = useRef<HTMLDivElement>(null);
+  useReturnFocus(open, overlay);
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +35,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
   };
 
   return (
-    <div className="ui-sheet__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={overlay} className="ui-sheet__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dlg} className="ui-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
         <div className="ui-sheet__head">
           <h2 id={titleId} className="ui-sheet__title">{title}</h2>
