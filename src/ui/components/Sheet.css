@@ -1,0 +1,8 @@
+.ui-sheet__overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(5, 10, 31, .55); animation: ui-sheet-fade var(--t-slow) var(--ease); }
+.ui-sheet { width: 100%; max-width: 560px; max-height: 85dvh; overflow: auto; background: var(--bg2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; padding: var(--s4); box-shadow: var(--shadow); font-family: var(--fb); animation: ui-sheet-rise var(--t-slow) var(--ease); }
+.ui-sheet:focus { outline: none; }
+.ui-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s3); }
+.ui-sheet__title { margin: 0; font-family: var(--fd); font-weight: var(--dispW); font-size: var(--fs-4); }
+@keyframes ui-sheet-fade { from { opacity: 0; } }
+@keyframes ui-sheet-rise { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ui-sheet__overlay, .ui-sheet { animation: none; } }

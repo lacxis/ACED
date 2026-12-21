@@ -1,0 +1,11 @@
+.ui-cmd__overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 12vh var(--s4) var(--s4); background: rgba(5, 10, 31, .55); animation: ui-cmd-fade var(--t-fast) var(--ease); }
+.ui-cmd { width: 100%; max-width: 520px; background: var(--bg2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); font-family: var(--fb); overflow: hidden; }
+.ui-cmd__input { width: 100%; min-height: 48px; padding: var(--s3) var(--s4); border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-3); }
+.ui-cmd__input:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.ui-cmd__list { list-style: none; margin: 0; padding: var(--s2); max-height: 50dvh; overflow: auto; }
+.ui-cmd__opt { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 0 var(--s3); border-radius: var(--r2); cursor: pointer; }
+.ui-cmd__opt--on { background: var(--panel2); box-shadow: inset 3px 0 0 var(--acc); }
+.ui-cmd__hint { font: inherit; font-size: var(--fs-1); color: var(--ink2); }
+.ui-cmd__none { margin: 0; padding: var(--s4); color: var(--ink2); }
+@keyframes ui-cmd-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ui-cmd__overlay { animation: none; } }

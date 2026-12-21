@@ -1,0 +1,28 @@
+/* Per-theme ring look. Custom properties follow the same scoping as tokens.css, so a container theme wins over the root theme. */
+:root[data-theme="dark"] .ui-new {
+  --ring-track-w: 18; --ring-fill: url(#aced-ring-grad); --ring-fill-w: 18; --ring-cap: round; --ring-glow: url(#aced-ring-glow);
+  --ring-track-c: var(--track); --ring-min: none; --ring-label: 700 .66rem var(--fb);
+}
+:root[data-theme="light"] .ui-new {
+  --ring-track-w: 1.5; --ring-fill: var(--acc); --ring-fill-w: 8; --ring-cap: butt; --ring-glow: none;
+  --ring-track-c: var(--ink3); --ring-min: block; --ring-label: italic 600 .8rem var(--fb);
+}
+.ui-new.ui-new.ui-new[data-theme="dark"] {
+  --ring-track-w: 18; --ring-fill: url(#aced-ring-grad); --ring-fill-w: 18; --ring-cap: round; --ring-glow: url(#aced-ring-glow);
+  --ring-track-c: var(--track); --ring-min: none; --ring-label: 700 .66rem var(--fb);
+}
+.ui-new.ui-new.ui-new[data-theme="light"] {
+  --ring-track-w: 1.5; --ring-fill: var(--acc); --ring-fill-w: 8; --ring-cap: butt; --ring-glow: none;
+  --ring-track-c: var(--ink3); --ring-min: block; --ring-label: italic 600 .8rem var(--fb);
+}
+
+.ui-ring { position: relative; width: 100%; max-width: 268px; aspect-ratio: 1; margin: 0 auto; }
+.ui-ring svg { width: 100%; height: 100%; overflow: visible; }
+.ui-ring__track { fill: none; stroke: var(--ring-track-c); stroke-width: var(--ring-track-w); }
+.ui-ring__fill { fill: none; stroke: var(--ring-fill); stroke-width: var(--ring-fill-w); stroke-linecap: var(--ring-cap); filter: var(--ring-glow); transition: stroke-dasharray var(--t-slow) var(--ease); }
+.ui-ring__hr { stroke: var(--ink3); stroke-width: 2; }
+.ui-ring__min { display: var(--ring-min); }
+.ui-ring__tick { stroke: var(--ink3); stroke-width: .8; }
+.ui-ring__text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.ui-ring__label { font-family: var(--fd); font-weight: var(--dispW); font-size: var(--fs-5); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ui-ring__sub { font: var(--ring-label); color: var(--ink2); margin-top: var(--s1); }

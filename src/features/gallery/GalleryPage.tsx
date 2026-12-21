@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button, Card, Chip, EmptyState, ErrorState, ListRow, LoadingState, Stat, Tabs, useToast, type ChipStatus } from '@/ui/components';
+import { useCallback, useState } from 'react';
+import { Button, Calendar, Card, Chip, CommandBar, EmptyState, ErrorState, HoldButton, ListRow, LoadingState, Ring, Sheet, Stat, SwipeCard, Tabs, useCommandShortcut, useToast, type ChipStatus } from '@/ui/components';
 import './GalleryPage.css';
 
 const STATUSES: { status: ChipStatus; label: string }[] = [
@@ -7,9 +7,20 @@ const STATUSES: { status: ChipStatus; label: string }[] = [
   { status: 'home', label: 'Home' }, { status: 'client', label: 'Client site' }, { status: 'leave', label: 'On leave' },
 ];
 
+const noop = () => {};
+
 function Pane({ theme, name }: { theme: 'dark' | 'light'; name: string }) {
   const toast = useToast();
   const [tab, setTab] = useState('a');
+  const [sheet, setSheet] = useState(false);
+  const [cmd, setCmd] = useState(false);
+  const openCmd = useCallback(() => setCmd(true), []);
+  useCommandShortcut(name === 'Aurora' ? openCmd : noop);
+  const commands = [
+    { id: 'leave', label: 'Leave planner', hint: 'G L', run: () => toast.show('Leave planner') },
+    { id: 'settle', label: 'Settle month', run: () => toast.show('Settle month') },
+    { id: 'team', label: 'Team today', hint: 'G T', run: () => toast.show('Team today') },
+  ];
   return (
     // Container-scoped theme (tokens.css `.ui-new[data-theme]`), independent of the root theme.
     <section className="ui-new gallery__pane" data-theme={theme} aria-label={`${name} theme`}>
@@ -30,6 +41,16 @@ function Pane({ theme, name }: { theme: 'dark' | 'light'; name: string }) {
       <Card><LoadingState label="Loading" /></Card>
       <Card><EmptyState title="Nothing here" hint="Come back later" /></Card>
       <Card><ErrorState message="Could not load" onRetry={() => toast.show('Retrying')} /></Card>
+      <Card><Ring value={0.62} label="4h 10m" sublabel="of 8h today" /></Card>
+      <Card><HoldButton label="Hold to clock in" onComplete={() => toast.show('Clocked in')} /></Card>
+      <SwipeCard title="Leave request" meta="Ada O. · 3 days" onApprove={() => toast.show('Approved')} onDecline={() => toast.show('Declined')} />
+      <Card><Calendar month="2026-12" marks={{ '2026-12-25': 'holiday', '2026-12-28': 'holiday', '2026-12-09': 'leave', '2026-12-14': 'away', '2026-12-17': 'pending' }} onSelect={(d) => toast.show(d)} /></Card>
+      <div className="gallery__row">
+        <Button variant="ghost" onClick={() => setSheet(true)}>Open sheet</Button>
+        <Button variant="ghost" onClick={openCmd}>Open command bar{name === 'Aurora' ? ' (Ctrl+K)' : ''}</Button>
+      </div>
+      <Sheet open={sheet} onClose={() => setSheet(false)} title="Sheet"><p>Focus stays inside until it closes.</p><Button onClick={() => setSheet(false)}>Done</Button></Sheet>
+      <CommandBar open={cmd} onClose={() => setCmd(false)} items={commands} />
       <div className="gallery__row">
         <Button onClick={() => toast.show('Saved')}>Show toast</Button>
         <Button variant="danger" onClick={() => toast.show('Something failed', 'error')}>Show error toast</Button>
