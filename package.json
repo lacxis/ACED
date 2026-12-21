@@ -13,6 +13,12 @@
     "test:rules": "firebase emulators:exec --only database --project aced-rules-test \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/manrope": "^5.3.2",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/unbounded": "^5.3.1",
     "fflate": "^0.8.4",
     "firebase": "^10.12.0",
     "firebase-admin": "^12.7.0",

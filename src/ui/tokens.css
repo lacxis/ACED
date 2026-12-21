@@ -1,0 +1,66 @@
+/*
+ * ACED v2 design tokens: Aurora (dark) and Linen (light). Values follow the reference
+ * design-concepts/aced-v2/style.css (.skin-aurora / .skin-linen).
+ *
+ * Scoping: the old screens (src/styles/tokens.css) already define --line, --ink, --r and --navy on :root
+ * with different values. So the theme tokens are scoped to `.ui-new` (put it on <body>) and only apply to
+ * the rebuilt screens. Names that do not collide (status colours, spacing, type, motion) live on :root.
+ */
+
+:root {
+  --or: #f07a1a;
+  --good: #22b86a; --warn: #e9a00f; --bad: #e5484d;
+  --home: #3d86ff; --client: #14a99a; --leave: #8a90a6;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px;
+
+  --fs-1: .75rem; --fs-2: .875rem; --fs-3: 1rem; --fs-4: 1.25rem; --fs-5: 1.75rem; --fs-6: 2.5rem;
+
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --t-fast: 150ms; --t-slow: 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-slow: 0ms; }
+}
+
+/* Aurora: dark */
+:root[data-theme="dark"] .ui-new {
+  --navy: #0b1b4d;
+  --bg: #050a1f; --bg2: #0a1435; --panel: rgba(255,255,255,.055); --panel2: rgba(255,255,255,.09);
+  --line: rgba(255,255,255,.12); --ink: #eef1ff; --ink2: #a9b2d6; --ink3: #6f79a3;
+  --acc: #ff8a2a; --accInk: #1a0d00; --r: 22px; --r2: 14px;
+  --fd: 'Unbounded', sans-serif; --fb: 'Manrope', sans-serif;
+  --shadow: 0 30px 80px -30px rgba(0,0,0,.8); --blur: blur(18px); --dispW: 600;
+  --track: rgba(255,255,255,.08); --band: rgba(255,255,255,.14);
+}
+
+/* Linen: light. --acc is #c4540a, not the reference #c8560a: white on the reference value is 4.38:1, below AA. */
+:root[data-theme="light"] .ui-new {
+  --navy: #0b1b4d;
+  --bg: #f3ede2; --bg2: #ebe3d4; --panel: #fffaf2; --panel2: #f6efe2;
+  --line: #d8ccb7; --ink: #1f1a14; --ink2: #5d5446; --ink3: #8f8471;
+  --acc: #c4540a; --accInk: #fff; --r: 4px; --r2: 3px;
+  --fd: 'Fraunces', serif; --fb: 'Instrument Sans', sans-serif;
+  --shadow: none; --blur: none; --dispW: 500; --track: #e6dccb; --band: #cdbfa6;
+}
+
+/* Page background art, new screens only. */
+body.ui-new {
+  font-family: var(--fb);
+  color: var(--ink);
+  background: var(--bg);
+  transition: background var(--t-slow) var(--ease), color var(--t-slow) var(--ease);
+}
+:root[data-theme="dark"] body.ui-new {
+  background:
+    radial-gradient(1200px 700px at 85% -10%, rgba(255,138,42,.20), transparent 60%),
+    radial-gradient(900px 700px at -10% 20%, rgba(61,90,255,.22), transparent 60%),
+    radial-gradient(800px 600px at 50% 110%, rgba(20,169,154,.12), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root[data-theme="light"] body.ui-new {
+  background-color: var(--bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .18 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
