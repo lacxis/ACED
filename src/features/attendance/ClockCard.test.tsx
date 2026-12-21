@@ -172,6 +172,18 @@ describe("ClockCard today's record offline", () => {
     expect(screen.getByText('Loading your day…')).toBeTruthy();
   });
 
+  it('a silent connection that still counts as online: Clock In shows after 3 s', () => {
+    vi.useRealTimers(); // the file fakes only Date; this test needs the timers too
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`${TODAY}T07:30:00Z`));
+    h.record = { rec: null, loading: true };
+    render(<ClockCard me={me} staff={[]} />);
+    act(() => { vi.advanceTimersByTime(2900); });
+    expect(screen.queryByRole('button', { name: 'Clock In' })).toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.getByRole('button', { name: 'Clock In' })).toBeTruthy();
+  });
+
   it('offline and still loading: uses the cached record', () => {
     localStorage.setItem('aced-today:u1', JSON.stringify({ date: TODAY, rec: clockedIn }));
     h.record = { rec: null, loading: true };

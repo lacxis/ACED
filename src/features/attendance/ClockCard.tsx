@@ -33,6 +33,8 @@ function workingDaysInRange(from: string, to: string, s: AttendanceSettings): st
 }
 const isOffline = (e: unknown) => e instanceof ServerError && e.code === 'offline';
 const browserOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+/** How long to wait for today's record before using the copy on this device. */
+const RECORD_WAIT_MS = 3000;
 const QUEUED_TEXTS = new Set<string>(Object.values(QUEUED));
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const mmss = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
@@ -73,7 +75,15 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   // Keep today's record on the device; offline, before the database answers, show that copy
   // (nothing cached: show Clock In — the queue and the server handle a duplicate).
   useEffect(() => { if (!liveRec.loading) saveToday(uid, today, liveRec.rec); }, [uid, today, liveRec.loading, liveRec.rec]);
-  const offlineStart = liveRec.loading && connection === 'offline';
+  // An open app whose connection goes silent still counts as online for minutes: stop waiting after 3 s.
+  const [noAnswer, setNoAnswer] = useState(false);
+  useEffect(() => {
+    setNoAnswer(false);
+    if (!liveRec.loading) return;
+    const t = setTimeout(() => setNoAnswer(true), RECORD_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [uid, today, liveRec.loading]);
+  const offlineStart = liveRec.loading && (connection === 'offline' || noAnswer);
   const rec = offlineStart ? readToday(uid, today)?.rec ?? null : liveRec.rec;
   const loading = liveRec.loading && !offlineStart;
   const earlyOut = useMyEarlyOut(uid, today);

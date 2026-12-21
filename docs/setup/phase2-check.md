@@ -108,3 +108,18 @@ Same setup as above: test project `aced-attendance-test` only, functions on :888
 Bundle after the wave: entry 118.1 kB (budget 346 kB), firebase chunk 316 kB (was 349 kB, the popup/redirect resolver is gone), initial JS 598.9 kB minified. `check:bundle` now also fails if any file the entry loads (its imports, CSS, logo) is missing from the precache: 5/5 precached.
 
 The 3 s target stays a release gate on a real mid-range Android phone over 4G (owner decision); the numbers above are a guide.
+
+## Weak-signal re-check (21 Dec 2026, after 68d662e)
+
+Test project only, local servers only. A local relay froze or delayed all traffic while `navigator.onLine` stayed true. Chrome at 360×740; geolocation stubbed; "tomorrow" made by shifting the page's clock.
+
+| Check | Result | Note |
+|---|---|---|
+| `scripts/e2e-phase1.mts` | PASS | 32/32, run before the ClockCard change below (which touches no server code) |
+| Reopen with signal bars but no data | PASS | Clock In showed 5.7 s after the reload command (3 s wait plus start-up and tool time) |
+| Clock-in on a frozen connection | PASS | Saved after 12.0 s; sent about 4 s after data returned, without reopening; tap time kept, `stampedBy: device`, no `review` |
+| Clock-out whose reply is lost | PASS | Saved after 12.3 s, then counted as sent; no "You haven't clocked in today" |
+| Expired sign-in on a frozen connection | PASS | Saved after 12.1 s |
+| App left open into the next day, frozen | PASS after a fix | Yesterday's record was not carried over, but the card stayed on "Loading your day…" because the database had not noticed the dead connection. ClockCard now stops waiting after 3 s; Clock In then showed in about 2.5 s |
+
+Seen, not changed: at 360×740 the "saved" message is below the fold, under the offline banner. Phase 3 rebuilds this screen.
