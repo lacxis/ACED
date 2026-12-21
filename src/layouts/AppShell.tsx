@@ -22,10 +22,9 @@ export function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean):
   if (manages) items.push({ to: '/attendance', icon: IconUsers, label: 'Team' });
   items.push({ to: '/appraisals', icon: IconInbox, label: 'Appraisals' });
   if (manages || seesCompanyWide(roles)) {
-    items.push({ to: '/reports', icon: IconChart, label: 'Reports' }, { to: '/directory', icon: IconUsers, label: 'People' });
+    items.push({ to: '/reports', icon: IconChart, label: 'Reports' }, canConfigure(roles) ? { to: '/directory', icon: IconCog, label: 'Admin' } : { to: '/directory', icon: IconUsers, label: 'People' });
   }
   items.push({ to: '/notifications', icon: IconBell, label: 'Notifications' });
-  if (canConfigure(roles)) items.push({ to: '/settings', icon: IconCog, label: 'Settings' });
   return items;
 }
 

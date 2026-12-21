@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Employee, AttendanceRecord, AttendanceSettings, Announcement } from '@/types';
-import { DEFAULT_SETTINGS } from '@/domain/schedule';
+import { normalizeSettings } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { useAuth } from '@/context/AuthContext';
@@ -14,7 +14,7 @@ const LOADING: Resource<never> = { status: 'loading' };
 const staffL = () => sharedFor<Employee[]>('staff', (d, e) => api.subscribeStaff(d, e));
 const settingsL = () => sharedFor<AttendanceSettings>('settings', (d, e) =>
   api.subscribeSettings((s) => {
-    const settings = { ...DEFAULT_SETTINGS, ...(s ?? {}) };
+    const settings = normalizeSettings(s);
     saveSettings(settings); // the last good settings, for an offline start
     d(settings);
   }, e));

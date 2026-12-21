@@ -2,7 +2,7 @@ import type { AttendanceRecord } from '../src/types';
 import type { Position } from '../src/domain/geo';
 import { evaluateGeofence } from '../src/domain/geo';
 import { acceptOffline, type OfflineStamp } from '../src/domain/offline';
-import { isWorkingDay } from '../src/domain/schedule';
+import { isWorkingDay, rulesOn } from '../src/domain/schedule';
 import { businessDate, businessTime, hmToMinutes } from '../src/domain/time';
 import { clocksIn } from '../src/domain/permissions';
 import type { Store } from './lib/store';
@@ -118,7 +118,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     if (!rec?.clockIn) throw new ApiError('not_clocked_in');
     if (rec.clockOut) throw new ApiError('already_clocked_out');
     const st = await stamp(store, uid, inp, now);
-    if (hmToMinutes(st.time) < hmToMinutes(settings.workEnd)) {
+    if (hmToMinutes(st.time) < hmToMinutes(rulesOn(date, settings).workEnd)) {
       const eo = await store.get<{ status?: string }>(`earlyOut/${uid}/${date}`);
       if (eo?.status !== 'approved') throw new ApiError('early_out_needed');
     }

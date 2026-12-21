@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSettings, LeaveRequest } from '@/types';
-import { isWorkingDay } from './schedule';
+import { isWorkingDay, rulesOn } from './schedule';
 import { addDays } from './dates';
 
 /**
@@ -31,7 +31,7 @@ export function dayCell(rec: AttendanceRecord | null | undefined, date: string, 
   if (rec?.declared) return cell(rec.workLocation === 'client_site' ? 'C' : 'H');
   if (rec?.clockIn) {
     // Work done on a leave day still counts as work.
-    const late = rec.workLocation === 'office' && rec.clockIn > s.lateThreshold;
+    const late = rec.workLocation === 'office' && rec.clockIn > rulesOn(date, s).lateThreshold;
     if (!rec.clockOut && date < o.today) return cell('M', late);
     if (rec.workLocation === 'home') return cell('H');
     if (rec.workLocation === 'client_site') return cell('C');

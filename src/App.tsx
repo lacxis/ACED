@@ -22,8 +22,7 @@ import { startClockQueue } from '@/data/clockQueue';
 import { subscribeDbConnected } from '@/data/connection';
 import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
-const EmployeeDirectory = lazyRoute(() => import('@/features/admin/EmployeeDirectory').then((m) => ({ default: m.EmployeeDirectory })));
-const SettingsPage = lazyRoute(() => import('@/features/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AdminPage = lazyRoute(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 const ReportsPage = lazyRoute(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const NotificationsPage = lazyRoute(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const AppraisalsPage = lazyRoute(() => import('@/features/appraisal/AppraisalsPage').then((m) => ({ default: m.AppraisalsPage })));
@@ -72,13 +71,13 @@ function Shell() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/attendance" element={<TeamPage />} />
-        <Route path="/directory" element={<EmployeeDirectory />} />
+        <Route path="/directory" element={<AdminPage />} />
         <Route path="/overview" element={<OverviewPage />} />
         <Route path="/month" element={<MonthPage />} />
         <Route path="/leave" element={<LeavePage />} />
         <Route path="/appraisals" element={<AppraisalsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings" element={<Navigate to="/directory?tab=settings" replace />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

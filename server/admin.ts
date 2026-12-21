@@ -1,4 +1,4 @@
-import type { Appraisal, LeaveRequest } from '../src/types';
+import type { Appraisal, AttendanceSettings, LeaveRequest } from '../src/types';
 import { isWorkingDay } from '../src/domain/schedule';
 import { getAdminApp, type Store } from './lib/store';
 import type { Caller } from './lib/caller';
@@ -8,8 +8,8 @@ import { assertValidManager } from './lib/manager';
 import { loadSettings } from './lib/settings';
 
 export type AdminInput =
-  | { action: 'archive'; uid: string; archived: boolean }
-  | { action: 'deleteEmployee'; uid: string }
+  /** `newManagerUid` is needed when people report to them: who takes the team, or null for nobody. */
+  | { action: 'archive'; uid: string; archived: boolean; newManagerUid?: string | null }
   | { action: 'setManager'; uid: string; managerUid: string | null }
   | { action: 'setEntitlements'; uid: string; entitlements: Record<string, number> };
 
@@ -41,11 +41,45 @@ export const firebaseAdminAuth: AdminAuth = {
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+type People = Record<string, { reportingManager?: string; archived?: boolean } | null>;
+/** Nobody can report to someone below them. */
+function assertNoLoop(people: People, uid: string, managerUid: string) {
+  const seen = new Set<string>();
+  for (let u: string | undefined = managerUid; u && !seen.has(u); u = people[u]?.reportingManager) {
+    if (u === uid) throw new ApiError('bad_request');
+    seen.add(u);
+  }
+}
+
+/** Everything that follows a person to a new line manager: open appraisals and the team-away index. */
+async function moveTo(store: Store, uid: string, old: string | null, m: string | null, settings: AttendanceSettings) {
+  const [appraisals, leaves] = await Promise.all([
+    store.get<Record<string, Appraisal>>(`appraisals/${uid}`),
+    store.get<Record<string, LeaveRequest>>(`leaves/${uid}`),
+  ]);
+  const updates: Record<string, unknown> = { [`usersPublic/${uid}/reportingManager`]: m };
+  // Open appraisals follow the new line manager (complete and HR-stage ones keep their history).
+  const moved: string[] = [];
+  for (const [id, a] of Object.entries(appraisals ?? {})) {
+    if (!a || !OPEN_FOR_MANAGER.includes(a.stage) || (a.lineManagerUid ?? null) === m) continue;
+    updates[`appraisals/${uid}/${id}/lineManagerUid`] = m;
+    moved.push(id);
+  }
+  // Live leave moves from the old manager's team-away index to the new one's.
+  for (const l of Object.values(leaves ?? {})) {
+    if (!l || !LIVE_LEAVE.includes(l.status) || typeof l.startDate !== 'string' || typeof l.endDate !== 'string') continue;
+    for (let d = l.startDate, n = 0; d <= l.endDate && n <= MAX_DAYS; d = addDays(d, 1), n++) {
+      if (old) updates[`teamAway/${old}/${d}/${uid}`] = null;
+      if (m && isWorkingDay(d, settings)) updates[`teamAway/${m}/${d}/${uid}`] = true;
+    }
+  }
+  return { updates, moved };
+}
+
 /**
  * Admin-only housekeeping that used to be written straight from the browser.
  * Archiving also disables the login and signs the person out; restoring re-enables it.
- * Deleting an employee removes their profile and roles (and any HR cover grant);
- * the Firebase login account is not touched (it never was).
+ * Nobody is ever deleted: their name and records stay. Archiving a line manager moves the whole team in the same write.
  */
 export async function admin(
   store: Store, caller: Caller, input: AdminInput, auth: AdminAuth = firebaseAdminAuth,
@@ -60,24 +94,29 @@ export async function admin(
     if (typeof archived !== 'boolean') throw new ApiError('bad_request');
     if (uid === caller.uid) throw new ApiError('bad_request');
     if (!(await store.get(`usersPublic/${uid}`))) throw new ApiError('not_found');
+    const updates: Record<string, unknown> = {};
+    const detail: Record<string, unknown> = { uid };
+    if (archived) {
+      const everyone = (await store.get<People>('usersPublic')) ?? {};
+      const team = Object.keys(everyone).filter((u) => everyone[u]?.reportingManager === uid && everyone[u]?.archived !== true);
+      if (team.length) {
+        const next = (input as { newManagerUid?: unknown }).newManagerUid;
+        if (next === undefined) throw new ApiError('team_needs_manager');
+        if (next !== null) { await assertValidManager(store, caller, next, uid); assertNoLoop(everyone, uid, next as string); }
+        const settings = await loadSettings(store);
+        for (const u of team) Object.assign(updates, (await moveTo(store, u, uid, next as string | null, settings)).updates);
+        Object.assign(detail, { team, managerUid: next });
+      }
+      updates[`roleGrants/${uid}`] = null; // HR cover ends with the job
+    }
     // Login first: if Auth fails nothing is written and the admin can simply retry.
     await auth.setDisabled(uid, archived);
     if (archived) await auth.revokeTokens(uid);
     await store.update({
+      ...updates,
       [`usersPublic/${uid}/archived`]: archived ? true : null,
-      ...auditUpdate(store, caller.uid, archived ? 'employee.archived' : 'employee.restored', { uid }),
-    });
-    return { ok: true };
-  }
-
-  if (a.action === 'deleteEmployee') {
-    if (uid === caller.uid) throw new ApiError('bad_request');
-    if (!(await store.get(`usersPublic/${uid}`))) throw new ApiError('not_found');
-    await store.update({
-      [`usersPublic/${uid}`]: null,
-      [`roles/${uid}`]: null,
-      [`roleGrants/${uid}`]: null,
-      ...auditUpdate(store, caller.uid, 'employee.deleted', { uid }),
+      [`usersPublic/${uid}/archivedAt`]: archived ? store.now().getTime() : null,
+      ...auditUpdate(store, caller.uid, archived ? 'employee.archived' : 'employee.restored', detail),
     });
     return { ok: true };
   }
@@ -90,31 +129,9 @@ export async function admin(
     if ((row.reportingManager ?? null) === m) return { ok: true }; // unchanged: the Directory re-sends it on every save
     if (m !== null) {
       await assertValidManager(store, caller, m, uid);
+      assertNoLoop((await store.get<People>('usersPublic')) ?? {}, uid, m);
     }
-    const old = row.reportingManager ?? null;
-    const [appraisals, leaves, settings] = await Promise.all([
-      store.get<Record<string, Appraisal>>(`appraisals/${uid}`),
-      store.get<Record<string, LeaveRequest>>(`leaves/${uid}`),
-      loadSettings(store),
-    ]);
-    const updates: Record<string, unknown> = { [`usersPublic/${uid}/reportingManager`]: m };
-    // Open appraisals follow the new line manager (complete and HR-stage ones keep their history).
-    const moved: string[] = [];
-    for (const [id, a] of Object.entries(appraisals ?? {})) {
-      if (!a || !OPEN_FOR_MANAGER.includes(a.stage) || (a.lineManagerUid ?? null) === m) continue;
-      updates[`appraisals/${uid}/${id}/lineManagerUid`] = m;
-      moved.push(id);
-    }
-    // Live leave moves from the old manager's team-away index to the new one's.
-    const away: Record<string, true | null> = {};
-    for (const l of Object.values(leaves ?? {})) {
-      if (!l || !LIVE_LEAVE.includes(l.status) || typeof l.startDate !== 'string' || typeof l.endDate !== 'string') continue;
-      for (let d = l.startDate, n = 0; d <= l.endDate && n <= MAX_DAYS; d = addDays(d, 1), n++) {
-        if (old) away[`teamAway/${old}/${d}/${uid}`] = null;
-        if (m && isWorkingDay(d, settings)) away[`teamAway/${m}/${d}/${uid}`] = true;
-      }
-    }
-    Object.assign(updates, away);
+    const { updates, moved } = await moveTo(store, uid, row.reportingManager ?? null, m, await loadSettings(store));
     Object.assign(updates, auditUpdate(store, caller.uid, 'employee.managerSet', {
       uid, managerUid: m, ...(moved.length ? { appraisalsMoved: moved } : {}),
     }));

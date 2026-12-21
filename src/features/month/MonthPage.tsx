@@ -1,3 +1,4 @@
+import { rulesOn } from '@/domain/schedule';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { CorrectionRequest, Employee } from '@/types';
@@ -94,7 +95,7 @@ function Month({ me }: { me: Employee }) {
                       meta={pending.has(d.date) ? 'Time fix asked for, with HR'
                         : d.kind === 'holiday' ? d.holiday
                         : d.rec?.clockIn ? `${at(d.rec.clockIn)} to ${d.rec.clockOut ? at(d.rec.clockOut) : d.date === today ? 'now' : 'no clock-out'}. ${PLACE[d.rec.workLocation]}` : undefined}
-                      trailing={<Chip {...(d.kind === 'today' && d.rec?.clockIn && d.rec.clockIn > settings.lateThreshold ? CHIP.late : CHIP[d.kind])} />}
+                      trailing={<Chip {...(d.kind === 'today' && d.rec?.clockIn && d.rec.clockIn > rulesOn(d.date, settings).lateThreshold ? CHIP.late : CHIP[d.kind])} />}
                       onClick={d.kind === 'holiday' || d.kind === 'leave' || d.kind === 'today' || pending.has(d.date) ? undefined : () => openFix(d)}
                     />
                   </li>

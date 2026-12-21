@@ -29,7 +29,6 @@ describe('admin', () => {
   it('only admin may call any action', async () => {
     for (const input of [
       { action: 'archive', uid: 'bob', archived: true },
-      { action: 'deleteEmployee', uid: 'bob' },
       { action: 'setEntitlements', uid: 'bob', entitlements: { annual: 5 } },
     ] as const) {
       const s = seed();
@@ -67,25 +66,57 @@ describe('admin', () => {
     await code(admin(seed(), ADMIN, { action: 'archive', uid: 'ghost', archived: true }, auth));
     expect(calls).toEqual([]);
   });
-  it('admin cannot archive or delete self', async () => {
+  it('admin cannot archive self', async () => {
     const s = seed();
     expect(await code(admin(s, ADMIN, { action: 'archive', uid: 'adm', archived: true }))).toBe('bad_request');
-    expect(await code(admin(s, ADMIN, { action: 'deleteEmployee', uid: 'adm' }))).toBe('bad_request');
     expect((s.dump() as any).usersPublic.adm).toBeTruthy();
   });
-  it('deleteEmployee removes profile, roles and cover; keeps history; audits', async () => {
+  it('there is no way to delete a person', async () => {
     const s = seed();
-    await admin(s, ADMIN, { action: 'deleteEmployee', uid: 'bob' });
-    const d = s.dump() as any;
-    expect(d.usersPublic.bob).toBeUndefined();
-    expect(d.roles.bob).toBeUndefined();
-    expect(d.roleGrants?.bob).toBeUndefined();
-    expect(d.leaves.bob.l1).toBeTruthy();
-    expect(audits(s)[0].action).toBe('employee.deleted');
+    expect(await code(admin(s, ADMIN, { action: 'deleteEmployee', uid: 'bob' } as any))).toBe('bad_request');
+    expect((s.dump() as any).usersPublic.bob).toBeTruthy();
+  });
+  it('archiving ends HR cover and keeps the date', async () => {
+    const s = seed();
+    await admin(s, ADMIN, { action: 'archive', uid: 'bob', archived: true }, fakeAuth().auth);
+    expect((s.dump() as any).roleGrants?.bob).toBeUndefined();
+    expect((s.dump() as any).usersPublic.bob.archivedAt).toBe(NOW.getTime());
+  });
+  describe('archiving a line manager', () => {
+    const team = () => memoryStore({
+      usersPublic: { adm: { firstName: 'A' }, boss: { firstName: 'S' }, mia: { firstName: 'M', reportingManager: 'boss' }, bob: { firstName: 'B', reportingManager: 'mia' }, tom: { firstName: 'T', reportingManager: 'mia' }, gone: { reportingManager: 'mia', archived: true }, sub: { reportingManager: 'bob' } },
+      appraisals: { bob: { q4: { stage: 'manager', lineManagerUid: 'mia' }, q3: { stage: 'complete', lineManagerUid: 'mia' } } },
+      leaves: { tom: { l1: { status: 'approved', startDate: '2026-12-28', endDate: '2026-12-28' } } },
+      teamAway: { mia: { '2026-12-28': { tom: true } } },
+    }, NOW);
+    const go = (s: ReturnType<typeof team>, x: object, f = fakeAuth()) => admin(s, ADMIN, { action: 'archive', uid: 'mia', archived: true, ...x } as any, f.auth);
+    it('needs an answer about the team before anything happens', async () => {
+      const s = team(); const f = fakeAuth();
+      expect(await code(go(s, {}, f))).toBe('team_needs_manager');
+      for (const m of ['mia', 'adm', 'bob', 'sub', 'gone', 'ghost']) expect(await code(go(s, { newManagerUid: m }, f))).toBe('bad_request');
+      expect(f.calls).toEqual([]);
+      expect((s.dump() as any).usersPublic.mia.archived).toBeUndefined();
+    });
+    it('moves the whole team in the same step, with their open appraisals and leave', async () => {
+      const s = team();
+      await go(s, { newManagerUid: 'boss' });
+      const d = s.dump() as any;
+      expect([d.usersPublic.bob.reportingManager, d.usersPublic.tom.reportingManager, d.usersPublic.gone.reportingManager, d.usersPublic.mia.archived]).toEqual(['boss', 'boss', 'mia', true]);
+      expect([d.appraisals.bob.q4.lineManagerUid, d.appraisals.bob.q3.lineManagerUid]).toEqual(['boss', 'mia']);
+      expect(d.teamAway).toEqual({ boss: { '2026-12-28': { tom: true } } });
+      expect(audits(s as any)[0].detail).toEqual({ uid: 'mia', team: ['bob', 'tom'], managerUid: 'boss' });
+    });
+    it('the team can also be left with nobody', async () => {
+      const s = team();
+      await go(s, { newManagerUid: null });
+      expect((s.dump() as any).usersPublic.bob.reportingManager).toBeUndefined();
+    });
+    it('nobody can report to someone below them', async () => {
+      expect(await code(admin(team(), ADMIN, { action: 'setManager', uid: 'mia', managerUid: 'sub' }))).toBe('bad_request');
+    });
   });
   it('unknown employee is not_found', async () => {
     expect(await code(admin(seed(), ADMIN, { action: 'archive', uid: 'ghost', archived: true }))).toBe('not_found');
-    expect(await code(admin(seed(), ADMIN, { action: 'deleteEmployee', uid: 'ghost' }))).toBe('not_found');
   });
   it('setEntitlements validates and replaces the map', async () => {
     const s = seed();

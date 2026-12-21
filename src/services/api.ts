@@ -11,7 +11,9 @@ export type ServerFn =
   | 'accept-invite'
   | 'roles'
   | 'admin'
-  | 'notify';
+  | 'notify'
+  | 'settings'
+  | 'admin-import';
 
 export class ServerError extends Error {
   code: ErrorCode | 'server' | 'offline';
@@ -123,6 +125,9 @@ const MESSAGES: Partial<Record<ErrorCode | 'offline', string>> = {
   forbidden: "You don't have permission to do that.",
   invite_invalid: "This invitation link isn't valid. Ask your admin for a new one.",
   invite_expired: 'This invitation has expired. Ask your admin for a new one.',
+  team_needs_manager: 'People still report to them. Choose who they report to next.',
+  already_invited: 'This person already has an invitation. You can send it again from Invited.',
+  already_member: 'This person already has an account.',
   rate_limited: 'Too many requests. Try again in a few minutes.',
   offline: 'No connection. Check your signal and try again.',
 };

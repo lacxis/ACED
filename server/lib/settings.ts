@@ -1,11 +1,10 @@
 import type { AttendanceSettings } from '../../src/types';
-import { DEFAULT_SETTINGS } from '../../src/domain/schedule';
+import { normalizeSettings } from '../../src/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '../../src/domain/leave';
 import type { Store } from './store';
 
 export async function loadSettings(store: Store): Promise<AttendanceSettings> {
-  const s = await store.get<AttendanceSettings>('settings/attendance');
-  return s ? { ...DEFAULT_SETTINGS, ...s } : DEFAULT_SETTINGS;
+  return normalizeSettings(await store.get<AttendanceSettings>('settings/attendance'));
 }
 
 export async function loadLeaveTypes(store: Store): Promise<LeaveType[]> {

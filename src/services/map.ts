@@ -4,7 +4,7 @@ import type { Employee, RoleSet, LeaveRequest, CorrectionRequest } from '@/types
 export interface PublicRow {
   firstName: string; lastName: string; email: string;
   phone?: string; department?: string; position?: string;
-  reportingManager?: string; status?: string; archived?: boolean;
+  reportingManager?: string; status?: string; archived?: boolean; archivedAt?: number;
   gender?: 'male' | 'female';
 }
 
@@ -21,6 +21,7 @@ export function toEmployee(uid: string, pub: PublicRow, roles: RoleSet): Employe
     roles: roles ?? {},
     reportingManager: pub.reportingManager,
     archived: pub.archived === true,
+    archivedAt: pub.archivedAt,
     gender: pub.gender,
   };
 }

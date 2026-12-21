@@ -7,7 +7,7 @@ import { useNowMinute } from '@/data/useNowMinute';
 import { addDays, fmtDay, fmtRange } from '@/domain/dates';
 import { clocksIn, managesPeople, myReports, seesCompanyWide } from '@/domain/permissions';
 import { isLive } from '@/domain/planner';
-import { isWorkingDay } from '@/domain/schedule';
+import { isWorkingDay, rulesOn } from '@/domain/schedule';
 import { availability, awayOn, presence, PRESENCE_LABEL, WORKING, type Presence } from '@/domain/team';
 import { hmToMinutes } from '@/domain/time';
 import { hm, hmAp } from '@/features/today/view';
@@ -55,7 +55,7 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
   const by = (...ks: Presence[]) => rows.filter((r) => ks.includes(r.st));
   const working = by(...WORKING); const missing = by('missing'); const remote = by('home', 'client'); const due = by('due');
   const names = and(missing.slice(0, 3).map((r) => r.p.firstName).concat(missing.length > 3 ? [`${missing.length - 3} more`] : []));
-  const lateLine = hmAp(hmToMinutes(settings.lateThreshold));
+  const lateLine = hmAp(hmToMinutes(rulesOn(today, settings).lateThreshold));
   const open = isWorkingDay(today, settings);
 
   return (

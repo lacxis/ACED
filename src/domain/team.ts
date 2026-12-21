@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSettings, LeaveRequest } from '@/types';
-import { isWorkingDay, scheduledLocation } from './schedule';
+import { isWorkingDay, scheduledLocation, rulesOn } from './schedule';
 import { hmToMinutes } from './time';
 import { addDays } from './dates';
 import { isLive } from './planner';
@@ -18,11 +18,11 @@ export function presence(rec: AttendanceRecord | null | undefined, date: string,
     if (rec.clockOut) return 'done';
     if (rec.workLocation === 'home') return 'home';
     if (rec.workLocation === 'client_site') return 'client';
-    return rec.clockIn > s.lateThreshold ? 'late' : 'in';
+    return rec.clockIn > rulesOn(date, s).lateThreshold ? 'late' : 'in';
   }
   if (!isWorkingDay(date, s)) return 'off';
   if (onLeave) return 'leave';
-  if (nowMin <= hmToMinutes(s.lateThreshold)) return 'due';
+  if (nowMin <= hmToMinutes(rulesOn(date, s).lateThreshold)) return 'due';
   return scheduledLocation(date, s) === 'home' ? 'unconfirmed' : 'missing';
 }
 

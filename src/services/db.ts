@@ -5,13 +5,15 @@ import {
 } from 'firebase/database';
 import { db } from '@/firebase/config';
 import type {
-  Employee, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
+  Employee, RoleGrants, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
   AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
 import type { PersonRecords } from '@/domain/register';
 import type { Position } from '@/domain/geo';
+import type { SettingsInput } from '../../server/settings';
+import type { ImportResultRow, PendingInvite } from '../../server/invite';
 import { callServer } from './api';
 
 /** One place that knows the RTDB tree, so paths never drift across the app. */
@@ -332,19 +334,23 @@ export async function revokeHrCover(uid: string): Promise<void> {
   await callServer('roles', { action: 'revokeCover', uid });
 }
 
-/** Archive (reversible) or restore an employee. Preserves ALL of their data. */
-export async function setArchived(uid: string, archived: boolean): Promise<void> {
-  await callServer('admin', { action: 'archive', uid, archived });
+/** Archive (reversible) or restore someone. Their records stay. `newManagerUid` says who takes their team (null: nobody). */
+export async function setArchived(uid: string, archived: boolean, newManagerUid?: string | null): Promise<void> {
+  await callServer('admin', { action: 'archive', uid, archived, ...(newManagerUid === undefined ? {} : { newManagerUid }) });
 }
 
-/**
- * Permanently remove an employee's profile + roles. Attendance history, leave,
- * corrections and appraisals are intentionally left in place (data preservation);
- * the login account itself must be removed from the Firebase console separately.
- */
-export async function deleteEmployee(uid: string): Promise<void> {
-  await callServer('admin', { action: 'deleteEmployee', uid });
+export function subscribeRoleGrants(cb: (g: Record<string, RoleGrants>) => void): Unsub {
+  return onValue(ref(database, 'roleGrants'), (s) => cb(s.val() ?? {}), () => cb({}));
 }
+
+// ---------- Invitations (server only: the browser can't read them) ----------
+export type { PendingInvite, ImportResultRow as ImportResult } from '../../server/invite';
+export interface NewInvite { firstName: string; lastName: string; email: string; reportingManager?: string }
+export const createInvite = (i: NewInvite) => callServer<{ link?: string }>('invite', { ...i, roles: { employee: true } });
+export const listInvites = async () => (await callServer<{ invites: PendingInvite[] }>('invite', { action: 'list' })).invites;
+export const cancelInvite = (id: string) => callServer<unknown>('invite', { action: 'cancel', id });
+export const resendInvite = (id: string) => callServer<{ link?: string }>('invite', { action: 'resend', id });
+export const importPeople = async (rows: object[]) => (await callServer<{ results: ImportResultRow[] }>('admin-import', { rows })).results;
 
 // ---------- Settings ----------
 
@@ -352,17 +358,12 @@ export function subscribeSettings(cb: (s: AttendanceSettings | null) => void, on
   return onValue(ref(database, P.settingsAttendance()), (snap) => cb(snap.val()), (e) => onError?.(e));
 }
 
-export async function saveAttendanceSettings(s: AttendanceSettings): Promise<void> {
-  await set(ref(database, P.settingsAttendance()), s);
-}
+/** Every settings change goes through the server, which checks it and writes it to the activity log. */
+export const saveSettings = (input: SettingsInput) => callServer<unknown>('settings', input);
 
 export function subscribeLeaveTypes(cb: (t: LeaveType[] | null) => void, onError?: (e: unknown) => void): Unsub {
   return onValue(ref(database, 'settings/leaveTypes'), (snap) => cb(snap.val()), (e) => onError?.(e));
 }
-export async function saveLeaveTypes(list: LeaveType[]): Promise<void> {
-  await set(ref(database, 'settings/leaveTypes'), list);
-}
-
 /** Per-employee leave day allowances, by leave-type id. Overrides the global default. */
 export function subscribeLeaveEntitlements(uid: string, cb: (m: Record<string, number>) => void): Unsub {
   return onValue(ref(database, `leaveEntitlements/${uid}`), (s) => cb(s.val() ?? {}));
@@ -373,9 +374,9 @@ export async function saveLeaveEntitlements(uid: string, map: Record<string, num
 
 export interface AuditEntry { id: string; actor: string; action: string; at: number; detail?: Record<string, unknown>; }
 
-/** The most recent audit entries, newest first — admins only. */
-export function subscribeAudit(cb: (e: AuditEntry[]) => void, onError?: (e: Error) => void): Unsub {
-  const q = query(ref(database, P.audit()), orderByChild('at'), limitToLast(300));
+/** The most recent audit entries, newest first. Admins only. */
+export function subscribeAudit(limit: number, cb: (e: AuditEntry[]) => void, onError?: (e: Error) => void): Unsub {
+  const q = query(ref(database, P.audit()), orderByChild('at'), limitToLast(limit));
   return onValue(q, (s) => {
     const val: Record<string, Omit<AuditEntry, 'id'>> = s.val() ?? {};
     const list = Object.entries(val).map(([id, e]) => ({ ...e, id }));
@@ -384,11 +385,12 @@ export function subscribeAudit(cb: (e: AuditEntry[]) => void, onError?: (e: Erro
   }, (e) => onError?.(e));
 }
 
+export function subscribeAccessChecked(cb: (c: Record<string, number>) => void): Unsub {
+  return onValue(ref(database, 'settings/accessChecked'), (s) => cb(s.val() ?? {}), () => cb({}));
+}
+
 export function subscribeClients(cb: (c: string[] | null) => void): Unsub {
   return onValue(ref(database, 'settings/clients'), (snap) => cb(snap.val()));
-}
-export async function saveClients(list: string[]): Promise<void> {
-  await set(ref(database, 'settings/clients'), list);
 }
 
 // ---------- Announcements ----------

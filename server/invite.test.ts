@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { memoryStore } from './lib/store.memory';
 import { ApiError } from './lib/errors';
 import type { Caller } from './lib/caller';
-import { createInvite, acceptInvite, importInvites } from './invite';
+import { createInvite, acceptInvite, importInvites, invite } from './invite';
 
 const NOW = new Date('2026-12-21T09:00:00Z');
 const ADMIN: Caller = { uid: 'adm', roles: { employee: true, admin: true } as any, name: 'A Dmin' };
@@ -191,5 +191,41 @@ describe('invite', () => {
       await acceptInvite(s, fakeAuth(), { id, token, password: 'longenough1' });
       expect((s.dump() as any).usersPublic.uid1.reportingManager).toBe('mia');
     });
+  });
+});
+
+describe('managing invitations', () => {
+  it('lists the ones still open, without the secret, admin only', async () => {
+    const s = memoryStore({}, NOW);
+    const { id, link } = await createInvite(s, ADMIN, inp, opts);
+    const out = await invite(s, ADMIN, { action: 'list' }, opts);
+    expect(out).toEqual({ invites: [{ id, email: 'jane.doe@acedconsulting.com', firstName: 'Jane', lastName: 'Doe', expiresAt: NOW.getTime() + 7 * 86_400_000 }] });
+    expect(await code(invite(s, HR, { action: 'list' }, opts))).toBe('forbidden');
+    await acceptInvite(s, fakeAuth(), { ...parse(link), password: 'longenough' });
+    expect(await invite(s, ADMIN, { action: 'list' }, opts)).toEqual({ invites: [] });
+    expect(await code(invite(s, ADMIN, { action: 'resend', id }, opts))).toBe('not_found');
+  });
+  it('sending again makes a new link and stops the old one', async () => {
+    const s = memoryStore({}, NOW);
+    const first = await createInvite(s, ADMIN, inp, opts);
+    const again = (await invite(s, ADMIN, { action: 'resend', id: first.id }, opts)) as { link?: string };
+    expect(await code(acceptInvite(s, fakeAuth(), { ...parse(first.link), password: 'longenough' }))).toBe('invite_invalid');
+    expect(await acceptInvite(s, fakeAuth(), { ...parse(again.link), password: 'longenough' })).toEqual({ email: 'jane.doe@acedconsulting.com' });
+  });
+  it('a cancelled link no longer works', async () => {
+    const s = memoryStore({}, NOW);
+    const { id, link } = await createInvite(s, ADMIN, inp, opts);
+    await invite(s, ADMIN, { action: 'cancel', id }, opts);
+    expect(await code(acceptInvite(s, fakeAuth(), { ...parse(link), password: 'longenough' }))).toBe('invite_invalid');
+    expect(Object.values((s.dump() as any).audit).map((a: any) => a.action)).toContain('invite.cancelled');
+  });
+  it('one invitation per address, and none for people who already joined', async () => {
+    const s = memoryStore({ usersPublic: { x: { email: 'Ada@acedconsulting.com' } } }, NOW);
+    await createInvite(s, ADMIN, inp, opts);
+    expect(await code(createInvite(s, ADMIN, inp, opts))).toBe('already_invited');
+    expect(await code(createInvite(s, ADMIN, { ...inp, email: 'ada@acedconsulting.com' }, opts))).toBe('already_member');
+    const bob = { ...inp, email: 'bob@acedconsulting.com' };
+    const { results } = await importInvites(s, ADMIN, { rows: [bob, bob] }, opts);
+    expect(results.map((r) => r.error ?? 'ok')).toEqual(['ok', 'already_invited']);
   });
 });

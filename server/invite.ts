@@ -13,7 +13,7 @@ export type InviteInput = {
   reportingManager?: string; department?: string; position?: string; gender?: 'male' | 'female';
 };
 
-export interface InviteOpts { baseUrl?: string; domain?: string; send?: MailSender }
+export interface InviteOpts { baseUrl?: string; domain?: string; send?: MailSender; /** Read once for a whole import. */ taken?: Map<string, 'already_member' | 'already_invited'> }
 export interface InviteAuth { createUser(email: string, password: string, displayName: string): Promise<string> }
 
 interface InviteRow {
@@ -40,6 +40,9 @@ export async function createInvite(
   const lastName = clean(input?.lastName);
   if (!email || !firstName || !lastName || !/^[^@\s]+@[^@\s]+$/.test(email)) throw new ApiError('bad_request');
   if (!email.endsWith(`@${(opts.domain ?? domain()).toLowerCase()}`)) throw new ApiError('bad_request');
+
+  const reason = (opts.taken ?? await takenEmails(store)).get(email);
+  if (reason) throw new ApiError(reason);
 
   const roles: RoleSet = { employee: true };
   const given = (input.roles ?? {}) as Record<string, unknown>;
@@ -68,11 +71,61 @@ export async function createInvite(
     [`invites/${id}`]: row,
     ...auditUpdate(store, caller.uid, 'invite.created', { inviteId: id, email, roles, ...(row.reportingManager ? { reportingManager: row.reportingManager } : {}) }),
   });
+  opts.taken?.set(email, 'already_invited');
+  return sendLink(id, token, email, firstName, opts);
+}
+
+export interface PendingInvite { id: string; email: string; firstName: string; lastName: string; reportingManager?: string; expiresAt: number }
+export type InviteActionInput =
+  | (InviteInput & { action?: undefined })
+  | { action: 'list' }
+  | { action: 'cancel' | 'resend'; id: string };
+
+/** Everything the People page does with invitations. Admin only; the secret part of a link is never listed. */
+export async function invite(store: Store, caller: Caller, input: InviteActionInput, opts: InviteOpts = {}) {
+  if (!caller.roles.admin) throw new ApiError('forbidden');
+  if (!input?.action) return createInvite(store, caller, input as InviteInput, opts);
+  if (input.action === 'list') {
+    const all = (await store.get<Record<string, InviteRow>>('invites')) ?? {};
+    const invites: PendingInvite[] = Object.entries(all).filter(([, r]) => r?.tokenHash && !r.usedAt).map(([id, r]) => ({
+      id, email: r.emailLower, firstName: r.firstName, lastName: r.lastName, expiresAt: r.expiresAt, ...(r.reportingManager ? { reportingManager: r.reportingManager } : {}),
+    })).sort((a, b) => b.expiresAt - a.expiresAt);
+    return { invites };
+  }
+  if (input.action !== 'cancel' && input.action !== 'resend') throw new ApiError('bad_request');
+  if (!str(input.id) || !ID_RE.test(input.id)) throw new ApiError('bad_request');
+  const row = await store.get<InviteRow>(`invites/${input.id}`);
+  if (!row?.tokenHash || row.usedAt) throw new ApiError('not_found');
+  if (input.action === 'cancel') {
+    await store.update({ [`invites/${input.id}`]: null, ...auditUpdate(store, caller.uid, 'invite.cancelled', { inviteId: input.id, email: row.emailLower }) });
+    return { ok: true };
+  }
+  const token = randomBytes(32).toString('base64url');
+  await store.update({
+    [`invites/${input.id}/tokenHash`]: sha(token).toString('hex'), // the old link stops working
+    [`invites/${input.id}/expiresAt`]: store.now().getTime() + WEEK_MS,
+    ...auditUpdate(store, caller.uid, 'invite.resent', { inviteId: input.id, email: row.emailLower }),
+  });
+  return sendLink(input.id, token, row.emailLower, row.firstName, opts);
+}
+
+/** The link is a bearer secret: it comes back only when the email could not be sent, for the admin to pass on. */
+async function sendLink(id: string, token: string, email: string, firstName: string, opts: InviteOpts): Promise<{ id: string; link?: string; emailed: boolean }> {
   const link = `${(opts.baseUrl ?? siteUrl()).replace(/\/+$/, '')}/join?i=${id}&t=${token}`;
-  // The link is a bearer secret: hand it back only when the email could not be sent,
-  // as the admin's fallback. Once emailed, only the invitee holds it.
   const emailed = await sendTemplate(email, 'invite', { name: firstName, link }, { send: opts.send, domain: opts.domain });
   return emailed ? { id, emailed } : { id, link, emailed };
+}
+
+type Taken = Map<string, 'already_member' | 'already_invited'>;
+/** Addresses that can't be invited again: people who joined, and invitations not used yet. */
+async function takenEmails(store: Store): Promise<Taken> {
+  const [people, invites] = await Promise.all([
+    store.get<Record<string, { email?: string }>>('usersPublic'), store.get<Record<string, InviteRow>>('invites'),
+  ]);
+  const taken: Taken = new Map();
+  for (const i of Object.values(invites ?? {})) if (i?.tokenHash && !i.usedAt) taken.set(i.emailLower, 'already_invited');
+  for (const p of Object.values(people ?? {})) if (p?.email) taken.set(p.email.toLowerCase(), 'already_member');
+  return taken;
 }
 
 export async function acceptInvite(
@@ -135,10 +188,11 @@ export async function importInvites(
   const rows = input?.rows;
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > 200) throw new ApiError('bad_request');
   const results: ImportResultRow[] = [];
+  const shared = { ...opts, taken: await takenEmails(store) };
   for (const r of rows) {
     const email = clean((r as InviteInput)?.email, 254).toLowerCase();
     try {
-      const out = await createInvite(store, caller, { ...r, roles: { employee: true } }, opts);
+      const out = await createInvite(store, caller, { ...r, roles: { employee: true } }, shared);
       results.push({ email, ok: true, emailed: out.emailed, ...(out.link ? { link: out.link } : {}) });
     } catch (e) {
       results.push({ email, ok: false, error: e instanceof ApiError ? e.code : 'server' });

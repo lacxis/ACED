@@ -47,6 +47,10 @@ until the deploy says **Published**.
 
 ## 3. Immediately deploy the database rules
 
+These rules also stop the browser writing `settings`: the working week, holidays, clients,
+leave types and office check now go through the new `settings` function, so each change is
+checked and logged. An admin still on the old page can't save settings until they reload.
+
 **Why straight after step 2:** the new rules close the old "write from the browser"
 paths. The new site no longer uses those paths, but the old site did. If the rules went
 first, staff still on the old site could not clock in. If you wait long after step 2, the

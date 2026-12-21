@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSettings } from '@/types';
-import { holidayName, isHoliday, isWorkingDay, scheduledLocation } from './schedule';
+import { holidayName, isHoliday, isWorkingDay, scheduledLocation, rulesOn } from './schedule';
 import { hmToMinutes } from './time';
 import { addDays, addMonths } from './dates';
 import type { DayRecord } from './run';
@@ -24,7 +24,7 @@ export function monthDays(month: string, records: DayRecord[], leave: Set<string
       if (came(rec)) {
         if (rec.declared || !rec.clockIn) return rec.workLocation === 'client_site' ? 'client' : 'home';
         if (!rec.clockOut) return date === today ? 'today' : 'open';
-        return rec.clockIn > s.lateThreshold ? 'late' : 'on';
+        return rec.clockIn > rulesOn(date, s).lateThreshold ? 'late' : 'on';
       }
       if (isHoliday(date, s)) return 'holiday';
       if (!isWorkingDay(date, s)) return null;
@@ -49,7 +49,7 @@ export function monthFacts(days: MonthDay[], s: AttendanceSettings): MonthFacts 
   const worked = days.filter((d) => came(d.rec));
   const at = (loc: string) => worked.filter((d) => d.rec!.workLocation === loc).length;
   const timed = worked.filter((d) => d.rec!.clockIn && !d.rec!.declared).map((d) => ({ date: d.date, hm: d.rec!.clockIn as string, at: hmToMinutes(d.rec!.clockIn as string) }));
-  const late = timed.filter((t) => t.hm > s.lateThreshold).map((t) => t.date).reverse();
+  const late = timed.filter((t) => t.hm > rulesOn(t.date, s).lateThreshold).map((t) => t.date).reverse();
   const sorted = [...timed].sort((a, b) => a.at - b.at);
   return {
     worked: worked.length, office: at('office'), home: at('home'), client: at('client_site'),

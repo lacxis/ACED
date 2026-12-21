@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AttendanceSettings, Employee } from '@/types';
 import { businessDate, businessTime, hmToMinutes } from '@/domain/time';
-import { holidayName, isHoliday, isWorkingDay, scheduledLocation } from '@/domain/schedule';
+import { holidayName, isHoliday, isWorkingDay, scheduledLocation, rulesOn } from '@/domain/schedule';
 import { approvedLeaveDates, workingDates } from '@/domain/reports';
 import { onTimeRun, usualArrival } from '@/domain/run';
 import { useAuth } from '@/context/AuthContext';
@@ -52,6 +52,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const { show: toast } = useToast();
   const clock = useClock(me, today);
   const { settings, rec, queued, missed } = clock;
+  const rules = rulesOn(today, settings);
   const early = useMyEarlyOut(me.uid, today);
   const { leaves } = useMyLeaves(me.uid);
   const { history } = useHistory(me.uid);
@@ -70,7 +71,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const manager = staff.find((s) => s.uid === me.reportingManager && !s.archived)?.firstName ?? 'your line manager';
 
   const view = todayView({
-    nowMin, settings, rec, onLeave: leaveDays.has(today), working: isWorkingDay(today, settings), place,
+    nowMin, settings: rules, rec, onLeave: leaveDays.has(today), working: isWorkingDay(today, settings), place,
     holiday: isHoliday(today, settings) ? holidayName(today, settings) : undefined,
     queued: { in: queued.in === undefined ? undefined : minuteOf(queued.in), out: queued.out === undefined ? undefined : minuteOf(queued.out) },
     online: clock.online, early: early?.status, earlyNote: early?.note, manager, usual: usualArrival(history, today),
@@ -109,7 +110,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           {clock.loading ? <LoadingState label="Loading your day…" /> : (
             <>
               <ClockRing
-                nowMin={nowMin} start={hmToMinutes(settings.workStart)} end={hmToMinutes(settings.workEnd)} late={hmToMinutes(settings.lateThreshold)}
+                nowMin={nowMin} start={hmToMinutes(rules.workStart)} end={hmToMinutes(rules.workEnd)} late={hmToMinutes(rules.lateThreshold)}
                 fill={view.fill} kicker={view.kicker} value={view.value} hint={view.hint} busy={clock.busy}
                 onHold={action ? () => act(action) : undefined} onShort={() => setShort(true)}
               />
@@ -171,7 +172,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
       </div>
 
       <EarlySheet
-        open={sheet === 'early'} onClose={() => setSheet(null)} manager={manager} end={hmAp(hmToMinutes(settings.workEnd))} online={clock.online}
+        open={sheet === 'early'} onClose={() => setSheet(null)} manager={manager} end={hmAp(hmToMinutes(rules.workEnd))} online={clock.online}
         send={async (reason) => {
           await api.requestEarlyOut(me.uid, today, reason);
           notifyApprovers('earlyout', me.uid, today);

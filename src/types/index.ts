@@ -20,6 +20,8 @@ export interface Employee extends UserPublic {
   uid: string; roles: RoleSet; reportingManager?: string;
   /** Soft-deleted: hidden from active lists, blocked from using the app, data preserved. */
   archived?: boolean;
+  /** When they were archived (ms). Missing for people archived before this was kept. */
+  archivedAt?: number;
 }
 
 export interface ClientRef { clientId: string; projectRef?: string; siteLabel?: string; }
@@ -58,11 +60,19 @@ export interface LeaveRequest {
 
 export interface Holiday { date: string; name: string }
 
+/** The working week from a date on. Earlier days keep the rules they had. */
+export interface WeekVersion {
+  from: string;
+  workStart: string; workEnd: string; lateThreshold: string;
+  onsiteDays: number[]; wfhDays: number[]; workingDays: number[];
+}
 export interface AttendanceSettings {
   workStart: string; workEnd: string; lateThreshold: string;
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
   /** Public holidays — non-working days that don't count as absent or consume leave. */
   holidays?: Holiday[];
+  /** Later changes to the week, oldest first. The fields above are the rules before the first one: read them with `rulesOn`. */
+  versions?: WeekVersion[];
   /** Late days a month that don't end someone's on-time run. Default 2. */
   graceDays?: number;
   /** Share of a team that should be available each day, in percent. Below it the day is flagged. Default 75. */

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import type { PersonRecords } from '@/domain/register';
-import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut } from '@/types';
+import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut, RoleGrants } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
@@ -239,15 +239,27 @@ export function useLeaveEntitlements(uid: string): Record<string, number> {
   return map;
 }
 
-export function useAudit(enabled: boolean) {
+export function useRoleGrants(): Record<string, RoleGrants> {
+  const [g, setG] = useState<Record<string, RoleGrants>>({});
+  useEffect(() => api.subscribeRoleGrants(setG), []);
+  return g;
+}
+export function useAccessChecked(): Record<string, number> {
+  const [c, setC] = useState<Record<string, number>>({});
+  useEffect(() => api.subscribeAccessChecked(setC), []);
+  return c;
+}
+
+export function useAudit(enabled: boolean, limit = 1000) {
+  const [failed, setFailed] = useState(false);
   const [entries, setEntries] = useState<api.AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!enabled) { setEntries([]); setLoading(false); return; }
     setLoading(true);
-    return api.subscribeAudit((e) => { setEntries(e); setLoading(false); }, () => { setEntries([]); setLoading(false); });
-  }, [enabled]);
-  return { entries, loading };
+    return api.subscribeAudit(limit, (e) => { setEntries(e); setLoading(false); setFailed(false); }, () => { setEntries([]); setLoading(false); setFailed(true); });
+  }, [enabled, limit]);
+  return { entries, loading, failed };
 }
 
 export function useClients(): string[] {

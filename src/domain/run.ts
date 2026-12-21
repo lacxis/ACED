@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSettings } from '@/types';
-import { isOnsiteDay } from './schedule';
+import { isOnsiteDay, rulesOn } from './schedule';
 import { workingDates } from './reports';
 import { hmToMinutes, weekday } from './time';
 
@@ -37,7 +37,7 @@ export function onTimeRun(
       days.push({ date, kind: 'missed' });
       continue;
     }
-    if (rec.declared || !rec.clockIn || rec.clockIn <= settings.lateThreshold) { run += 1; days.push({ date, kind: 'on' }); continue; }
+    if (rec.declared || !rec.clockIn || rec.clockIn <= rulesOn(date, settings).lateThreshold) { run += 1; days.push({ date, kind: 'on' }); continue; }
     const month = date.slice(0, 7);
     if ((used[month] ?? 0) < grace) { used[month] = (used[month] ?? 0) + 1; run += 1; days.push({ date, kind: 'grace' }); continue; }
     run = 0;

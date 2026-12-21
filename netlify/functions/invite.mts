@@ -1,4 +1,4 @@
 import { handle } from '../../server/lib/handler';
-import { createInvite } from '../../server/invite';
+import { invite, type InviteActionInput } from '../../server/invite';
 
-export default handle((store, caller, input: Parameters<typeof createInvite>[2]) => createInvite(store, caller, input));
+export default handle((store, caller, input: InviteActionInput) => invite(store, caller, input));

@@ -240,10 +240,12 @@ describe('archived role holders lose their role powers', () => {
     await env.withSecurityRulesDisabled(async (ctx) => { await remove(ref(ctx.database(), 'usersPublic/hrOnly')); });
     await assertFails(get(ref(as('hrOnly'), 'leaveReasons/staff/l1')));
   });
-  it('archived admin cannot write settings or announcements, edit profiles or read audit', async () => {
-    await assertSucceeds(set(ref(as('adminOnly'), 'settings/attendance'), { start: '08:30' }));
+  it('nobody writes settings from the browser, admin included: the server checks and logs them', async () => {
+    for (const u of ['adminOnly', 'hrOnly', 'staff']) await assertFails(set(ref(as(u), 'settings/attendance'), { start: '08:30' }));
+    await assertSucceeds(get(ref(as('staff'), 'settings')));
+  });
+  it('archived admin cannot write announcements, edit profiles or read audit', async () => {
     await archive('adminOnly');
-    await assertFails(set(ref(as('adminOnly'), 'settings/attendance'), { start: '07:00' }));
     await assertFails(set(ref(as('adminOnly'), 'announcements/an9'), { title: 'x' }));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { department: 'X' }));
     await assertFails(get(ref(as('adminOnly'), 'audit')));
@@ -267,7 +269,7 @@ describe('usersPublic writes', () => {
     await assertFails(set(ref(as('staff'), 'roles/staff'), { admin: true }));
   });
   it('self cannot change email, status or archived, or create a profile', async () => {
-    for (const [k, v] of [['email', 'evil@x.com'], ['emailLower', 'evil@x.com'], ['status', 'inactive'], ['archived', true]] as const) {
+    for (const [k, v] of [['email', 'evil@x.com'], ['emailLower', 'evil@x.com'], ['status', 'inactive'], ['archived', true], ['archivedAt', 1]] as const) {
       await assertFails(set(ref(as('staff'), `usersPublic/staff/${k}`), v));
     }
     await assertFails(set(ref(as('noprofile'), 'usersPublic/noprofile'), prof()));
@@ -299,8 +301,7 @@ describe('usersPublic writes', () => {
 });
 
 describe('admin-managed config', () => {
-  it('settings and announcements: admin writes; leaveEntitlements has no browser writes', async () => {
-    await assertSucceeds(set(ref(as('adminOnly'), 'settings/attendance'), { start: '08:30' }));
+  it('announcements: admin writes; settings and leaveEntitlements have no browser writes', async () => {
     await assertSucceeds(set(ref(as('adminOnly'), 'announcements/an2'), { title: 'x' }));
     await assertFails(set(ref(as('adminOnly'), 'leaveEntitlements/staff'), { annual: 25 }));
     await assertFails(set(ref(as('staff'), 'settings/attendance'), { start: '10:00' }));

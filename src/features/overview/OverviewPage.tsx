@@ -9,7 +9,7 @@ import { addDays, fmtDay } from '@/domain/dates';
 import { clocksIn, isHR, isReadOnly, seesCompanyWide, seesPrivate } from '@/domain/permissions';
 import { isLive } from '@/domain/planner';
 import { attendancePct, groupTally, mondayOf, type PersonRecords, type Tally } from '@/domain/register';
-import { isWorkingDay } from '@/domain/schedule';
+import { isWorkingDay, rulesOn } from '@/domain/schedule';
 import { presence, WORKING, type Presence } from '@/domain/team';
 import { hmToMinutes, nowParts } from '@/domain/time';
 import { hmAp } from '@/features/today/view';
@@ -58,7 +58,7 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
   const arrivals = states.flatMap(({ p, st }): Arrival[] => {
     const at = WORKING.includes(st) ? arrivedAt(map[p.uid]) : null;
     const loc = map[p.uid]?.workLocation;
-    return at === null ? [] : [{ id: p.uid, name: p.firstName, at, kind: loc === 'home' ? 'home' : loc === 'client_site' ? 'client' : hmToMinutes(settings.lateThreshold) < at ? 'late' : 'in' }];
+    return at === null ? [] : [{ id: p.uid, name: p.firstName, at, kind: loc === 'home' ? 'home' : loc === 'client_site' ? 'client' : hmToMinutes(rulesOn(today, settings).lateThreshold) < at ? 'late' : 'in' }];
   });
   const open = isWorkingDay(today, settings);
   const ring = states.map((s) => FLOOR[s.st]).filter((k): k is FloorKind => !!k).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

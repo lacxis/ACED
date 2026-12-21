@@ -5,6 +5,7 @@ import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
+import { rulesOn } from '../src/domain/schedule';
 import { loadSettings } from './lib/settings';
 import { lineManagerOf } from './lib/manager';
 import { validDate } from './lib/dates';
@@ -45,7 +46,7 @@ async function request(store: Store, caller: Caller, inp: Extract<EarlyOutInput,
   if (!reason || reason.length > MAX_REASON) throw new ApiError('bad_request');
   const now = store.now();
   const settings = await loadSettings(store);
-  if (hmToMinutes(businessTime(now)) >= hmToMinutes(settings.workEnd)) throw new ApiError('bad_request');
+  if (hmToMinutes(businessTime(now)) >= hmToMinutes(rulesOn(businessDate(now), settings).workEnd)) throw new ApiError('bad_request');
   const date = businessDate(now);
   const path = `earlyOut/${caller.uid}/${date}`;
   const fresh: Stored = { status: 'pending', reason, requestedAt: now.toISOString() };

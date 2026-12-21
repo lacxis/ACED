@@ -5,7 +5,7 @@
     "usersPublic": {
       ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()",
       "$uid": {
-        ".write": "auth != null && data.exists() && newData.exists() && ((auth.uid === $uid && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('reportingManager').val() === data.child('reportingManager').val() && newData.child('archived').val() === data.child('archived').val()) || ((root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('archived').val() === data.child('archived').val() && newData.child('reportingManager').val() === data.child('reportingManager').val()))",
+        ".write": "auth != null && data.exists() && newData.exists() && ((auth.uid === $uid && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('reportingManager').val() === data.child('reportingManager').val() && newData.child('archived').val() === data.child('archived').val() && newData.child('archivedAt').val() === data.child('archivedAt').val()) || ((root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('archived').val() === data.child('archived').val() && newData.child('archivedAt').val() === data.child('archivedAt').val() && newData.child('reportingManager').val() === data.child('reportingManager').val()))",
         ".validate": "newData.hasChildren(['firstName','lastName','email'])",
         "firstName": {
           ".validate": "newData.isString() && newData.val().length <= 60"
@@ -36,6 +36,9 @@
         },
         "archived": {
           ".validate": "newData.isBoolean()"
+        },
+        "archivedAt": {
+          ".validate": "newData.isNumber()"
         },
         "gender": {
           ".validate": "newData.val() === 'male' || newData.val() === 'female'"
@@ -104,8 +107,7 @@
       }
     },
     "settings": {
-      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()",
-      ".write": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true)"
+      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()"
     },
     "announcements": {
       ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()",
@@ -126,6 +128,7 @@
       }
     },
     "audit": {
+      ".indexOn": ["at"],
       ".read": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true)"
     }
   }
