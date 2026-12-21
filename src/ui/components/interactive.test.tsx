@@ -196,6 +196,22 @@ describe('Calendar', () => {
     expect(screen.getByRole('button', { name: 'Friday 25 December 2026, holiday' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Monday 30 November 2026' })).toBeTruthy();
   });
+
+  it('marks are hidden shapes, one per kind, so the visible text is only the day number', () => {
+    const marks = { '2026-12-07': 'holiday', '2026-12-08': 'leave', '2026-12-09': 'away', '2026-12-10': 'pending' } as const;
+    render(<Calendar month="2026-12" marks={marks} />);
+    const shapes = new Set<string>();
+    for (const [date, mark] of Object.entries(marks)) {
+      const d = Number(date.slice(8));
+      const btn = screen.getByRole('button', { name: new RegExp(`^\\w+ ${d} December 2026, ${mark}$`) });
+      expect(btn.textContent).toBe(String(d)); // no marker letter
+      const svg = btn.querySelector('svg.ui-cal__mark');
+      expect(svg, mark).not.toBeNull();
+      expect(svg!.getAttribute('aria-hidden')).toBe('true');
+      shapes.add(svg!.innerHTML);
+    }
+    expect(shapes.size).toBe(4);
+  });
 });
 
 describe('CommandBar', () => {

@@ -11,7 +11,13 @@ export interface CalendarProps {
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const GLYPH: Record<CalendarMark, string> = { holiday: 'H', leave: 'L', away: 'A', pending: '?' };
+/** One distinct shape per mark (decoration only: the day's label names the mark). */
+const SHAPE: Record<CalendarMark, JSX.Element> = {
+  holiday: <path d="M4 0.5 7.5 4 4 7.5 0.5 4Z" />, // diamond
+  leave: <circle cx="4" cy="4" r="3.5" />, // filled dot
+  away: <path d="M4 0.5 7.5 7.5H0.5Z" />, // triangle
+  pending: <circle cx="4" cy="4" r="2.75" fill="none" stroke="currentColor" strokeWidth="1.5" />, // ring
+};
 const WEEK_HEAD = [1, 2, 3, 4, 5, 6, 0];
 
 function fullLabel(date: string, mark?: CalendarMark) {
@@ -68,7 +74,7 @@ export function Calendar({ month, marks = {}, onSelect }: CalendarProps) {
                     onKeyDown={(e) => onKey(e, c.date)} onFocus={() => setFocused(c.date)} onClick={() => onSelect?.(c.date)}
                   >
                     <span aria-hidden="true">{Number(c.date.slice(8))}</span>
-                    {mark && <span className="ui-cal__mark" aria-hidden="true">{GLYPH[mark]}</span>}
+                    {mark && <svg className="ui-cal__mark" viewBox="0 0 8 8" fill="currentColor" aria-hidden="true" focusable="false">{SHAPE[mark]}</svg>}
                   </button>
                 </div>
               );

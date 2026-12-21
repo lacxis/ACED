@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { contrastRatio } from './contrast';
+import { contrastRatio, flatten } from './contrast';
 import { themeForScheme } from './themes';
 
 const REF_PATH = 'C:\\Users\\hp\\projects-review\\design-concepts\\aced-v2\\style.css';
@@ -117,6 +117,22 @@ describe('theme tokens', () => {
       expect(contrastRatio(t['--accInk'], t['--acc']), `${name} accInk/acc`).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrastRatio(linen['--ink'], linen['--panel'])).toBeGreaterThanOrEqual(4.5);
+  });
+  it('out-of-month calendar days: plain --ink2 on the card passes AA in both themes', () => {
+    for (const [name, t] of [['aurora', aurora], ['linen', linen]] as const) {
+      const card = flatten(t['--panel'], t['--bg']); // the day has no background of its own
+      expect(contrastRatio(t['--ink2'], card), `${name} ink2/panel`).toBeGreaterThanOrEqual(4.5);
+    }
+    const cal = readFileSync(resolve(__dirname, 'components/Calendar.css'), 'utf8');
+    const out = /\.ui-cal__day--out\s*\{([^}]*)\}/.exec(cal)![1];
+    expect(out).not.toMatch(/opacity/);
+    expect(out).toMatch(/color:\s*var\(--ink2\)/);
+    expect(out).toMatch(/background:\s*(none|transparent)/);
+    expect(out).toMatch(/border-color:\s*transparent/);
+  });
+  it('flatten composites a translucent colour over its background', () => {
+    expect(flatten('rgba(255,255,255,.5)', '#000000')).toBe('#808080');
+    expect(flatten('#123456', '#ffffff')).toBe('#123456');
   });
   it('only the measured failure differs from the reference', () => {
     // The reference Linen accent really fails; the adjusted one is the lightest-change fix that passes.

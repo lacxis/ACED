@@ -19,3 +19,12 @@ export function contrastRatio(hexA: string, hexB: string): number {
   const b = luminance(hexB);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+
+/** The opaque hex colour seen when `color` (hex, or rgba()) is painted over the opaque hex `base`. */
+export function flatten(color: string, base: string): string {
+  const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(color.trim());
+  if (!m) return `#${channels(color).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  const alpha = m[4] === undefined ? 1 : Number(m[4]);
+  const under = channels(base);
+  return `#${[m[1], m[2], m[3]].map((v, i) => Math.round(Number(v) * alpha + under[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+}
