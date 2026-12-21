@@ -61,6 +61,13 @@ When you are ready to go live, follow `release.md` in this folder.
 
 1. In Netlify open the **Functions** tab for the site.
 2. Confirm that scheduled functions are listed as supported on your site's plan. If not, tell your developer.
+3. After the first deploy with phase 4, these four should be listed as scheduled. Each one is safe if it runs twice:
+   - `reminders`: every 15 minutes in working hours. Sends a reminder only in the 15 minutes before the late line, and an hour after work to anyone still clocked in.
+   - `digest`: Mondays at 7 am Lagos. The executives' email, numbers only.
+   - `team-week`: Fridays at 6 pm Lagos. Each line manager's own team.
+   - `expire-cover`: nightly. Tidies away HR cover that has ended.
+
+Without the web push key from step 4, nothing breaks: messages go by email instead, and the reminders switch says this browser can't show notifications.
 
 ## 6. Set up GitHub
 

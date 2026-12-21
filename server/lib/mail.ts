@@ -2,7 +2,7 @@ export interface MailMessage { from: string; to: string; subject: string; html: 
 /** Sends one message; throws on failure. Injected in tests so nothing touches the network. */
 export type MailSender = (msg: MailMessage) => Promise<void>;
 
-export type Template = 'invite' | 'request' | 'newLink' | 'decision' | 'nudge';
+export type Template = 'invite' | 'request' | 'newLink' | 'decision' | 'nudge' | 'digest';
 export interface MailOpts { send?: MailSender; domain?: string; baseUrl?: string }
 
 const ESC: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' };
@@ -52,7 +52,23 @@ function inviteHtml(v: Record<string, string>): string {
   </div>`;
 }
 
+/** A weekly summary: a heading, a short list of figures, an optional line for the reader, one button. */
+function digestHtml(v: Record<string, string>): string {
+  let rows: [string, string][] = [];
+  try { rows = JSON.parse(v.rows ?? '[]'); } catch { rows = []; }
+  return `
+  <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #d9dce6;border-radius:14px;padding:24px 22px">
+    <img src="${esc(new URL('/logo.png', v.link).href)}" alt="ACED" height="34" style="height:34px;width:auto;display:block;margin:0 0 16px">
+    <h1 style="margin:0 0 14px;font-size:21px;line-height:1.25;color:#0b1b4d">${esc(v.title)}</h1>
+    <table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 16px">${rows.map(([k, val]) => `<tr><td style="padding:9px 0;border-top:1px solid #e6e8ef;font-size:15px;color:#4a5066">${esc(k)}</td><td style="padding:9px 0;border-top:1px solid #e6e8ef;font-size:15px;font-weight:700;color:#1f2433;text-align:right">${esc(val)}</td></tr>`).join('')}</table>
+    ${v.note ? `<p style="margin:0 0 16px;font-size:15px;color:#1f2433"><b>${esc(v.note)}</b></p>` : ''}
+    <a href="${esc(v.link)}" style="display:inline-block;margin:0 0 16px;background:#b94c06;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 20px;border-radius:12px">${esc(v.cta)}</a>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#4a5066">${esc(v.foot)}</p>
+  </div>`;
+}
+
 export function render(template: Template, vars: Record<string, string>): { subject: string; html: string } {
+  if (template === 'digest') return { subject: vars.subject, html: digestHtml(vars) };
   if (template === 'invite') return { subject: 'You’re invited to ACED Attendance', html: inviteHtml(vars) };
   if (template === 'decision') return { subject: vars.title, html: shell(vars.title, vars.detail ?? '', '', vars.link, 'Open ACED', 'If the button does not work, open:') };
   if (template === 'nudge') return { subject: 'You’re not clocked in yet', html: shell(`Morning${vars.name ? `, ${vars.name}` : ''}. You’re not clocked in yet`, vars.body ?? '', '', vars.link, 'Open ACED', 'If the button does not work, open:') };

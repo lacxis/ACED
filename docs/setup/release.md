@@ -29,6 +29,7 @@ In Netlify open **Site configuration → Environment variables** and check, for 
 
 - `FIREBASE_SERVICE_ACCOUNT`: the production key file, pasted as one line.
 - `FIREBASE_DB_URL`: the production database address.
+- `VITE_FB_VAPID_KEY`: the production web push key (environments.md, step 4). Without it, phones get email instead of notifications.
 - `RESEND_API_KEY`, `MAIL_FROM`, `ALLOWED_EMAIL_DOMAIN`: set up on the company domain first, see `sending-email.md`. Without it invitations do not reach staff.
 
 And for **Deploy previews** and **Branch deploys**: the **test** project's
