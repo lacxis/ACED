@@ -210,6 +210,10 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 - **Settings, holidays, leave types and clients**, as today, in the new look. Whether a leave type is one step (`singleStage`) is read from the leave type on the server, never from the request.
 - **Roles screen**, including temporary HR cover with an end date.
 - **Audit log** viewer.
+- **Owner decisions (21 Dec 2026, admin mockup approved):**
+  - Changes to the working week or late time start on a chosen date (tomorrow or later). Days before it keep the old rules, so past reports never change. Today `deriveStatus` judges every past day by the current settings; settings need dated versions.
+  - "Delete" is removed. People are archived only: sign-in is blocked, all records and the name are kept, and they can be restored.
+  - Archiving a manager asks who their team reports to next and moves the whole team in the same step.
 
 ### 6.5 Executive
 
