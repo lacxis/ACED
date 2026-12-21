@@ -21,11 +21,11 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
   );
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+export function ErrorState({ message, onRetry, actionLabel = 'Try again' }: { message: string; onRetry?: () => void; actionLabel?: string }) {
   return (
     <div className="ui-state ui-state--error" role="alert">
       <div className="ui-state__title">{message}</div>
-      {onRetry && <Button variant="ghost" onClick={onRetry}>Try again</Button>}
+      {onRetry && <Button variant="ghost" onClick={onRetry}>{actionLabel}</Button>}
     </div>
   );
 }

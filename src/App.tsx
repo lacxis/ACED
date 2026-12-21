@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -16,10 +16,12 @@ import { SettingsPage } from '@/features/admin/SettingsPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
-import { ToastProvider as UiToastProvider } from '@/ui/components';
+import { ToastProvider as UiToastProvider, ConnectionBanner } from '@/ui/components';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { lazyRoute } from '@/data/lazyRoute';
 import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
-const GalleryPage = lazy(() => import('@/features/gallery/GalleryPage'));
+const GalleryPage = lazyRoute(() => import('@/features/gallery/GalleryPage'));
 const SHOW_GALLERY = galleryEnabled({ dev: import.meta.env.DEV, context: __BUILD_CONTEXT__ });
 
 function Deactivated() {
@@ -40,7 +42,7 @@ function Deactivated() {
 function Shell() {
   const { user, status } = useAuth();
   if (window.location.pathname === '/join') return <JoinPage />;
-  if (SHOW_GALLERY && window.location.pathname === '/ui') return <Suspense fallback={null}><GalleryPage /></Suspense>;
+  if (SHOW_GALLERY && window.location.pathname === '/ui') return <ErrorBoundary><Suspense fallback={null}><GalleryPage /></Suspense></ErrorBoundary>;
   if (status === 'loading') {
     return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'var(--ink-2)' }}>Loading…</div>;
   }
@@ -49,6 +51,8 @@ function Shell() {
   if (user.archived) return <Deactivated />;
   return (
     <AppShell>
+      <ConnectionBanner />
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<EmployeeDashboard />} />
         <Route path="/attendance" element={<AttendancePage />} />
@@ -60,6 +64,7 @@ function Shell() {
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </ErrorBoundary>
     </AppShell>
   );
 }

@@ -12,3 +12,4 @@ export { SwipeCard, type SwipeCardProps } from './SwipeCard';
 export { Sheet, type SheetProps } from './Sheet';
 export { Calendar, type CalendarProps, type CalendarMark } from './Calendar';
 export { CommandBar, useCommandShortcut, type CommandBarProps, type CommandItem } from './CommandBar';
+export { ConnectionBanner } from './ConnectionBanner';
