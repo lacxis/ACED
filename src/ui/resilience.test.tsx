@@ -150,6 +150,71 @@ describe('chunk load recovery', () => {
   });
 });
 
+describe('chunk load offline and service worker updates', () => {
+  const chunkError = () => new TypeError('Failed to fetch dynamically imported module: /assets/x.js');
+
+  /** A fake service worker container with one waiting worker. */
+  function fakeSw() {
+    const target = new EventTarget();
+    const postMessage = vi.fn();
+    const sw = {
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      getRegistration: vi.fn(async () => ({ waiting: { postMessage } })),
+    };
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: sw });
+    return { postMessage, takeControl: () => target.dispatchEvent(new Event('controllerchange')) };
+  }
+  afterEach(() => { Reflect.deleteProperty(window.navigator, 'serviceWorker'); });
+
+  it('offline: no reload; a plain message and a Retry that loads the screen once back online', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    setOnLine(false);
+    const importer = vi.fn()
+      .mockRejectedValueOnce(chunkError())
+      .mockResolvedValueOnce({ default: () => <span>screen</span> });
+    const Lazy = lazyRoute(importer);
+    render(<ErrorBoundary><Suspense fallback={<span>loading</span>}><Lazy /></Suspense></ErrorBoundary>);
+    const alert = await screen.findByRole('alert');
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('aced-chunk-reload')).toBeNull();
+    expect(alert.textContent).toContain("This screen needs a connection the first time. Try again when you're back online.");
+    setOnLine(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('screen')).toBeTruthy();
+    expect(importer).toHaveBeenCalledTimes(2);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a chunk failure with a waiting worker applies it, then reloads once it takes control', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    const sw = fakeSw();
+    const Lazy = lazyRoute(() => Promise.reject(chunkError()));
+    render(<ErrorBoundary><Suspense fallback={<span>loading</span>}><Lazy /></Suspense></ErrorBoundary>);
+    await vi.waitFor(() => expect(sw.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }));
+    expect(reload).not.toHaveBeenCalled();
+    sw.takeControl();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("the boundary's Reload applies a waiting worker instead of a plain reload", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    const sw = fakeSw();
+    render(<ErrorBoundary><Boom /></ErrorBoundary>);
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(sw.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }));
+    expect(reload).not.toHaveBeenCalled();
+    sw.takeControl();
+    sw.takeControl();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('chunk error detection', () => {
   it('matches Chrome, Firefox and Safari messages', () => {
     expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: /a.js'))).toBe(true);

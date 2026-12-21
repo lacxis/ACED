@@ -12,3 +12,11 @@ export function shouldHandle(request: { url: string; method: string; mode: strin
   if (request.mode === 'navigate') return 'navigate';
   return 'precache';
 }
+
+/**
+ * Whether a response for an /assets/ URL may go into the runtime cache: only a real file. An error,
+ * or an HTML page served under an asset URL (an SPA fallback after a deploy), must never be cached.
+ */
+export function cacheableAsset(response: Pick<Response, 'ok' | 'headers'>): boolean {
+  return response.ok && !(response.headers.get('content-type') ?? '').toLowerCase().includes('text/html');
+}

@@ -88,7 +88,8 @@ export default function App() {
       <ToastProvider>
         <UiToastProvider>
           <AuthProvider>
-            <DataProvider><BrowserRouter><Shell /></BrowserRouter></DataProvider>
+            {/* Last line of defence: a crash outside a screen (shell, providers' consumers) still gets a Reload. */}
+            <DataProvider><BrowserRouter><ErrorBoundary><Shell /></ErrorBoundary></BrowserRouter></DataProvider>
           </AuthProvider>
         </UiToastProvider>
       </ToastProvider>

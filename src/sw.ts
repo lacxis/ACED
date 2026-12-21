@@ -3,7 +3,7 @@ import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from
 import { registerRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
-import { shouldHandle } from '@/data/swRoutes';
+import { shouldHandle, cacheableAsset } from '@/data/swRoutes';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -22,7 +22,10 @@ registerRoute(
   ({ request, url }) => shouldHandle(request) === 'precache' && url.origin === self.location.origin && url.pathname.startsWith('/assets/'),
   new CacheFirst({
     cacheName: 'aced-assets',
-    plugins: [new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 30 * 24 * 60 * 60 })],
+    plugins: [
+      { cacheWillUpdate: async ({ response }) => (cacheableAsset(response) ? response : null) },
+      new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 30 * 24 * 60 * 60 }),
+    ],
   }),
 );
 
