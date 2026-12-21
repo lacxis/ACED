@@ -138,7 +138,7 @@ async function flushNow(uid: string, send: Send): Promise<FlushResult> {
     } catch (err) {
       const code = err instanceof ServerError ? err.code : null;
       if (code === 'unauthenticated') break; // not this person's session right now: keep everything, untried
-      if (code && code !== 'offline') {
+      if (code && code !== 'offline' && code !== 'server') {
         // The server answered and refused: retrying will not help.
         await removeItem(item.id);
         result.failed.push({ item, message: messageFor(code) });
@@ -151,7 +151,7 @@ async function flushNow(uid: string, send: Send): Promise<FlushResult> {
       } else {
         await saveItem(tried);
       }
-      break; // no connection: stop, later items wait behind this one
+      break; // no connection or a server fault (5xx): stop, later items wait behind this one
     }
   }
   return result;

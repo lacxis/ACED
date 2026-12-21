@@ -92,6 +92,22 @@ describe('clock queue', () => {
     expect(await q.pendingClocks()).toEqual([]);
   });
 
+  it('server error keeps item and counts a try', async () => {
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    await q.enqueueClock('uA', 'out', {});
+    const send = vi.fn(async () => { throw new ServerError('server'); });
+    const r = await q.flushClockQueue('uA', send);
+    expect(r).toMatchObject({ sent: 0, failed: [] });
+    expect(send).toHaveBeenCalledTimes(1); // stopped: no hammering, the clock-out waits
+    const left = await q.pendingClocks();
+    expect(left.map((i) => [i.action, i.tries])).toEqual([['in', 1], ['out', 0]]);
+    for (let i = 0; i < 18; i++) await q.flushClockQueue('uA', send);
+    const last = await q.flushClockQueue('uA', send);
+    expect(last.failed).toHaveLength(1);
+    expect(last.failed[0].item.tries).toBe(20);
+    expect(last.failed[0].message).toBe('Something went wrong. Try again.');
+  });
+
   it('drops an item after 20 tries and reports it', async () => {
     await q.enqueueClock('uA', 'in', { location: 'office' });
     const send = vi.fn(async () => { throw new ServerError('offline'); });
