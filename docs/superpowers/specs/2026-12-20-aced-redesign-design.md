@@ -253,7 +253,7 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 5. Leave decisions go through `server/leave-decide`; whether leave is one step comes from settings.
 6. Time-fix decisions go through `server/correction-decide`.
 7. One data layer with shared listeners and loading, error and retry states. Add an error boundary. Offline and online status is shown in the app.
-8. Admin, reports, appraisal and settings screens load on demand. Target: the first load on a mid-range Android phone over 4G is interactive within 3 s, and the main bundle is under half of today's 692 kB.
+8. Admin, reports, appraisal and settings screens load on demand. Target: the first load on a mid-range Android phone over 4G is interactive within 3 s, and the main bundle is under half of today's 692 kB. **Owner decision (21 Dec 2026): the 3 s target is a release gate, timed on a real mid-range Android phone over real 4G using a preview link.** Simulated tests are a guide only. The "main bundle" is the app's own entry chunk; Firebase and React load as separate, cached files.
 9. Installable app: manifest, icons and a service worker for the app shell and the offline clock-in queue.
 10. Continuous integration on GitHub: type check, unit tests, database-rules tests with the Firebase emulator, and a build.
 11. Preview deploys use a separate Firebase test project, never production.
