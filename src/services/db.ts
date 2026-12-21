@@ -117,6 +117,11 @@ export async function clockOut(uid: string, date: string, time: string): Promise
   await callServer('clock', { action: 'out' });
 }
 
+/** Tell the server this device is online now; the server records the sync itself (judges later offline clock-ins). */
+export async function syncClock(deviceId: string): Promise<{ serverTime: number }> {
+  return callServer<{ serverTime: number }>('clock', { action: 'sync', deviceId, deviceTime: Date.now() });
+}
+
 /** One-tap "I'm working from home" — present for the day, no timed clock. */
 export async function confirmWfh(uid: string, date: string): Promise<void> {
   void uid; void date;

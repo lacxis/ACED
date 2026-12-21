@@ -109,6 +109,15 @@ describe('browser writes are closed', () => {
   });
 });
 
+describe('clockSync is server-only', () => {
+  it('owner cannot read or write their own clockSync', async () => {
+    await assertFails(get(ref(as('staff'), 'clockSync/staff/dev1')));
+    await assertFails(get(ref(as('staff'), 'clockSync/staff')));
+    await assertFails(set(ref(as('staff'), 'clockSync/staff/dev1'), { lastAt: Date.now(), offsetMs: 0 }));
+    await assertFails(set(ref(as('adminOnly'), 'clockSync/staff/dev1'), { lastAt: 1, offsetMs: 0 }));
+  });
+});
+
 describe('privacy reads', () => {
   it('admin-only cannot read leaveReasons', async () => {
     await assertFails(get(ref(as('adminOnly'), 'leaveReasons/staff/l1')));

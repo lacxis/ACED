@@ -81,20 +81,66 @@ describe('clock', () => {
   });
   it('offline in from 3 h ago keeps device time, stampedBy device', async () => {
     const now = new Date('2026-12-21T10:00:00Z'); // 11:00 Lagos
-    const s = mk({}, now);
     const t = now.getTime();
-    const r = await clock(s, U, { ...inIn, offline: { deviceTime: t - 3 * H, offsetMs: 0, lastSyncAt: t - 4 * H }, deviceId: 'dev1' });
+    const s = mk({ clockSync: { u1: { dev1: { lastAt: t - 4 * H, offsetMs: 0 } } } }, now);
+    const r = await clock(s, U, { ...inIn, offline: { deviceTime: t - 3 * H }, deviceId: 'dev1' });
     expect(r).toEqual({ date: '2026-12-21', time: '08:00', flagged: false });
     expect((await s.get<any>('records/u1/2026-12-21'))).toMatchObject({ clockIn: '08:00', stampedBy: 'device', deviceId: 'dev1' });
   });
   it('offline in from yesterday evening is stamped on arrival and flagged', async () => {
     const t = MON_0758.getTime();
-    const r = await clock(mk(), U, { ...inIn, offline: { deviceTime: t - 12 * H, offsetMs: 0, lastSyncAt: t - 13 * H } });
+    const sync = { clockSync: { u1: { dev1: { lastAt: t - 13 * H, offsetMs: 0 } } } };
+    const r = await clock(mk(sync), U, { ...inIn, offline: { deviceTime: t - 12 * H }, deviceId: 'dev1' });
     expect(r).toEqual({ date: '2026-12-21', time: '07:58', flagged: true });
-    const s = mk();
-    await clock(s, U, { ...inIn, offline: { deviceTime: t - 12 * H, offsetMs: 0, lastSyncAt: t - 13 * H } });
+    const s = mk(sync);
+    await clock(s, U, { ...inIn, offline: { deviceTime: t - 12 * H }, deviceId: 'dev1' });
     const rec = (await s.get<any>('records/u1/2026-12-21'));
     expect(rec).toMatchObject({ clockIn: '07:58', stampedBy: 'server', review: { reason: 'offline_unverified', at: t } });
+  });
+  it('sync records server time and offset', async () => {
+    const s = mk();
+    const t = MON_0758.getTime();
+    const r = await clock(s, U, { action: 'sync', deviceId: 'dev1', deviceTime: t - 5 * 60_000 });
+    expect(r).toEqual({ serverTime: t });
+    expect((s.dump() as any).clockSync.u1.dev1).toEqual({ lastAt: t, offsetMs: 5 * 60_000 });
+    expect((s.dump() as any).audit).toBeUndefined();
+  });
+  it('sync rejects bad deviceId and deviceTime', async () => {
+    const s = mk();
+    expect(await code(clock(s, U, { action: 'sync', deviceId: '', deviceTime: 1 }))).toBe('bad_request');
+    expect(await code(clock(s, U, { action: 'sync', deviceId: 'a/b', deviceTime: 1 }))).toBe('bad_request');
+    expect(await code(clock(s, U, { action: 'sync', deviceId: 'd', deviceTime: NaN }))).toBe('bad_request');
+    expect(await code(clock(s, U, { action: 'sync', deviceId: 'd', deviceTime: 9e15 }))).toBe('bad_request');
+  });
+  it('offline in uses server-recorded sync, ignores client lastSyncAt', async () => {
+    const now = new Date('2026-12-21T07:30:00Z'); // 08:30 Lagos
+    const t = now.getTime();
+    const s = mk({ clockSync: { u1: { dev1: { lastAt: t, offsetMs: 0 } } } }, now); // synced just now (07:30Z = 08:30)
+    const claim = Date.parse('2026-12-21T06:55:00Z'); // claims 07:55 Lagos
+    const r = await clock(s, U, { ...inIn, deviceId: 'dev1', offline: { deviceTime: claim, offsetMs: 0, lastSyncAt: Date.parse('2026-12-21T06:00:00Z') } } as any);
+    expect(r).toEqual({ date: '2026-12-21', time: '08:30', flagged: true });
+    expect((await s.get<any>('records/u1/2026-12-21'))).toMatchObject({ stampedBy: 'server', review: { reason: 'offline_unverified' } });
+  });
+  it('offline in with no sync record is flagged', async () => {
+    const t = MON_0758.getTime();
+    const r = await clock(mk(), U, { ...inIn, deviceId: 'dev1', offline: { deviceTime: t - H, offsetMs: 0, lastSyncAt: t - 2 * H } } as any);
+    expect(r).toEqual({ date: '2026-12-21', time: '07:58', flagged: true });
+  });
+  it('offline in after a real sync is accepted with the device-derived time', async () => {
+    const now = new Date('2026-12-21T07:30:00Z'); // 08:30 Lagos
+    const sync = Date.parse('2026-12-21T06:00:00Z'); // 07:00 Lagos
+    const s = mk({ clockSync: { u1: { dev1: { lastAt: sync, offsetMs: 0 } } } }, now);
+    const r = await clock(s, U, { ...inIn, deviceId: 'dev1', offline: { deviceTime: Date.parse('2026-12-21T06:55:00Z') } });
+    expect(r).toEqual({ date: '2026-12-21', time: '07:55', flagged: false });
+    expect((await s.get<any>('records/u1/2026-12-21'))).toMatchObject({ clockIn: '07:55', stampedBy: 'device' });
+  });
+  it('offline out uses server-recorded sync', async () => {
+    const now = new Date('2026-12-21T17:30:00Z'); // 18:30 Lagos
+    const t = now.getTime();
+    const s = mk({ records: { u1: { '2026-12-21': { clockIn: '08:00', clockOut: null } } } }, now);
+    expect((await clock(s, U, { action: 'out', offline: { deviceTime: t - H } })).flagged).toBe(true);
+    const s2 = mk({ records: { u1: { '2026-12-21': { clockIn: '08:00', clockOut: null } } }, clockSync: { u1: { d: { lastAt: t - 2 * H, offsetMs: 0 } } } }, now);
+    expect(await clock(s2, U, { action: 'out', deviceId: 'd', offline: { deviceTime: t - H } })).toMatchObject({ time: '17:30', flagged: false });
   });
   it('client declares only working days between today and today+30', async () => {
     const s = mk();

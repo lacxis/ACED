@@ -12,43 +12,66 @@ import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
 
 export type ClockInput =
-  | { action: 'in'; location: 'office'; position?: Position; offline?: OfflineStamp; deviceId?: string }
-  | { action: 'out'; offline?: OfflineStamp }
+  | { action: 'in'; location: 'office'; position?: Position; offline?: OfflineClaim; deviceId?: string }
+  | { action: 'out'; offline?: OfflineClaim; deviceId?: string }
+  | { action: 'sync'; deviceId: string; deviceTime: number }
   | { action: 'wfh' }
   | { action: 'client'; dates: string[]; clientId: string };
 
+/** What the phone claims offline. Only deviceTime is used; offsetMs/lastSyncAt are ignored (server records the sync). */
+export type OfflineClaim = { deviceTime: number; offsetMs?: number; lastSyncAt?: number };
+
 export type ClockResult = { date: string; time: string; flagged: boolean };
+export type SyncResult = { serverTime: number };
+
+const MAX_TIME = 8.64e15;
+const DEVICE_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-function validOffline(o: unknown): o is OfflineStamp {
-  const s = o as OfflineStamp;
-  return !!s && typeof s === 'object' && [s.deviceTime, s.offsetMs, s.lastSyncAt].every((n) => typeof n === 'number' && Number.isFinite(n));
-}
-
-/** Resolve the stamp: trusted device time if the offline rule accepts it, else server time (flagged). */
-function stamp(input: { offline?: OfflineStamp }, now: Date) {
+/** Resolve the stamp: trusted device time if the offline rule accepts it against the server-recorded sync, else server time (flagged). */
+async function stamp(store: Store, uid: string, input: { offline?: OfflineClaim; deviceId?: string }, now: Date) {
   const nowMs = now.getTime();
-  if (input.offline === undefined || input.offline === null) {
+  const o = input.offline;
+  if (o === undefined || o === null) {
     return { time: businessTime(now), by: 'server' as const, flagged: false };
   }
-  if (validOffline(input.offline)) {
-    const r = acceptOffline(input.offline, nowMs);
-    if (r.accept) return { time: businessTime(new Date(r.at)), by: 'device' as const, flagged: false };
+  const id = typeof input.deviceId === 'string' ? input.deviceId.slice(0, 100) : '';
+  if (typeof o === 'object' && typeof o.deviceTime === 'number' && Number.isFinite(o.deviceTime) && DEVICE_ID_RE.test(id)) {
+    const rec = await store.get<{ lastAt?: number; offsetMs?: number }>(`clockSync/${uid}/${id}`);
+    if (rec && typeof rec.lastAt === 'number' && typeof rec.offsetMs === 'number') {
+      const stampIn: OfflineStamp = { deviceTime: o.deviceTime, offsetMs: rec.offsetMs, lastSyncAt: rec.lastAt };
+      const r = acceptOffline(stampIn, nowMs);
+      if (r.accept) return { time: businessTime(new Date(r.at)), by: 'device' as const, flagged: false };
+    }
   }
   return { time: businessTime(now), by: 'server' as const, flagged: true };
 }
 
-export async function clock(store: Store, caller: Caller, input: ClockInput): Promise<ClockResult> {
+export async function clock(store: Store, caller: Caller, input: Extract<ClockInput, { action: 'sync' }>): Promise<SyncResult>;
+export async function clock(store: Store, caller: Caller, input: Exclude<ClockInput, { action: 'sync' }>): Promise<ClockResult>;
+export async function clock(store: Store, caller: Caller, input: ClockInput): Promise<ClockResult | SyncResult>;
+export async function clock(store: Store, caller: Caller, input: ClockInput): Promise<ClockResult | SyncResult> {
   if (!clocksIn(caller.roles)) throw new ApiError('forbidden');
   const now = store.now();
   const nowMs = now.getTime();
   const date = businessDate(now);
   const uid = caller.uid;
+  const a = input as { action?: string };
+
+  if (a.action === 'sync') {
+    const inp = input as Extract<ClockInput, { action: 'sync' }>;
+    if (typeof inp.deviceId !== 'string' || !DEVICE_ID_RE.test(inp.deviceId)) throw new ApiError('bad_request');
+    if (typeof inp.deviceTime !== 'number' || !Number.isFinite(inp.deviceTime) || Math.abs(inp.deviceTime) > MAX_TIME) {
+      throw new ApiError('bad_request');
+    }
+    await store.update({ [`clockSync/${uid}/${inp.deviceId}`]: { lastAt: nowMs, offsetMs: nowMs - inp.deviceTime } });
+    return { serverTime: nowMs };
+  }
+
   const settings = await loadSettings(store);
   const base = `records/${uid}/${date}`;
-  const a = input as { action?: string };
 
   if (a.action === 'in') {
     const inp = input as Extract<ClockInput, { action: 'in' }>;
@@ -60,7 +83,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
       if (!p || typeof p.lat !== 'number' || typeof p.lng !== 'number') throw new ApiError('location_required');
       if (!evaluateGeofence(p, gf).within) throw new ApiError('outside_geofence');
     }
-    const st = stamp(inp, now);
+    const st = await stamp(store, uid, inp, now);
     const deviceId = typeof inp.deviceId === 'string' && inp.deviceId ? inp.deviceId.slice(0, 100) : undefined;
     const full: AttendanceRecord = {
       clockIn: st.time, clockOut: null, workLocation: 'office', source: 'self',
@@ -78,7 +101,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     const inp = input as Extract<ClockInput, { action: 'out' }>;
     const rec = await store.get<AttendanceRecord>(base);
     if (!rec?.clockIn || rec.clockOut) throw new ApiError('not_clocked_in');
-    const st = stamp(inp, now);
+    const st = await stamp(store, uid, inp, now);
     if (hmToMinutes(st.time) < hmToMinutes(settings.workEnd)) {
       const eo = await store.get<{ status?: string }>(`earlyOut/${uid}/${date}`);
       if (eo?.status !== 'approved') throw new ApiError('early_out_needed');
