@@ -220,6 +220,45 @@ describe('former managers lose manager reads', () => {
   });
 });
 
+describe('archived role holders lose their role powers', () => {
+  const archive = (uid: string) => env.withSecurityRulesDisabled(async (ctx) => {
+    await set(ref(ctx.database(), `usersPublic/${uid}/archived`), true);
+  });
+  it('archived HR cannot read leaveReasons, corrections, earlyOut or appraisals', async () => {
+    await assertSucceeds(get(ref(as('hrOnly'), 'leaveReasons/staff/l1')));
+    await archive('hrOnly');
+    for (const p of ['leaveReasons/staff/l1', 'leaves', 'records/staff', 'corrections', 'earlyOut', 'appraisals', 'teamAway/mgr', 'leaveEntitlements/staff']) {
+      await assertFails(get(ref(as('hrOnly'), p)));
+    }
+  });
+  it('archived HR cover cannot read leaveReasons', async () => {
+    await archive('cover');
+    await assertFails(get(ref(as('cover'), 'leaveReasons/staff/l1')));
+    await assertFails(get(ref(as('cover'), 'appraisals/staff')));
+  });
+  it('deleted HR (no profile, roles left behind) cannot read leaveReasons', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await remove(ref(ctx.database(), 'usersPublic/hrOnly')); });
+    await assertFails(get(ref(as('hrOnly'), 'leaveReasons/staff/l1')));
+  });
+  it('archived admin cannot write settings or announcements, edit profiles or read audit', async () => {
+    await assertSucceeds(set(ref(as('adminOnly'), 'settings/attendance'), { start: '08:30' }));
+    await archive('adminOnly');
+    await assertFails(set(ref(as('adminOnly'), 'settings/attendance'), { start: '07:00' }));
+    await assertFails(set(ref(as('adminOnly'), 'announcements/an9'), { title: 'x' }));
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { department: 'X' }));
+    await assertFails(get(ref(as('adminOnly'), 'audit')));
+    await assertFails(get(ref(as('adminOnly'), 'leaves')));
+    await assertFails(get(ref(as('adminOnly'), 'records/staff')));
+  });
+  it('archived executive loses company-wide reads', async () => {
+    await assertSucceeds(get(ref(as('exec'), 'leaveReasons/staff/l1')));
+    await archive('exec');
+    for (const p of ['leaveReasons/staff/l1', 'leaves', 'records/staff', 'corrections', 'earlyOut', 'appraisals']) {
+      await assertFails(get(ref(as('exec'), p)));
+    }
+  });
+});
+
 describe('usersPublic writes', () => {
   it('self cannot change own reportingManager or roles', async () => {
     await assertFails(set(ref(as('staff'), 'usersPublic/staff/reportingManager'), 'staff'));
@@ -276,8 +315,24 @@ describe('admin-managed config', () => {
   it('notifs: self reads and marks read; others cannot', async () => {
     await assertSucceeds(get(ref(as('staff'), 'notifs/staff')));
     await assertSucceeds(update(ref(as('staff'), 'notifs/staff/n1'), { read: true }));
+    await assertSucceeds(set(ref(as('staff'), 'notifs/staff/n1/read'), false));
     await assertFails(get(ref(as('adminOnly'), 'notifs/staff')));
     await assertFails(set(ref(as('adminOnly'), 'notifs/staff/n1/read'), true));
+  });
+  it('notifs: only the read flag of an existing item, only with an active profile', async () => {
+    await assertFails(update(ref(as('staff'), 'notifs/staff/n1'), { read: 'yes' }));
+    await assertFails(update(ref(as('staff'), 'notifs/staff/n1'), { title: 'spoofed' }));
+    await assertFails(update(ref(as('staff'), 'notifs/staff/n1'), { read: true, extra: 1 }));
+    await assertFails(set(ref(as('staff'), 'notifs/staff/n2'), { read: false })); // cannot create items
+    await assertFails(set(ref(as('staff'), 'notifs/staff/n1'), null)); // cannot delete
+    await assertFails(set(ref(as('staff'), 'notifs/staff'), { n9: { read: true } }));
+    // an Auth account with no profile (old open sign-up) cannot write its own notifs at all
+    await env.withSecurityRulesDisabled(async (ctx) => { await set(ref(ctx.database(), 'notifs/noprofile/n1'), { read: false }); });
+    await assertFails(set(ref(env.authenticatedContext('noprofile').database(), 'notifs/noprofile/n1/read'), true));
+    await assertFails(set(ref(env.authenticatedContext('noprofile').database(), 'notifs/noprofile/x'), { read: true }));
+    // nor can an archived person
+    await env.withSecurityRulesDisabled(async (ctx) => { await set(ref(ctx.database(), 'usersPublic/staff/archived'), true); });
+    await assertFails(update(ref(as('staff'), 'notifs/staff/n1'), { read: true }));
   });
 });
 
