@@ -6,6 +6,7 @@ import { auditUpdate } from './lib/audit';
 export type AdminInput =
   | { action: 'archive'; uid: string; archived: boolean }
   | { action: 'deleteEmployee'; uid: string }
+  | { action: 'setManager'; uid: string; managerUid: string | null }
   | { action: 'setEntitlements'; uid: string; entitlements: Record<string, number> };
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -43,6 +44,25 @@ export async function admin(store: Store, caller: Caller, input: AdminInput): Pr
       [`roles/${uid}`]: null,
       [`roleGrants/${uid}`]: null,
       ...auditUpdate(store, caller.uid, 'employee.deleted', { uid }),
+    });
+    return { ok: true };
+  }
+
+  if (a.action === 'setManager') {
+    const m = (input as { managerUid?: unknown }).managerUid;
+    if (m !== null && (typeof m !== 'string' || !ID_RE.test(m))) throw new ApiError('bad_request');
+    const row = await store.get<{ reportingManager?: string }>(`usersPublic/${uid}`);
+    if (!row) throw new ApiError('not_found');
+    if ((row.reportingManager ?? null) === m) return { ok: true }; // unchanged: the Directory re-sends it on every save
+    if (m !== null) {
+      // Nobody may become their own manager, and an admin cannot make themselves anyone's manager.
+      if (m === uid || m === caller.uid) throw new ApiError('bad_request');
+      const mgr = await store.get<{ archived?: boolean }>(`usersPublic/${m}`);
+      if (!mgr || mgr.archived === true) throw new ApiError('bad_request');
+    }
+    await store.update({
+      [`usersPublic/${uid}/reportingManager`]: m,
+      ...auditUpdate(store, caller.uid, 'employee.managerSet', { uid, managerUid: m }),
     });
     return { ok: true };
   }

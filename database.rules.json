@@ -5,7 +5,7 @@
     "usersPublic": {
       ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()",
       "$uid": {
-        ".write": "auth != null && data.exists() && newData.exists() && ((auth.uid === $uid && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('reportingManager').val() === data.child('reportingManager').val() && newData.child('archived').val() === data.child('archived').val()) || (root.child('roles').child(auth.uid).child('admin').val() === true && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('archived').val() === data.child('archived').val()))",
+        ".write": "auth != null && data.exists() && newData.exists() && ((auth.uid === $uid && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('reportingManager').val() === data.child('reportingManager').val() && newData.child('archived').val() === data.child('archived').val()) || (root.child('roles').child(auth.uid).child('admin').val() === true && newData.child('email').val() === data.child('email').val() && newData.child('emailLower').val() === data.child('emailLower').val() && newData.child('status').val() === data.child('status').val() && newData.child('archived').val() === data.child('archived').val() && newData.child('reportingManager').val() === data.child('reportingManager').val()))",
         ".validate": "newData.hasChildren(['firstName','lastName','email'])",
         "firstName": {
           ".validate": "newData.isString() && newData.val().length <= 60"
@@ -53,46 +53,46 @@
     },
     "records": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
+        ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
       }
     },
     "leaves": {
       ".read": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
+        ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
       }
     },
     "leaveReasons": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
+        ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
       }
     },
     "teamAway": {
       "$mgr": {
-        ".read": "auth != null && (auth.uid === $mgr || root.child('usersPublic').child(auth.uid).child('reportingManager').val() === $mgr || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)))"
+        ".read": "auth != null && ((auth.uid === $mgr && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('usersPublic').child(auth.uid).child('reportingManager').val() === $mgr && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)))"
       }
     },
     "leaveEntitlements": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
+        ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || root.child('roles').child(auth.uid).child('admin').val() === true || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
       }
     },
     "corrections": {
       ".read": "auth != null && ((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
+        ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
       }
     },
     "earlyOut": {
       ".read": "auth != null && ((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
+        ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)"
       }
     },
     "appraisals": {
       ".read": "auth != null && ((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true)",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true || root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid)",
+        ".read": "auth != null && (auth.uid === $uid || (root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) || root.child('roles').child(auth.uid).child('executive').val() === true || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true))",
         "$id": {
           ".read": "auth != null && data.child('pmUid').val() === auth.uid"
         }

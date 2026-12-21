@@ -182,6 +182,35 @@ describe('privacy reads', () => {
   });
 });
 
+describe('former managers lose manager reads', () => {
+  const readsOf = async (who: string) => {
+    const db = as(who);
+    return [
+      get(ref(db, 'leaveReasons/staff/l1')), get(ref(db, 'leaves/staff')), get(ref(db, 'records/staff')),
+      get(ref(db, 'corrections/staff')), get(ref(db, 'earlyOut/staff')), get(ref(db, 'appraisals/staff')),
+      get(ref(db, 'leaveEntitlements/staff')),
+    ];
+  };
+  it('an active manager still reads all of these', async () => {
+    for (const p of await readsOf('mgr')) await assertSucceeds(p);
+  });
+  it('an archived ex-manager cannot read a former report', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await set(ref(ctx.database(), 'usersPublic/mgr/archived'), true); });
+    for (const p of await readsOf('mgr')) await assertFails(p);
+    await assertFails(get(ref(as('mgr'), 'teamAway/mgr')));
+  });
+  it('a deleted ex-manager cannot read a former report', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await remove(ref(ctx.database(), 'usersPublic/mgr')); });
+    for (const p of await readsOf('mgr')) await assertFails(p);
+    await assertFails(get(ref(as('mgr'), 'teamAway/mgr')));
+  });
+  it('an archived or deleted manager no longer lets members read teamAway', async () => {
+    await assertSucceeds(get(ref(as('mate'), 'teamAway/mgr')));
+    await env.withSecurityRulesDisabled(async (ctx) => { await set(ref(ctx.database(), 'usersPublic/mate/archived'), true); });
+    await assertFails(get(ref(as('mate'), 'teamAway/mgr')));
+  });
+});
+
 describe('usersPublic writes', () => {
   it('self cannot change own reportingManager or roles', async () => {
     await assertFails(set(ref(as('staff'), 'usersPublic/staff/reportingManager'), 'staff'));
@@ -204,11 +233,15 @@ describe('usersPublic writes', () => {
   });
   it('admin can save what the Directory writes, but not email, emailLower or status', async () => {
     await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), {
-      firstName: 'A', lastName: 'B', email: 'a@x.com', phone: '', department: 'X', position: 'Y', gender: null, reportingManager: null,
+      firstName: 'A', lastName: 'B', email: 'a@x.com', phone: '', department: 'X', position: 'Y', gender: null,
     }));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { archived: true })); // server 'admin' function owns this
     await assertFails(remove(ref(as('adminOnly'), 'usersPublic/staff')));
-    await assertSucceeds(update(ref(as('adminOnly'), 'usersPublic/staff'), { reportingManager: 'other' }));
+    // reporting lines are a server action: an admin cannot make themselves anyone's manager
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { reportingManager: 'adminOnly' }));
+    await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { reportingManager: 'other' }));
+    await assertFails(set(ref(as('adminOnly'), 'usersPublic/staff/reportingManager'), null));
+    await assertFails(get(ref(as('adminOnly'), 'leaveReasons/staff/l1')));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { email: 'new@x.com' }));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { emailLower: 'new@x.com' }));
     await assertFails(update(ref(as('adminOnly'), 'usersPublic/staff'), { status: 'inactive' }));

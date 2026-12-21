@@ -300,9 +300,13 @@ export async function saveProfile(
 ): Promise<void> {
   // RTDB's update() rejects any `undefined` value, so strip those keys.
   // `null` is kept deliberately — it clears a field (e.g. removing a line manager).
+  // The reporting line is not a browser write: the server checks it and audits it.
   const clean: Record<string, string | null> = {};
-  for (const [k, v] of Object.entries(pub)) if (v !== undefined) clean[k] = v;
+  for (const [k, v] of Object.entries(pub)) if (v !== undefined && k !== 'reportingManager') clean[k] = v;
   await update(ref(database, P.userPublic(uid)), clean);
+  if (pub.reportingManager !== undefined) {
+    await callServer('admin', { action: 'setManager', uid, managerUid: pub.reportingManager });
+  }
 }
 
 export async function setRoles(uid: string, roles: RoleSet): Promise<void> {

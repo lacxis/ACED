@@ -9,7 +9,7 @@ const ADMIN: Caller = { uid: 'adm', roles: { employee: true, admin: true } as an
 const HR: Caller = { uid: 'hr1', roles: { employee: true, hr: true } as any, name: 'H' };
 const code = async (p: Promise<unknown>) => { try { await p; } catch (e) { return (e as ApiError).code; } return 'none'; };
 const seed = () => memoryStore({
-  usersPublic: { adm: { firstName: 'A' }, bob: { firstName: 'B' } },
+  usersPublic: { adm: { firstName: 'A' }, bob: { firstName: 'B' }, mia: { firstName: 'M' }, old: { firstName: 'O', archived: true } },
   roles: { adm: { employee: true, admin: true }, bob: { employee: true } },
   roleGrants: { bob: { hr: { until: NOW.getTime() + 1000 } } },
   leaveEntitlements: { bob: { annual: 20 } },
@@ -77,5 +77,32 @@ describe('admin', () => {
   it('rejects bad uid and unknown action', async () => {
     expect(await code(admin(seed(), ADMIN, { action: 'archive', uid: '../x', archived: true }))).toBe('bad_request');
     expect(await code(admin(seed(), ADMIN, { action: 'nope', uid: 'bob' } as any))).toBe('bad_request');
+  });
+  it('setManager: admin only, audited, sets and clears', async () => {
+    const s = seed();
+    expect(await code(admin(s, HR, { action: 'setManager', uid: 'bob', managerUid: 'mia' }))).toBe('forbidden');
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: 'mia' });
+    expect((s.dump() as any).usersPublic.bob.reportingManager).toBe('mia');
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: null });
+    expect((s.dump() as any).usersPublic.bob.reportingManager).toBeUndefined();
+    expect(audits(s).map((x) => x.action)).toEqual(['employee.managerSet', 'employee.managerSet']);
+  });
+  it('setManager refuses self-management, the admin as manager, unknown and archived managers', async () => {
+    const s = seed();
+    const set = (uid: string, m: unknown) => code(admin(s, ADMIN, { action: 'setManager', uid, managerUid: m as any }));
+    expect(await set('bob', 'bob')).toBe('bad_request');
+    expect(await set('bob', 'adm')).toBe('bad_request');
+    expect(await set('bob', 'ghost')).toBe('bad_request');
+    expect(await set('bob', 'old')).toBe('bad_request');
+    expect(await set('bob', '../x')).toBe('bad_request');
+    expect(await set('bob', 5)).toBe('bad_request');
+    expect(await set('ghost', 'mia')).toBe('not_found');
+    expect((s.dump() as any).usersPublic.bob.reportingManager).toBeUndefined();
+    expect(audits(s).length).toBe(0);
+  });
+  it('setManager with an unchanged manager is a quiet no-op (Directory re-sends it)', async () => {
+    const s = memoryStore({ usersPublic: { adm: { firstName: 'A' }, bob: { firstName: 'B', reportingManager: 'adm' } } }, NOW);
+    await admin(s, ADMIN, { action: 'setManager', uid: 'bob', managerUid: 'adm' });
+    expect(audits(s as any).length).toBe(0);
   });
 });
