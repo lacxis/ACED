@@ -1,4 +1,4 @@
 .ui-tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); }
 .ui-tab { min-height: 44px; min-width: 44px; padding: 0 var(--s4); border: 0; background: none; font: inherit; font-weight: 700; font-size: .84rem; color: var(--ink2); cursor: pointer; border-bottom: 2px solid transparent; transition: color var(--t-fast) var(--ease); }
-.ui-tab--on { color: var(--acc); border-bottom-color: var(--acc); }
+.ui-tab--on { color: var(--ink); border-bottom-color: var(--acc); }
 .ui-tab:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }

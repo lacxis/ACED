@@ -18,7 +18,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ show }}>
       {children}
-      <div className="ui-toast-region" aria-live="polite" aria-atomic="true">
+      <div className="ui-toast-region ui-new" aria-live="polite" aria-atomic="true">
         {toast && <div key={toast.id} className={`ui-toast ui-toast--${toast.tone}`}>{toast.msg}</div>}
       </div>
     </Ctx.Provider>

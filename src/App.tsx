@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -15,8 +16,9 @@ import { ReportsPage } from '@/features/reports/ReportsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
 import { ToastProvider as UiToastProvider } from '@/ui/components';
-import { GalleryPage, galleryEnabled } from '@/features/gallery/GalleryPage';
+import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
+const GalleryPage = lazy(() => import('@/features/gallery/GalleryPage'));
 const SHOW_GALLERY = galleryEnabled({ dev: import.meta.env.DEV, context: __BUILD_CONTEXT__ });
 
 function Deactivated() {
@@ -37,7 +39,7 @@ function Deactivated() {
 function Shell() {
   const { user, status } = useAuth();
   if (window.location.pathname === '/join') return <JoinPage />;
-  if (SHOW_GALLERY && window.location.pathname === '/ui') return <GalleryPage />;
+  if (SHOW_GALLERY && window.location.pathname === '/ui') return <Suspense fallback={null}><GalleryPage /></Suspense>;
   if (status === 'loading') {
     return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', color: 'var(--ink-2)' }}>Loading…</div>;
   }

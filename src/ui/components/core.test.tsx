@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { render, screen, within, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Button, Chip, Tabs, ErrorState, ToastProvider, useToast } from './index';
-import { galleryEnabled } from '@/features/gallery/GalleryPage';
+import { contrastRatio } from '../contrast';
+import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
 describe('core components', () => {
   afterEach(cleanup);
@@ -75,5 +76,28 @@ describe('core components', () => {
     expect(galleryEnabled({ dev: false, context: '' })).toBe(false);
     expect(galleryEnabled({ dev: false, context: 'deploy-preview' })).toBe(true);
     expect(galleryEnabled({ dev: true, context: '' })).toBe(true);
+  });
+
+  it('danger button and active tab pass AA in both themes', () => {
+    const btn = readFileSync('src/ui/components/Button.css', 'utf8');
+    const danger = /\.ui-btn--danger\s*\{\s*background:\s*(#[0-9a-f]{6});\s*color:\s*(#[0-9a-f]{3,6})/i.exec(btn);
+    expect(danger).not.toBeNull();
+    expect(contrastRatio(danger![1], danger![2])).toBeGreaterThanOrEqual(4.5);
+    const tabs = readFileSync('src/ui/components/Tabs.css', 'utf8');
+    expect(/\.ui-tab--on\s*\{\s*color:\s*var\(--ink\)/.test(tabs)).toBe(true);
+    const tokens = readFileSync('src/ui/tokens.css', 'utf8');
+    const ink = (t: string) => new RegExp(t + '[^}]*--ink:\\s*(#[0-9a-f]{6})', 'i').exec(tokens)![1];
+    const bg = (t: string) => new RegExp(t + '[^}]*--bg:\\s*(#[0-9a-f]{6})', 'i').exec(tokens)![1];
+    const panel = new RegExp('light"\\] \\.ui-new[^}]*--panel:\\s*(#[0-9a-f]{6})', 'i').exec(tokens)![1];
+    for (const t of ['dark"\\] \\.ui-new', 'light"\\] \\.ui-new']) {
+      expect(contrastRatio(ink(t), bg(t))).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio(ink('light"\\] \\.ui-new'), panel)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('tabs: first tab is tabbable when value matches none', () => {
+    render(<Tabs tabs={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} value="zzz" onChange={() => {}} />);
+    expect(screen.getByRole('tab', { name: 'A' }).getAttribute('tabindex')).toBe('0');
+    expect(screen.getByRole('tab', { name: 'B' }).getAttribute('tabindex')).toBe('-1');
   });
 });

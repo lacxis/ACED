@@ -6,6 +6,7 @@ export interface TabDef { id: string; label: string }
 /** WAI-ARIA APG tabs (automatic activation): arrows/Home/End move focus and select; roving tabindex. */
 export function Tabs({ tabs, value, onChange }: { tabs: TabDef[]; value: string; onChange: (id: string) => void }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const hasValue = tabs.some((t) => t.id === value);
   const go = (i: number) => {
     const t = tabs[(i + tabs.length) % tabs.length];
     onChange(t.id);
@@ -31,7 +32,7 @@ export function Tabs({ tabs, value, onChange }: { tabs: TabDef[]; value: string;
             type="button"
             id={`tab-${t.id}`}
             aria-selected={on}
-            tabIndex={on ? 0 : -1}
+            tabIndex={(hasValue ? on : i === 0) ? 0 : -1}
             className={`ui-tab${on ? ' ui-tab--on' : ''}`}
             onClick={() => onChange(t.id)}
             onKeyDown={(e) => onKey(e, i)}

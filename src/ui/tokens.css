@@ -45,6 +45,26 @@
   --shadow: none; --blur: none; --dispW: 500; --track: #e6dccb; --band: #cdbfa6;
 }
 
+/* Container-scoped themes: an element `.ui-new[data-theme=...]` carries that theme whatever the root theme is
+   (the gallery shows both side by side). The repeated class out-ranks the root-scoped rules above. */
+.ui-new.ui-new.ui-new[data-theme="dark"] {
+  --navy: #0b1b4d;
+  --bg: #050a1f; --bg2: #0a1435; --panel: rgba(255,255,255,.055); --panel2: rgba(255,255,255,.09);
+  --line: rgba(255,255,255,.12); --ink: #eef1ff; --ink2: #a9b2d6; --ink3: #6f79a3;
+  --acc: #ff8a2a; --accInk: #1a0d00; --r: 22px; --r2: 14px;
+  --fd: 'Unbounded', sans-serif; --fb: 'Manrope', sans-serif;
+  --shadow: 0 30px 80px -30px rgba(0,0,0,.8); --blur: blur(18px); --dispW: 600;
+  --track: rgba(255,255,255,.08); --band: rgba(255,255,255,.14);
+}
+.ui-new.ui-new.ui-new[data-theme="light"] {
+  --navy: #0b1b4d;
+  --bg: #f3ede2; --bg2: #ebe3d4; --panel: #fffaf2; --panel2: #f6efe2;
+  --line: #d8ccb7; --ink: #1f1a14; --ink2: #5d5446; --ink3: #8f8471;
+  --acc: #c4540a; --accInk: #fff; --r: 4px; --r2: 3px;
+  --fd: 'Fraunces', serif; --fb: 'Instrument Sans', sans-serif;
+  --shadow: none; --blur: none; --dispW: 500; --track: #e6dccb; --band: #cdbfa6;
+}
+
 /* Page background art, new screens only. */
 body.ui-new {
   font-family: var(--fb);

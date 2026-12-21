@@ -62,7 +62,14 @@ function expected(skin: 'aurora' | 'linen') {
   return e;
 }
 
+const auroraC = block(css, '\\.ui-new\\.ui-new\\.ui-new\\[data-theme="dark"\\]');
+const linenC = block(css, '\\.ui-new\\.ui-new\\.ui-new\\[data-theme="light"\\]');
+
 describe('theme tokens', () => {
+  it('container-scoped theme rules carry the same values as the root-scoped ones', () => {
+    expect(auroraC).toEqual(aurora);
+    expect(linenC).toEqual(linen);
+  });
   it('aurora tokens match reference', () => {
     const e = expected('aurora');
     for (const k of THEME_KEYS) expect(aurora[k], k).toBe(e[k]);
