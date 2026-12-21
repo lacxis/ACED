@@ -9,7 +9,7 @@ import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { getPosition, evaluateGeofence, type Position } from '@/domain/geo';
 import { ServerError } from '@/services/api';
-import { enqueueClock } from '@/data/clockQueue';
+import { QUEUED, hasPendingClock, queueClock, retryQueuedClock, subscribeClockQueue, type Outcome } from '@/data/clockQueue';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
 const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
@@ -29,10 +29,6 @@ function workingDaysInRange(from: string, to: string, s: AttendanceSettings): st
   }
   return out;
 }
-const QUEUED = {
-  in: "No signal. Your clock-in is saved and will be sent when you're back online.",
-  out: "No signal. Your clock-out is saved and will be sent when you're back online.",
-};
 const isOffline = (e: unknown) => e instanceof ServerError && e.code === 'offline';
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const mmss = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
@@ -85,6 +81,20 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  // Clocks saved on this device while offline: show that they're waiting, and a tap re-sends them.
+  const [queued, setQueued] = useState({ in: false, out: false });
+  useEffect(() => {
+    let live = true;
+    const refresh = () => {
+      void Promise.all([hasPendingClock(uid, 'in'), hasPendingClock(uid, 'out')])
+        .then(([i, o]) => { if (live) setQueued({ in: i, out: o }); });
+    };
+    refresh();
+    const unsub = subscribeClockQueue(refresh);
+    return () => { live = false; unsub(); };
+  }, [uid]);
+  const show = (o: Outcome) => (o.tone === 'error' ? setError(o.msg) : setOkMsg(o.msg));
+  const queuedMsg = queued.in ? QUEUED.in : queued.out ? QUEUED.out : '';
 
   const workingToday = isWorkingDay(today, settings);
   const holToday = isHoliday(today, settings) ? holidayName(today, settings) : undefined;
@@ -107,6 +117,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
     setBusy(true); setError(''); setOkMsg('');
     let position: Position | undefined;
     try {
+      if (await hasPendingClock(uid, 'in')) { show(await retryQueuedClock(uid, 'in')); return; }
       const gf = settings.geofence;
       if (gf?.enabled) {
         let pos;
@@ -125,16 +136,15 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
       await api.clockIn(uid, today, businessTime(), 'office', undefined, position);
     } catch (e) {
       if (!isOffline(e)) { setError('Could not clock in. Try again.'); return; }
-      try { await enqueueClock(uid, 'in', { location: 'office', ...(position ? { position } : {}) }); setOkMsg(QUEUED.in); }
-      catch { setError('Could not clock in. Try again.'); }
+      show(await queueClock(uid, 'in', { location: 'office', ...(position ? { position } : {}) }));
     } finally { setBusy(false); }
   }
   const doClockOut = () => wrap(async () => {
+    if (await hasPendingClock(uid, 'out')) { show(await retryQueuedClock(uid, 'out')); return; }
     try { await api.clockOut(uid, today, businessTime()); }
     catch (e) {
       if (!isOffline(e)) throw e;
-      await enqueueClock(uid, 'out', {});
-      setOkMsg(QUEUED.out);
+      show(await queueClock(uid, 'out', {}));
     }
   }, 'Could not clock out. Try again.');
   const doWfh = () => wrap(() => api.confirmWfh(uid, today), 'Could not confirm. Try again.');
@@ -245,7 +255,7 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
       {liveClock}
       {body}
       {error && <div style={{ marginTop: '.8rem', fontSize: '.76rem', color: '#ffd5c2', textAlign: 'center' }}>{error}</div>}
-      {okMsg && <div style={{ marginTop: '.8rem', fontSize: '.78rem', color: '#bff0c8', fontWeight: 700, textAlign: 'center' }}>{okMsg}</div>}
+      {(okMsg || (!error && queuedMsg)) && <div style={{ marginTop: '.8rem', fontSize: '.78rem', color: '#bff0c8', fontWeight: 700, textAlign: 'center' }}>{okMsg || queuedMsg}</div>}
     </div>
   );
 }

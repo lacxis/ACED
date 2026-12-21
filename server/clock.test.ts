@@ -118,6 +118,13 @@ describe('clock', () => {
     await clock(s, U, { action: 'sync', deviceId: 'd1', deviceTime: t });
     expect(Object.keys((s.dump() as any).clockSync.u1)).toHaveLength(5);
   });
+  it('device cap removes malformed entries first', async () => {
+    const t = MON_0758.getTime();
+    const five = { d1: { lastAt: t - H, offsetMs: 0 }, bad1: { offsetMs: 0 }, d3: { lastAt: t - 2 * H, offsetMs: 0 }, bad2: 'x', d5: { lastAt: t - 3 * H, offsetMs: 0 } };
+    const s = mk({ clockSync: { u1: five } });
+    await clock(s, U, { action: 'sync', deviceId: 'd6', deviceTime: t });
+    expect(Object.keys((s.dump() as any).clockSync.u1).sort()).toEqual(['bad2', 'd1', 'd3', 'd5', 'd6']);
+  });
   it('sync rejects bad deviceId and deviceTime', async () => {
     const s = mk();
     expect(await code(clock(s, U, { action: 'sync', deviceId: '', deviceTime: 1 }))).toBe('bad_request');

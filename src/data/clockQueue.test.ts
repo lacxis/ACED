@@ -84,11 +84,11 @@ describe('clock queue', () => {
 
   it('server refusal drops item and reports message', async () => {
     await q.enqueueClock('uA', 'in', { location: 'office' });
-    const send = vi.fn(async () => { throw new ServerError('already_clocked_in'); });
+    const send = vi.fn(async () => { throw new ServerError('not_working_day'); });
     const r = await q.flushClockQueue('uA', send);
     expect(r.sent).toBe(0);
     expect(r.failed).toHaveLength(1);
-    expect(r.failed[0].message).toBe("You're already clocked in.");
+    expect(r.failed[0].message).toBe("Today isn't a working day.");
     expect(await q.pendingClocks()).toEqual([]);
   });
 
@@ -142,7 +142,7 @@ describe('clock queue', () => {
     t += 9 * 60_000;
     await q.syncAndFlush('uA', opts);
     expect(sync).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem('aced-last-sync')).toBe(String(1_000_000_000_000));
+    expect(localStorage.getItem('aced-last-sync:uA')).toBe(String(1_000_000_000_000));
     t += 60_000;
     await q.syncAndFlush('uA', opts);
     expect(sync).toHaveBeenCalledTimes(2);
@@ -162,7 +162,7 @@ describe('clock queue', () => {
     const send = ok();
     const notify = vi.fn();
     const stop = q.startClockQueue('uA', { send, sync: vi.fn(async () => ({ serverTime: 0 })), notify });
-    await vi.waitFor(() => expect(localStorage.getItem('aced-last-sync')).not.toBeNull());
+    await vi.waitFor(() => expect(localStorage.getItem('aced-last-sync:uA')).not.toBeNull());
     await q.enqueueClock('uA', 'out', {});
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Your offline clock-out was sent.', 'info'));
@@ -171,6 +171,104 @@ describe('clock queue', () => {
     window.dispatchEvent(new Event('online'));
     await new Promise((r) => setTimeout(r, 30));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('a queued clock from an earlier day is dropped, not sent as today', async () => {
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2025-03-05T09:00:00Z'));
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    spy.mockReturnValue(Date.parse('2025-03-05T17:00:00Z'));
+    await q.enqueueClock('uA', 'out', {});
+    spy.mockRestore();
+    const send = ok();
+    const r = await q.flushClockQueue('uA', send);
+    expect(send).not.toHaveBeenCalled();
+    expect(r.failed.map((f) => f.message)).toEqual([
+      "Your offline clock-in from 5 Mar couldn't be sent because the day has ended. Ask your line manager for a time fix.",
+      "Your offline clock-out from 5 Mar couldn't be sent because the day has ended. Ask your line manager for a time fix.",
+    ]);
+    expect(await q.pendingClocks()).toEqual([]);
+  });
+
+  it('two tabs flushing at once send once (Web Locks)', async () => {
+    let tail: Promise<unknown> = Promise.resolve();
+    const locks = { request: (_name: string, fn: () => Promise<unknown>) => { const r = tail.then(fn); tail = r.catch(() => undefined); return r; } };
+    vi.stubGlobal('navigator', { locks });
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    vi.resetModules();
+    const tabA: QueueModule = await import('./clockQueue');
+    vi.resetModules();
+    const tabB: QueueModule = await import('./clockQueue');
+    const send = vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); return {}; });
+    const [a, b] = await Promise.all([tabA.flushClockQueue('uA', send), tabB.flushClockQueue('uA', send)]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(a.sent + b.sent).toBe(1);
+  });
+
+  it('already clocked in on a queued clock-in counts as sent', async () => {
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    const send = vi.fn(async () => { throw new ServerError('already_clocked_in'); });
+    const r = await q.flushClockQueue('uA', send);
+    expect(r).toEqual({ sent: 1, sentActions: ['in'], failed: [] });
+    expect(await q.pendingClocks()).toEqual([]);
+  });
+
+  it('rate limited keeps item and counts a try', async () => {
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    const r = await q.flushClockQueue('uA', vi.fn(async () => { throw new ServerError('rate_limited'); }));
+    expect(r.failed).toEqual([]);
+    expect((await q.pendingClocks()).map((i) => i.tries)).toEqual([1]);
+  });
+
+  it('one combined message per flush, failures first', () => {
+    const item = { id: 'x', uid: 'uA', action: 'in' as const, deviceTime: 0, body: {}, tries: 0 };
+    expect(q.describeFlush({ sent: 2, sentActions: ['in', 'out'], failed: [] })).toEqual({ msg: 'Your offline clock-in and clock-out were sent.', tone: 'info' });
+    expect(q.describeFlush({ sent: 1, sentActions: ['out'], failed: [] })).toEqual({ msg: 'Your offline clock-out was sent.', tone: 'info' });
+    expect(q.describeFlush({ sent: 1, sentActions: ['in'], failed: [{ item, message: 'Nope.' }] })).toEqual({ msg: 'Nope.', tone: 'error' });
+    expect(q.describeFlush({ sent: 0, sentActions: [], failed: [] })).toBeNull();
+  });
+
+  it('a tap while a clock is queued re-sends the queue instead of a fresh clock', async () => {
+    expect(await q.hasPendingClock('uA', 'in')).toBe(false);
+    expect(await q.queueClock('uA', 'in', { location: 'office' })).toEqual({ msg: "No signal. Your clock-in is saved and will be sent when you're back online.", tone: 'info' });
+    expect(await q.hasPendingClock('uA', 'in')).toBe(true);
+    expect(await q.hasPendingClock('uB', 'in')).toBe(false);
+    const still = await q.retryQueuedClock('uA', 'in', vi.fn(async () => { throw new ServerError('offline'); }));
+    expect(still).toEqual({ msg: "No signal. Your clock-in is saved and will be sent when you're back online.", tone: 'info' });
+    const send = ok();
+    expect(await q.retryQueuedClock('uA', 'in', send)).toEqual({ msg: 'Your offline clock-in was sent.', tone: 'info' });
+    expect((send.mock.calls[0] as unknown as [string, any])[1].offline.deviceTime).toBeLessThanOrEqual(Date.now());
+    expect(await q.hasPendingClock('uA', 'in')).toBe(false);
+  });
+
+  it('queue change listeners hear enqueue and flush', async () => {
+    const cb = vi.fn();
+    const unsub = q.subscribeClockQueue(cb);
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    expect(cb).toHaveBeenCalledTimes(1);
+    await q.flushClockQueue('uA', ok());
+    expect(cb).toHaveBeenCalledTimes(2);
+    unsub();
+  });
+
+  it('says so when the browser cannot save the clock', async () => {
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('no idb'); } });
+    vi.resetModules();
+    const noIdb: QueueModule = await import('./clockQueue');
+    expect(await noIdb.queueClock('uA', 'out', {})).toEqual({ msg: "No signal, and this browser can't save your clock-out. Try again when you're back online.", tone: 'error' });
+    expect(await noIdb.hasPendingClock('uA', 'out')).toBe(false);
+  });
+
+  it('coming back into view flushes', async () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+    vi.stubGlobal('document', doc);
+    const send = ok();
+    const stop = q.startClockQueue('uA', { send, sync: vi.fn(async () => ({ serverTime: 0 })), notify: vi.fn() });
+    await vi.waitFor(() => expect(localStorage.getItem('aced-last-sync:uA')).not.toBeNull());
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    stop();
   });
 
   it('device id is stable and valid', async () => {

@@ -73,7 +73,10 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     const known = (await store.get<Record<string, { lastAt?: unknown }>>(`clockSync/${uid}`)) ?? {};
     const others = Object.entries(known)
       .filter(([id]) => id !== inp.deviceId)
-      .sort(([, a], [, b]) => lastAtOf(a) - lastAtOf(b));
+      .sort(([ia, a], [ib, b]) => {
+        const x = lastAtOf(a), y = lastAtOf(b); // malformed entries sort first (oldest); ties by id
+        return x < y ? -1 : x > y ? 1 : ia < ib ? -1 : ia > ib ? 1 : 0;
+      });
     const updates: Record<string, unknown> = {
       [`clockSync/${uid}/${inp.deviceId}`]: { lastAt: nowMs, offsetMs: nowMs - inp.deviceTime },
     };

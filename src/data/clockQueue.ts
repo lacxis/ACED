@@ -30,13 +30,43 @@ type Send = (fn: ServerFn, body: unknown) => Promise<unknown>;
 const DB_NAME = 'aced';
 const STORE = 'clockQueue';
 const MAX_TRIES = 20;
-const LAST_SYNC_KEY = 'aced-last-sync';
+const lastSyncKey = (uid: string) => `aced-last-sync:${uid}`;
+const LOCK_NAME = 'aced-clock-queue';
 const SYNC_EVERY_MS = 10 * 60_000;
 
 const SENT: Record<QueuedClock['action'], string> = {
   in: 'Your offline clock-in was sent.',
   out: 'Your offline clock-out was sent.',
 };
+const SENT_BOTH = 'Your offline clock-in and clock-out were sent.';
+const WORD: Record<QueuedClock['action'], string> = { in: 'clock-in', out: 'clock-out' };
+
+/** Shown when a clock is saved for later. */
+export const QUEUED: Record<QueuedClock['action'], string> = {
+  in: "No signal. Your clock-in is saved and will be sent when you're back online.",
+  out: "No signal. Your clock-out is saved and will be sent when you're back online.",
+};
+/** Shown when there's no signal and the browser can't save (IndexedDB unavailable). */
+export const NOT_SAVED: Record<QueuedClock['action'], string> = {
+  in: "No signal, and this browser can't save your clock-in. Try again when you're back online.",
+  out: "No signal, and this browser can't save your clock-out. Try again when you're back online.",
+};
+/** Codes that mean "try again later", not "the server refused". */
+const TRANSIENT = new Set<string>(['offline', 'server', 'rate_limited']);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayLabel = (ymd: string) => `${Number(ymd.slice(8, 10))} ${MONTHS[Number(ymd.slice(5, 7)) - 1]}`;
+const dayEnded = (item: QueuedClock) =>
+  `Your offline ${WORD[item.action]} from ${dayLabel(businessDate(new Date(item.deviceTime)))} couldn't be sent because the day has ended. Ask your line manager for a time fix.`;
+
+export type Outcome = { msg: string; tone: 'info' | 'error' };
+
+const listeners = new Set<() => void>();
+/** Called whenever this tab adds to or flushes the queue. Returns the unsubscribe. */
+export function subscribeClockQueue(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+const changed = () => { for (const cb of listeners) cb(); };
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -106,7 +136,7 @@ export async function enqueueClock(uid: string, action: QueuedClock['action'], b
       store.add(item);
       set(item);
     };
-  });
+  }).finally(changed);
 }
 
 /** The real sender: refuses unless `uid` is the signed-in user at the moment of sending. */
@@ -115,30 +145,46 @@ const sendAs = (uid: string): Send => (fn, body) =>
 
 let flushChain: Promise<unknown> = Promise.resolve();
 
+/** Hold the cross-tab lock where the browser has one, so two open tabs never send the same item. */
+function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  return locks?.request ? (locks.request(LOCK_NAME, fn) as Promise<T>) : fn();
+}
+
 /**
  * Send `uid`'s queued clocks, oldest first (so a clock-out never goes before its clock-in).
- * Single flight: a flush that starts while another runs waits for it, then sees what is left.
- * Other users' items are never touched.
+ * Single flight: a flush that starts while another runs (in this tab, or in another tab where the
+ * browser has Web Locks) waits for it, then sees what is left. Other users' items are never touched.
  */
 export function flushClockQueue(uid: string, send: Send = sendAs(uid)): Promise<FlushResult> {
-  const run = flushChain.then(() => flushNow(uid, send));
+  const run = flushChain.then(() => withQueueLock(() => flushNow(uid, send))).finally(changed);
   flushChain = run.catch(() => undefined);
   return run;
 }
 
 async function flushNow(uid: string, send: Send): Promise<FlushResult> {
   const result: FlushResult = { sent: 0, sentActions: [], failed: [] };
+  const today = businessDate(new Date());
   const mine = (await pendingClocks()).filter((i) => i.uid === uid);
   for (const item of mine) {
+    if (businessDate(new Date(item.deviceTime)) !== today) {
+      // The server would stamp it as today's clock: never send a past day's tap.
+      await removeItem(item.id);
+      result.failed.push({ item, message: dayEnded(item) });
+      continue;
+    }
     try {
       await send('clock', item.body);
-      await removeItem(item.id);
-      result.sent += 1;
-      result.sentActions.push(item.action);
+      await delivered(item, result);
     } catch (err) {
       const code = err instanceof ServerError ? err.code : null;
       if (code === 'unauthenticated') break; // not this person's session right now: keep everything, untried
-      if (code && code !== 'offline' && code !== 'server') {
+      if (code === 'already_clocked_in' && item.action === 'in') {
+        // An earlier, interrupted send of this item already landed (or the person is clocked in): done.
+        await delivered(item, result);
+        continue;
+      }
+      if (code && !TRANSIENT.has(code)) {
         // The server answered and refused: retrying will not help.
         await removeItem(item.id);
         result.failed.push({ item, message: messageFor(code) });
@@ -151,10 +197,51 @@ async function flushNow(uid: string, send: Send): Promise<FlushResult> {
       } else {
         await saveItem(tried);
       }
-      break; // no connection or a server fault (5xx): stop, later items wait behind this one
+      break; // no connection, server fault or rate limit: stop, later items wait behind this one
     }
   }
   return result;
+}
+
+async function delivered(item: QueuedClock, result: FlushResult) {
+  await removeItem(item.id);
+  result.sent += 1;
+  result.sentActions.push(item.action);
+}
+
+/** One message for a flush: failures first, else what was sent; null when nothing happened. */
+export function describeFlush(r: FlushResult): Outcome | null {
+  if (r.failed.length) return { msg: [...new Set(r.failed.map((f) => f.message))].join(' '), tone: 'error' };
+  const acts = new Set(r.sentActions);
+  if (acts.has('in') && acts.has('out')) return { msg: SENT_BOTH, tone: 'info' };
+  if (acts.has('in')) return { msg: SENT.in, tone: 'info' };
+  if (acts.has('out')) return { msg: SENT.out, tone: 'info' };
+  return null;
+}
+
+/** Whether `uid` has a queued clock of this action on this device (false if storage is unavailable). */
+export async function hasPendingClock(uid: string, action: QueuedClock['action']): Promise<boolean> {
+  try { return (await pendingClocks()).some((i) => i.uid === uid && i.action === action); }
+  catch { return false; }
+}
+
+/** A tap while a clock of this action is queued: send the queue instead of a fresh clock (keeps the saved time). */
+export async function retryQueuedClock(uid: string, action: QueuedClock['action'], send?: Send): Promise<Outcome> {
+  const r = await flushClockQueue(uid, send);
+  const failed = r.failed.find((f) => f.item.action === action);
+  if (failed) return { msg: failed.message, tone: 'error' };
+  if (r.sentActions.includes(action)) return describeFlush({ ...r, failed: [] }) as Outcome;
+  return { msg: QUEUED[action], tone: 'info' };
+}
+
+/** No signal on a tap: save the clock for later and say so (or say it couldn't be saved). */
+export async function queueClock(uid: string, action: QueuedClock['action'], body: Record<string, unknown>): Promise<Outcome> {
+  try {
+    await enqueueClock(uid, action, body);
+    return { msg: QUEUED[action], tone: 'info' };
+  } catch {
+    return { msg: NOT_SAVED[action], tone: 'error' };
+  }
 }
 
 export type ClockQueueOptions = {
@@ -164,8 +251,8 @@ export type ClockQueueOptions = {
   now?: () => number;
 };
 
-function lastSync(): number {
-  try { return Number(localStorage.getItem(LAST_SYNC_KEY)) || 0; } catch { return 0; }
+function lastSync(uid: string): number {
+  try { return Number(localStorage.getItem(lastSyncKey(uid))) || 0; } catch { return 0; }
 }
 
 /**
@@ -176,24 +263,30 @@ function lastSync(): number {
  */
 export async function syncAndFlush(uid: string, opts: ClockQueueOptions): Promise<void> {
   const { notify, send = sendAs(uid), sync = syncClock, now = Date.now } = opts;
-  const r = await flushClockQueue(uid, send);
-  for (const a of r.sentActions) notify(SENT[a], 'info');
-  for (const f of r.failed) notify(f.message, 'error');
+  const outcome = describeFlush(await flushClockQueue(uid, send));
+  if (outcome) notify(outcome.msg, outcome.tone);
 
   if ((await pendingClocks()).some((i) => i.uid === uid)) return;
-  if (now() - lastSync() < SYNC_EVERY_MS) return;
+  if (now() - lastSync(uid) < SYNC_EVERY_MS) return;
   try {
     await sync(getDeviceId());
-    try { localStorage.setItem(LAST_SYNC_KEY, String(now())); } catch { /* storage blocked */ }
+    try { localStorage.setItem(lastSyncKey(uid), String(now())); } catch { /* storage blocked */ }
   } catch { /* offline or refused: try again next time */ }
 }
 
-/** Run the queue for the signed-in `uid`: now and on every `online` event. Returns the teardown. */
+/** Run the queue for the signed-in `uid`: now, on every `online` event and when the app comes back into view. Returns the teardown. */
 export function startClockQueue(uid: string, opts: ClockQueueOptions): () => void {
   let active = true;
   const notify: ClockQueueOptions['notify'] = (msg, tone) => { if (active) opts.notify(msg, tone); };
   const run = () => { void syncAndFlush(uid, { ...opts, notify }).catch(() => undefined); };
+  const onVisible = () => { if (document.visibilityState === 'visible') run(); };
+  const hasDoc = typeof document !== 'undefined';
   run();
   window.addEventListener('online', run);
-  return () => { active = false; window.removeEventListener('online', run); };
+  if (hasDoc) document.addEventListener('visibilitychange', onVisible);
+  return () => {
+    active = false;
+    window.removeEventListener('online', run);
+    if (hasDoc) document.removeEventListener('visibilitychange', onVisible);
+  };
 }
