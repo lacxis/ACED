@@ -153,7 +153,7 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 - Computed from records, never stored. Visible only to the person. No rankings.
 
 **Leave planner.**
-- Two-month calendar with holidays, the person's own requests, and a dot on days when a teammate is away. Names are shown only to that person's line manager and HR.
+- Two-month calendar with holidays, the person's own requests, and a dot on days when a teammate is away, with the names of who is away. Teammates (same line manager), the line manager and HR can see the names; leave reasons stay private. *(Owner decision, 21 Dec 2026.)*
 - **Smart picks:** three suggestions within the next 6 weeks and the person's balance:
   - "Longest break": the most days off in a row, with at least 2.5 days off per leave day;
   - "Best value": the highest days-off per leave day, using at least 2 leave days;
