@@ -207,6 +207,7 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 ### 6.4 Admin
 
 - **Invitations.** Admin enters an email address, a name, roles and a line manager. The server creates the invite, which is single-use and expires in 7 days. The person sets their password from the link. Open sign-up is removed, and the existing bulk import function creates invites the same way.
+- **Joining and signing in (owner approved, 21 Dec 2026, sign-in mockup).** Order: password (one box with Show), add to Home Screen, reminders, day one. On iPhone the Home Screen app does not share Safari's sign-in and reminders only work there, so installing comes first and asks for one more sign-in. An expired invitation offers "Ask for a new link": admin approves it and the new link only goes to the invited address. The request must be rate-limited and reveal nothing about other accounts.
 - **Settings, holidays, leave types and clients**, as today, in the new look. Whether a leave type is one step (`singleStage`) is read from the leave type on the server, never from the request.
 - **Roles screen**, including temporary HR cover with an end date.
 - **Audit log** viewer.
