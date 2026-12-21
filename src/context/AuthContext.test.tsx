@@ -111,16 +111,66 @@ describe('auth offline cold start', () => {
     expect(text('status')).toBe('ready');
   });
 
-  it('online but slow: keeps loading, then uses the cache if the network drops', () => {
+  it('signal bars but no data: ready from the cache after 3 s, though the phone says it is online', () => {
     localStorage.setItem('aced-me:u1', JSON.stringify({ uid: 'u1', firstName: 'Ada', lastName: 'Obi', roles: {} }));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    signInAs('u1');
+    act(() => { vi.advanceTimersByTime(3100); });
+    expect(text('status')).toBe('ready');
+    expect(text('offline')).toBe('true');
+    act(() => h.meCb!(me));
+    expect(text('offline')).toBe('false');
+  });
+
+  it('online but slow with nothing cached: keeps loading, then says offline if the network drops', () => {
     render(<AuthProvider><Probe /></AuthProvider>);
     signInAs('u1');
     act(() => { vi.advanceTimersByTime(5000); });
     expect(text('status')).toBe('loading');
     setOnLine(false);
     act(() => { window.dispatchEvent(new Event('offline')); });
+    expect(text('status')).toBe('offline');
+  });
+
+  it('sign-in itself stuck on a dead connection: shows the last signed-in person, with no flash of Loading after', () => {
+    const first = render(<AuthProvider><Probe /></AuthProvider>);
+    signInAs('u1');
+    act(() => h.meCb!(me));
+    first.unmount(); // app closed
+
+    render(<AuthProvider><Probe /></AuthProvider>); // reopened: Firebase has not said who is signed in
+    act(() => { vi.advanceTimersByTime(3100); });
     expect(text('status')).toBe('ready');
     expect(text('offline')).toBe('true');
+    expect(text('name')).toBe('Ada Obi');
+    signInAs('u1');
+    expect(text('status')).toBe('ready');
+    act(() => h.meCb!(me));
+    expect(text('offline')).toBe('false');
+  });
+
+  it('after a sign-out nobody is shown while sign-in is stuck', () => {
+    const first = render(<AuthProvider><Probe /></AuthProvider>);
+    signInAs('u1');
+    act(() => h.meCb!(me));
+    act(() => h.authCb!(null));
+    first.unmount();
+
+    render(<AuthProvider><Probe /></AuthProvider>);
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(text('status')).toBe('loading');
+    expect(text('name')).toBe('');
+  });
+
+  it('a different person signing in replaces the one shown from the cache', () => {
+    localStorage.setItem('aced-last-uid', 'u1');
+    localStorage.setItem('aced-me:u1', JSON.stringify({ uid: 'u1', firstName: 'Ada', lastName: 'Obi', roles: {} }));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    act(() => { vi.advanceTimersByTime(3100); });
+    expect(text('name')).toBe('Ada Obi');
+    signInAs('u2');
+    expect(text('status')).toBe('loading');
+    expect(text('name')).toBe('');
   });
 
   it("never shows another person's cached profile", () => {

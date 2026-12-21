@@ -1,4 +1,3 @@
-import { auth } from '@/firebase/config';
 import { callServer, messageFor, ServerError, type ServerFn } from '@/services/api';
 import { syncClock } from '@/services/db';
 import { businessDate } from '@/domain/time';
@@ -140,8 +139,7 @@ export async function enqueueClock(uid: string, action: QueuedClock['action'], b
 }
 
 /** The real sender: refuses unless `uid` is the signed-in user at the moment of sending. */
-const sendAs = (uid: string): Send => (fn, body) =>
-  auth.currentUser?.uid === uid ? callServer(fn, body) : Promise.reject(new ServerError('unauthenticated'));
+const sendAs = (uid: string): Send => (fn, body) => callServer(fn, body, { uid });
 
 let flushChain: Promise<unknown> = Promise.resolve();
 
@@ -179,8 +177,8 @@ async function flushNow(uid: string, send: Send): Promise<FlushResult> {
     } catch (err) {
       const code = err instanceof ServerError ? err.code : null;
       if (code === 'unauthenticated') break; // not this person's session right now: keep everything, untried
-      if (code === 'already_clocked_in' && item.action === 'in') {
-        // An earlier, interrupted send of this item already landed (or the person is clocked in): done.
+      if (code === (item.action === 'in' ? 'already_clocked_in' : 'already_clocked_out')) {
+        // An earlier, interrupted send of this item already landed (or the person is clocked in/out): done.
         await delivered(item, result);
         continue;
       }
@@ -249,6 +247,8 @@ export type ClockQueueOptions = {
   send?: Send;
   sync?: (deviceId: string) => Promise<unknown>;
   now?: () => number;
+  /** Reports the database connection coming and going; the queue is sent each time it comes back. */
+  subscribeConnected?: (cb: (connected: boolean) => void) => () => void;
 };
 
 function lastSync(uid: string): number {
@@ -292,7 +292,8 @@ export function stripOthersPastPositions(uid: string): Promise<void> {
   });
 }
 
-/** Run the queue for the signed-in `uid`: now, on every `online` event and when the app comes back into view. Returns the teardown. */
+/** Run the queue for the signed-in `uid`: now, on every `online` event, when
+ * the database reconnects (a weak signal may never fire `online`) and when the app comes back into view. Returns the teardown. */
 export function startClockQueue(uid: string, opts: ClockQueueOptions): () => void {
   let active = true;
   const notify: ClockQueueOptions['notify'] = (msg, tone) => { if (active) opts.notify(msg, tone); };
@@ -302,9 +303,11 @@ export function startClockQueue(uid: string, opts: ClockQueueOptions): () => voi
   void stripOthersPastPositions(uid).catch(() => undefined);
   run();
   window.addEventListener('online', run);
+  const stopConnected = opts.subscribeConnected?.((connected) => { if (connected) run(); });
   if (hasDoc) document.addEventListener('visibilitychange', onVisible);
   return () => {
     active = false;
+    stopConnected?.();
     window.removeEventListener('online', run);
     if (hasDoc) document.removeEventListener('visibilitychange', onVisible);
   };

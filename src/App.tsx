@@ -17,6 +17,7 @@ import { RouteErrorBoundary } from '@/ui/RouteErrorBoundary';
 import { lazyRoute } from '@/data/lazyRoute';
 import { useServiceWorkerUpdate } from '@/data/swUpdate';
 import { startClockQueue } from '@/data/clockQueue';
+import { subscribeDbConnected } from '@/data/connection';
 import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
 const EmployeeDirectory = lazyRoute(() => import('@/features/admin/EmployeeDirectory').then((m) => ({ default: m.EmployeeDirectory })));
@@ -48,7 +49,7 @@ function Shell() {
   // Offline clock queue: runs only for the signed-in person, so their queued clocks are sent as them.
   const { show } = useToast();
   const queueUid = status === 'ready' && user && !user.archived ? user.uid : null;
-  useEffect(() => (queueUid ? startClockQueue(queueUid, { notify: show }) : undefined), [queueUid, show]);
+  useEffect(() => (queueUid ? startClockQueue(queueUid, { notify: show, subscribeConnected: subscribeDbConnected }) : undefined), [queueUid, show]);
   if (window.location.pathname === '/join') return <JoinPage />;
   if (SHOW_GALLERY && window.location.pathname === '/ui') return <ErrorBoundary><Suspense fallback={null}><GalleryPage /></Suspense></ErrorBoundary>;
   if (status === 'loading') {

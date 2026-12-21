@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const authState = vi.hoisted(() => ({
-  currentUser: null as null | { getIdToken: () => Promise<string> },
+  currentUser: null as null | { uid?: string; getIdToken: () => Promise<string> },
+  authStateReady: () => Promise.resolve(),
 }));
 
 vi.mock('../firebase/config', () => ({
@@ -15,7 +16,8 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  authState.currentUser = { getIdToken: async () => 'tok-123' };
+  authState.currentUser = { uid: 'u1', getIdToken: async () => 'tok-123' };
+  authState.authStateReady = () => Promise.resolve();
 });
 
 afterEach(() => {
@@ -143,6 +145,49 @@ describe('callServer', () => {
       expect(err.code).toBe('offline');
     });
 
+    const outcomeAfter12s = async (p: Promise<unknown>) => {
+      let err: unknown = 'still waiting';
+      void p.catch((e: unknown) => { err = e; });
+      await vi.advanceTimersByTimeAsync(11_900);
+      expect(err).toBe('still waiting');
+      await vi.advanceTimersByTimeAsync(200);
+      return err;
+    };
+
+    it('renewing an expired sign-in counts towards the 12 s', async () => {
+      vi.useFakeTimers();
+      authState.currentUser = { getIdToken: () => new Promise(() => {}) };
+      expect(await outcomeAfter12s(callServer('clock', {}))).toMatchObject({ code: 'offline' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('the 12 s covers the renewal and the request together', async () => {
+      vi.useFakeTimers();
+      authState.currentUser = { getIdToken: () => new Promise((r) => setTimeout(() => r('tok'), 8_000)) };
+      fetchMock.mockImplementation(() => new Promise(() => {}));
+      expect(await outcomeAfter12s(callServer('clock', {}))).toMatchObject({ code: 'offline' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('a reply that starts but never finishes counts as offline', async () => {
+      vi.useFakeTimers();
+      fetchMock.mockResolvedValue({ json: () => new Promise(() => {}) });
+      expect(await outcomeAfter12s(callServer('clock', {}))).toMatchObject({ code: 'offline' });
+    });
+
+    it('a clock tapped while sign-in is still starting up waits for it, up to 12 s', async () => {
+      vi.useFakeTimers();
+      authState.currentUser = null;
+      authState.authStateReady = () => new Promise(() => {});
+      expect(await outcomeAfter12s(callServer('clock', {}))).toMatchObject({ code: 'offline' });
+    });
+
+    it('a call made for one person is never sent as another', async () => {
+      const err = await callServer('clock', {}, { uid: 'u2' }).catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: 'unauthenticated' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('a clock call that answers in time is not aborted', async () => {
       vi.useFakeTimers();
       fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: 1 }));
@@ -171,6 +216,7 @@ describe('messageFor', () => {
     expect(messageFor('location_required')).toBe('Allow location access to clock in at the office.');
     expect(messageFor('already_clocked_in')).toBe("You're already clocked in.");
     expect(messageFor('not_clocked_in')).toBe("You haven't clocked in today.");
+    expect(messageFor('already_clocked_out')).toBe("You've already clocked out today.");
     expect(messageFor('early_out_needed')).toBe('Ask your line manager before leaving early.');
     expect(messageFor('not_working_day')).toBe("Today isn't a working day.");
     expect(messageFor('forbidden')).toBe("You don't have permission to do that.");

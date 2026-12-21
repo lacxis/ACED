@@ -115,7 +115,8 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
   if (a.action === 'out') {
     const inp = input as Extract<ClockInput, { action: 'out' }>;
     const rec = await store.get<AttendanceRecord>(base);
-    if (!rec?.clockIn || rec.clockOut) throw new ApiError('not_clocked_in');
+    if (!rec?.clockIn) throw new ApiError('not_clocked_in');
+    if (rec.clockOut) throw new ApiError('already_clocked_out');
     const st = await stamp(store, uid, inp, now);
     if (hmToMinutes(st.time) < hmToMinutes(settings.workEnd)) {
       const eo = await store.get<{ status?: string }>(`earlyOut/${uid}/${date}`);

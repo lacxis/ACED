@@ -79,6 +79,11 @@ describe('clock', () => {
   it('out without in fails not_clocked_in', async () => {
     expect(await code(clock(mk(), U, { action: 'out' }))).toBe('not_clocked_in');
   });
+  it('second out fails already_clocked_out and keeps the first time', async () => {
+    const s = mk({ records: { u1: { '2026-12-21': { clockIn: '08:00', clockOut: '17:05', workLocation: 'office', source: 'self' } } } }, new Date('2026-12-21T16:30:00Z'));
+    expect(await code(clock(s, U, { action: 'out' }))).toBe('already_clocked_out');
+    expect((await s.get<any>('records/u1/2026-12-21')).clockOut).toBe('17:05');
+  });
   it('offline in from 3 h ago keeps device time, stampedBy device', async () => {
     const now = new Date('2026-12-21T10:00:00Z'); // 11:00 Lagos
     const t = now.getTime();

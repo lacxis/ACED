@@ -236,6 +236,32 @@ describe('clock queue', () => {
     expect(await q.pendingClocks()).toEqual([]);
   });
 
+  it('already clocked out on a queued clock-out counts as sent', async () => {
+    await q.enqueueClock('uA', 'out', {});
+    const r = await q.flushClockQueue('uA', vi.fn(async () => { throw new ServerError('already_clocked_out'); }));
+    expect(q.describeFlush(r)).toEqual({ msg: 'Your offline clock-out was sent.', tone: 'info' });
+    expect(await q.pendingClocks()).toEqual([]);
+  });
+
+  it('data coming back flushes even when the phone never said it was offline', async () => {
+    let connected: (c: boolean) => void = () => {};
+    const left = vi.fn();
+    const send = ok();
+    const stop = q.startClockQueue('uA', {
+      send, sync: vi.fn(async () => ({ serverTime: 0 })), notify: vi.fn(),
+      subscribeConnected: (cb) => { connected = cb; return left; },
+    });
+    await q.flushClockQueue('uA', send);
+    await q.enqueueClock('uA', 'in', { location: 'office' });
+    connected(false);
+    await q.flushClockQueue('nobody', send);
+    expect(send).not.toHaveBeenCalled();
+    connected(true);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    stop();
+    expect(left).toHaveBeenCalledTimes(1);
+  });
+
   it('rate limited keeps item and counts a try', async () => {
     await q.enqueueClock('uA', 'in', { location: 'office' });
     const r = await q.flushClockQueue('uA', vi.fn(async () => { throw new ServerError('rate_limited'); }));

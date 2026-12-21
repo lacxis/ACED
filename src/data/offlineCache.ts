@@ -9,6 +9,7 @@ const meKey = (uid: string) => `aced-me:${uid}`;
 const todayKey = (uid: string) => `aced-today:${uid}`;
 export const lastSyncKey = (uid: string) => `aced-last-sync:${uid}`;
 export const SETTINGS_KEY = 'aced-settings';
+const LAST_UID_KEY = 'aced-last-uid';
 
 /** What is kept of a profile: enough to show the shell and pick the right screens. */
 export type CachedMe = Pick<Employee, 'uid' | 'firstName' | 'lastName' | 'roles' | 'archived' | 'reportingManager'>;
@@ -47,6 +48,13 @@ export function readMe(uid: string): Employee | null {
   if (typeof v.reportingManager === 'string') me.reportingManager = v.reportingManager;
   return me;
 }
+
+/** Who is signed in on this device, for a start where Firebase is stuck checking; null once signed out. */
+export function saveLastUid(uid: string | null) {
+  if (uid === null) { remove(LAST_UID_KEY); return; }
+  try { localStorage.setItem(LAST_UID_KEY, uid); } catch { /* storage full or blocked */ }
+}
+export function readLastUid(): string | null { return read(LAST_UID_KEY); }
 
 export function forgetMe(uid: string) { remove(meKey(uid)); }
 

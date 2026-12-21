@@ -7,12 +7,12 @@ import type { Employee } from '@/types';
 import { auth } from '@/firebase/config';
 import { subscribeMe } from '@/services/db';
 import { hasPendingClock } from '@/data/clockQueue';
-import { clearUserCache, forgetMe, readMe, saveMe } from '@/data/offlineCache';
+import { clearUserCache, forgetMe, readLastUid, readMe, saveLastUid, saveMe } from '@/data/offlineCache';
 
 /** `offline`: signed in, but the profile can't be read and none is cached on this device. */
 export type AuthStatus = 'loading' | 'signed_out' | 'no_profile' | 'ready' | 'offline';
 
-/** How long to wait for the profile before an offline device falls back to its cached copy. */
+/** How long to wait for Firebase before falling back to the profile cached on this device (display only). */
 export const OFFLINE_PROFILE_WAIT_MS = 3000;
 
 const unsentWarning = (what: 'clock-in' | 'clock-out') =>
@@ -55,23 +55,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const stopMe = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    // Whose cached profile is on screen, if any.
+    let shownFromCache: string | null = null;
+    const showCached = (uid: string): boolean => {
+      const cached = readMe(uid);
+      if (!cached) return false;
+      shownFromCache = uid;
+      setUser(cached);
+      setOffline(true);
+      setStatus('ready');
+      return true;
+    };
+
+    // Firebase checks a saved sign-in over the network before saying who it is, which can take a
+    // minute with signal bars but no data. Meanwhile show the person last signed in on this device.
+    const startTimer = setTimeout(() => {
+      const uid = readLastUid();
+      if (uid && showCached(uid)) setFbUser({ uid, email: null });
+    }, OFFLINE_PROFILE_WAIT_MS);
+
     const stopAuth = onAuthStateChanged(auth, (fb: FbUser | null) => {
+      clearTimeout(startTimer);
       stopMe.current?.(); stopMe.current = null;
-      setOffline(false);
-      if (!fb) { setFbUser(null); setUser(null); setStatus('signed_out'); return; }
+      saveLastUid(fb?.uid ?? null);
+      if (!fb) { shownFromCache = null; setOffline(false); setFbUser(null); setUser(null); setStatus('signed_out'); return; }
       const uid = fb.uid;
       setFbUser({ uid, email: fb.email });
-      setStatus('loading');
+      if (shownFromCache !== uid) { // already showing this person: no flash of Loading
+        shownFromCache = null;
+        setOffline(false); setUser(null); setStatus('loading');
+      }
 
       let answered = false;
-      // No answer from the database and no signal: show the cached profile (or say we're offline).
+      // No answer from the database, whatever the phone says about its signal: show the cached
+      // profile. With none cached, keep waiting while there may be a connection, else say we're offline.
       const fallBackToCache = () => {
-        if (answered || navigator.onLine) return;
-        window.removeEventListener('offline', fallBackToCache);
-        const cached = readMe(uid);
-        setUser(cached);
+        if (answered || shownFromCache === uid || showCached(uid) || navigator.onLine) return;
         setOffline(true);
-        setStatus(cached ? 'ready' : 'offline');
+        setStatus('offline');
       };
       const timer = setTimeout(() => {
         fallBackToCache();
@@ -82,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const unsub = subscribeMe(uid, (me) => {
         answered = true;
         stopWaiting();
+        shownFromCache = null;
         if (me) saveMe(me); else forgetMe(uid);
         setUser(me);
         setOffline(false);
@@ -89,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       stopMe.current = () => { stopWaiting(); unsub(); };
     });
-    return () => { stopAuth(); stopMe.current?.(); stopMe.current = null; };
+    return () => { clearTimeout(startTimer); stopAuth(); stopMe.current?.(); stopMe.current = null; };
   }, []);
 
   async function signIn(email: string, password: string) {

@@ -23,7 +23,7 @@ export class ServerError extends Error {
   }
 }
 
-/** How long a `clock` call may wait for the server before it counts as offline. */
+/** How long a whole `clock` call (sign-in check, request and reply) may take before it counts as offline. */
 export const CLOCK_TIMEOUT_MS = 12_000;
 
 /** A fetch TypeError, or Firebase Auth's own "no network" error (e.g. while refreshing an ID token). */
@@ -36,17 +36,42 @@ type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
 /**
  * POST a body to a Netlify server function and unwrap `{ ok, data }`.
  * Signed-in callers send their Firebase ID token; `anonymous` callers send none.
+ * With `uid`, the call is refused as `unauthenticated` unless that person is the one signed in.
  */
 export async function callServer<T>(
   fn: ServerFn,
   body: unknown,
-  opts: { anonymous?: boolean } = {},
+  opts: { anonymous?: boolean; uid?: string } = {},
+): Promise<T> {
+  if (fn !== 'clock') return request<T>(fn, body, opts);
+
+  // A clock tap on a weak signal must not hang: after CLOCK_TIMEOUT_MS it is treated as offline (and queued).
+  // Firebase can take a minute to give up on renewing a sign-in, so the limit covers every step.
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooSlow = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { reject(new ServerError('offline')); controller.abort(); }, CLOCK_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([request<T>(fn, body, opts, controller.signal), tooSlow]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function request<T>(
+  fn: ServerFn,
+  body: unknown,
+  opts: { anonymous?: boolean; uid?: string },
+  signal?: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
   if (!opts.anonymous) {
+    // Just opened on a weak signal: Firebase may not have said who is signed in yet. A clock waits for it.
+    if (!auth.currentUser && signal) await auth.authStateReady();
     const user = auth.currentUser;
-    if (!user) throw new ServerError('unauthenticated');
+    if (!user || (opts.uid !== undefined && user.uid !== opts.uid)) throw new ServerError('unauthenticated');
     let token: string;
     try {
       token = await user.getIdToken();
@@ -57,23 +82,20 @@ export async function callServer<T>(
     }
     headers.Authorization = `Bearer ${token}`;
   }
+  // Timed out while waiting above: the clock is already queued, so it must not also go out now.
+  if (signal?.aborted) throw new ServerError('offline');
 
-  // A clock tap on a weak signal must not hang: after CLOCK_TIMEOUT_MS it is treated as offline (and queued).
-  const controller = fn === 'clock' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), CLOCK_TIMEOUT_MS) : null;
   let res: Response;
   try {
     res = await fetch(`/.netlify/functions/${fn}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      ...(controller ? { signal: controller.signal } : {}),
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
-    if (err instanceof TypeError || controller?.signal.aborted) throw new ServerError('offline');
+    if (err instanceof TypeError || signal?.aborted) throw new ServerError('offline');
     throw err;
-  } finally {
-    if (timer) clearTimeout(timer);
   }
 
   let json: Envelope<T> | null = null;
@@ -95,6 +117,7 @@ const MESSAGES: Partial<Record<ErrorCode | 'offline', string>> = {
   location_required: 'Allow location access to clock in at the office.',
   already_clocked_in: "You're already clocked in.",
   not_clocked_in: "You haven't clocked in today.",
+  already_clocked_out: "You've already clocked out today.",
   early_out_needed: 'Ask your line manager before leaving early.',
   not_working_day: "Today isn't a working day.",
   forbidden: "You don't have permission to do that.",
