@@ -34,7 +34,7 @@ const database: Database = db;
 // ---------- Staff (usersPublic + roles, merged into Employee) ----------
 
 /** Live list of all staff, assembled from usersPublic + roles. */
-export function subscribeStaff(cb: (staff: Employee[]) => void): Unsub {
+export function subscribeStaff(cb: (staff: Employee[]) => void, onError?: (e: unknown) => void): Unsub {
   let pub: Record<string, PublicRow> = {};
   let roles: Record<string, RoleSet> = {};
   let havePub = false;
@@ -44,13 +44,13 @@ export function subscribeStaff(cb: (staff: Employee[]) => void): Unsub {
     list.sort((a, b) => a.firstName.localeCompare(b.firstName));
     cb(list);
   };
-  const u1 = onValue(ref(database, P.usersPublic()), (s) => { pub = s.val() ?? {}; havePub = true; emit(); });
-  const u2 = onValue(ref(database, P.roles()), (s) => { roles = s.val() ?? {}; emit(); });
+  const u1 = onValue(ref(database, P.usersPublic()), (s) => { pub = s.val() ?? {}; havePub = true; emit(); }, (e) => onError?.(e));
+  const u2 = onValue(ref(database, P.roles()), (s) => { roles = s.val() ?? {}; emit(); }, (e) => onError?.(e));
   return () => { u1(); u2(); };
 }
 
 /** The signed-in person's own Employee record (profile + roles), live. */
-export function subscribeMe(uid: string, cb: (me: Employee | null) => void): Unsub {
+export function subscribeMe(uid: string, cb: (me: Employee | null) => void, onError?: (e: unknown) => void): Unsub {
   let pub: PublicRow | null = null;
   let roles: RoleSet = {};
   let havePub = false;
@@ -58,15 +58,15 @@ export function subscribeMe(uid: string, cb: (me: Employee | null) => void): Uns
     if (!havePub) return;
     cb(pub ? toEmployee(uid, pub, roles) : null);
   };
-  const u1 = onValue(ref(database, P.userPublic(uid)), (s) => { pub = s.val(); havePub = true; emit(); });
-  const u2 = onValue(ref(database, P.roleOf(uid)), (s) => { roles = s.val() ?? {}; emit(); });
+  const u1 = onValue(ref(database, P.userPublic(uid)), (s) => { pub = s.val(); havePub = true; emit(); }, (e) => onError?.(e));
+  const u2 = onValue(ref(database, P.roleOf(uid)), (s) => { roles = s.val() ?? {}; emit(); }, (e) => onError?.(e));
   return () => { u1(); u2(); };
 }
 
 // ---------- Attendance records ----------
 
-export function subscribeRecord(uid: string, date: string, cb: (rec: AttendanceRecord | null) => void): Unsub {
-  return onValue(ref(database, P.record(uid, date)), (s) => cb(s.val()));
+export function subscribeRecord(uid: string, date: string, cb: (rec: AttendanceRecord | null) => void, onError?: (e: unknown) => void): Unsub {
+  return onValue(ref(database, P.record(uid, date)), (s) => cb(s.val()), (e) => onError?.(e));
 }
 
 /** All of a person's records, newest first (for their history view). */
@@ -344,16 +344,16 @@ export async function deleteEmployee(uid: string): Promise<void> {
 
 // ---------- Settings ----------
 
-export function subscribeSettings(cb: (s: AttendanceSettings | null) => void): Unsub {
-  return onValue(ref(database, P.settingsAttendance()), (snap) => cb(snap.val()));
+export function subscribeSettings(cb: (s: AttendanceSettings | null) => void, onError?: (e: unknown) => void): Unsub {
+  return onValue(ref(database, P.settingsAttendance()), (snap) => cb(snap.val()), (e) => onError?.(e));
 }
 
 export async function saveAttendanceSettings(s: AttendanceSettings): Promise<void> {
   await set(ref(database, P.settingsAttendance()), s);
 }
 
-export function subscribeLeaveTypes(cb: (t: LeaveType[] | null) => void): Unsub {
-  return onValue(ref(database, 'settings/leaveTypes'), (snap) => cb(snap.val()));
+export function subscribeLeaveTypes(cb: (t: LeaveType[] | null) => void, onError?: (e: unknown) => void): Unsub {
+  return onValue(ref(database, 'settings/leaveTypes'), (snap) => cb(snap.val()), (e) => onError?.(e));
 }
 export async function saveLeaveTypes(list: LeaveType[]): Promise<void> {
   await set(ref(database, 'settings/leaveTypes'), list);
@@ -389,13 +389,13 @@ export async function saveClients(list: string[]): Promise<void> {
 
 // ---------- Announcements ----------
 
-export function subscribeAnnouncements(cb: (a: Announcement[]) => void): Unsub {
+export function subscribeAnnouncements(cb: (a: Announcement[]) => void, onError?: (e: unknown) => void): Unsub {
   return onValue(ref(database, 'announcements'), (s) => {
     const val: Record<string, Omit<Announcement, 'id'>> = s.val() ?? {};
     const list = Object.entries(val).map(([id, a]) => ({ ...a, id }));
     list.sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
     cb(list);
-  });
+  }, (e) => onError?.(e));
 }
 export async function postAnnouncement(draft: Omit<Announcement, 'id'>): Promise<void> {
   const node = push(child(ref(database), 'announcements'));

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/context/ToastContext';
+import { DataProvider } from '@/data/providers';
 import { AppShell } from '@/layouts/AppShell';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { JoinPage } from '@/features/auth/JoinPage';
@@ -69,7 +70,7 @@ export default function App() {
       <ToastProvider>
         <UiToastProvider>
           <AuthProvider>
-            <BrowserRouter><Shell /></BrowserRouter>
+            <DataProvider><BrowserRouter><Shell /></BrowserRouter></DataProvider>
           </AuthProvider>
         </UiToastProvider>
       </ToastProvider>

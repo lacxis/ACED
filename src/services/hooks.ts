@@ -3,12 +3,15 @@ import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, Corr
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
+import { useStaffResource, useSettingsResource, useLeaveTypesResource, useAnnouncementsResource } from '@/data/providers';
 
+const NO_STAFF: Employee[] = [];
+const NO_ANNOUNCEMENTS: Announcement[] = [];
+
+/** Legacy shape over the shared listener; an error keeps returning empty (the old screens are unchanged). */
 export function useStaff() {
-  const [staff, setStaff] = useState<Employee[]>([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => api.subscribeStaff((s) => { setStaff(s); setLoading(false); }), []);
-  return { staff, loading };
+  const r = useStaffResource();
+  return { staff: r.status === 'ready' ? r.data : NO_STAFF, loading: r.status !== 'ready' };
 }
 
 export function useRecord(uid: string, date: string) {
@@ -191,22 +194,18 @@ export function usePmAppraisals(pmUid: string, enabled: boolean) {
 }
 
 export function useAnnouncements() {
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => api.subscribeAnnouncements((a) => { setAnnouncements(a); setLoading(false); }), []);
-  return { announcements, loading };
+  const r = useAnnouncementsResource();
+  return { announcements: r.status === 'ready' ? r.data : NO_ANNOUNCEMENTS, loading: r.status !== 'ready' };
 }
 
 export function useSettings(): AttendanceSettings {
-  const [settings, setSettings] = useState<AttendanceSettings>(DEFAULT_SETTINGS);
-  useEffect(() => api.subscribeSettings((s) => { if (s) setSettings({ ...DEFAULT_SETTINGS, ...s }); }), []);
-  return settings;
+  const r = useSettingsResource();
+  return r.status === 'ready' ? r.data : DEFAULT_SETTINGS;
 }
 
 export function useLeaveTypes(): LeaveType[] {
-  const [types, setTypes] = useState<LeaveType[]>(DEFAULT_LEAVE_TYPES);
-  useEffect(() => api.subscribeLeaveTypes((t) => { if (t && t.length) setTypes(t); }), []);
-  return types;
+  const r = useLeaveTypesResource();
+  return r.status === 'ready' ? r.data : DEFAULT_LEAVE_TYPES;
 }
 
 export function useLeaveEntitlements(uid: string): Record<string, number> {
