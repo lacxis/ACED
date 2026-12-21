@@ -7,22 +7,28 @@ interface ToastApi { show: (msg: string, tone?: Tone, action?: ToastAction) => v
 
 const Ctx = createContext<ToastApi>({ show: () => {} });
 
+type Item = { id: number; msg: string; tone: Tone; action?: ToastAction };
+
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<{ id: number; msg: string; tone: Tone; action?: ToastAction } | null>(null);
+  // A toast with an action is "pinned": it stays until used, and comes back when a transient toast expires.
+  const [transient, setTransient] = useState<Item | null>(null);
+  const [pinned, setPinned] = useState<Item | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const show = useCallback((msg: string, tone: Tone = 'info', action?: ToastAction) => {
-    setToast({ id: Date.now() + Math.random(), msg, tone, action });
+    const item = { id: Date.now() + Math.random(), msg, tone, action };
+    if (action) { setPinned(item); return; }
+    setTransient(item);
     clearTimeout(timer.current);
-    // A toast with an action stays until it is used or replaced, so it cannot vanish before it is read.
-    if (!action) timer.current = setTimeout(() => setToast(null), 4000);
+    timer.current = setTimeout(() => setTransient(null), 4000);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const toast = transient ?? pinned;
   return (
     <Ctx.Provider value={{ show }}>
       {children}
       <div className="ui-toast-region ui-new" aria-live="polite" aria-atomic="true">
         {toast && <div key={toast.id} className={`ui-toast ui-toast--${toast.tone}`}>{toast.msg}
-          {toast.action && <button type="button" className="ui-toast-action" onClick={toast.action.onClick}>{toast.action.label}</button>}
+          {toast.action && <button type="button" className="ui-toast-action" onClick={() => { const a = toast.action!; setPinned(null); a.onClick(); }}>{toast.action.label}</button>}
         </div>}
       </div>
     </Ctx.Provider>

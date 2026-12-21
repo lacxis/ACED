@@ -1,6 +1,6 @@
 import { defineConfig, minimal2023Preset } from '@vite-pwa/assets-generator/config';
 
-// Generates 64/192/512 (any + maskable) and the 180 apple-touch icon from public/icon.svg.
+// Generates 192/512 (any + maskable) and the 180 apple-touch icon from public/icon.svg.
 // Run: npx pwa-assets-generator   (outputs are committed under public/)
 export default defineConfig({
   preset: {

@@ -42,4 +42,18 @@ for (const f of jsFiles) {
   }
 }
 
+// The service worker precaches the app shell only: no fonts, no lazy route chunks.
+const sw = readFileSync(join(DIST, 'sw.js'), 'utf8');
+const urls = [...new Set([...sw.matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]))];
+const precacheBytes = urls.reduce((sum, u) => { try { return sum + size(u); } catch { return sum; } }, 0);
+console.log(`precache: ${urls.length} entries, ${precacheBytes} bytes (${kB(precacheBytes)})`);
+const lazy = Object.values(manifest).filter((c) => c.isDynamicEntry && !c.isEntry).map((c) => c.file);
+for (const u of urls) {
+  if (u.endsWith('.woff2') || u.endsWith('.woff') || lazy.includes(u)) {
+    console.error(`FAIL: service worker precaches ${u} (fonts and lazy chunks load at runtime)`);
+    failed = true;
+  }
+}
+if (urls.length === 0) { console.error('FAIL: no precache entries found in dist/sw.js'); failed = true; }
+
 process.exit(failed ? 1 : 0);

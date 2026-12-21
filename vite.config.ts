@@ -46,7 +46,12 @@ export default defineConfig(({ mode }) => {
             { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], globIgnores: ['**/*.map'] },
+        // Shell only: index.html, the entry and its static vendor chunks, entry CSS, icons. Everything else
+        // under /assets (lazy screens, fonts) is cached at runtime by src/sw.ts once it is used.
+        injectManifest: {
+          globPatterns: ['index.html', 'assets/index-*.{js,css}', 'assets/react-*.js', 'assets/firebase-*.js', '*.{svg,png}'],
+          globIgnores: ['**/*.map'],
+        },
       }),
     ],
     resolve: { alias: { '@': path.resolve(__dirname, 'src') } },

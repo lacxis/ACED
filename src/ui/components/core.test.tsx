@@ -118,3 +118,23 @@ describe('toast action', () => {
     vi.useRealTimers();
   });
 });
+
+describe('toast pinned action', () => {
+  it('comes back after a transient toast expires', () => {
+    vi.useFakeTimers();
+    function Trigger() {
+      const t = useToast();
+      return <>
+        <button onClick={() => t.show('New version', 'info', { label: 'Reload', onClick: () => {} })}>pin</button>
+        <button onClick={() => t.show('Saved')}>other</button>
+      </>;
+    }
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    act(() => { screen.getByText('pin').click(); });
+    act(() => { screen.getByText('other').click(); });
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+    act(() => { vi.advanceTimersByTime(4100); });
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    vi.useRealTimers();
+  });
+});

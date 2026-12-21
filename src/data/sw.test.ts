@@ -32,3 +32,18 @@ describe('service worker routing', () => {
     expect(shouldHandle(get('not a url'))).toBe('bypass');
   });
 });
+
+describe('update checks', () => {
+  it('re-checks on visible at most hourly', async () => {
+    const { scheduleUpdateChecks } = await import('./swUpdate');
+    let t = 0;
+    const handlers: Array<() => void> = [];
+    const doc = { visibilityState: 'visible' as DocumentVisibilityState, addEventListener: (_: string, h: () => void) => { handlers.push(h); }, removeEventListener: () => {} };
+    const reg = { update: async () => {} };
+    let calls = 0; reg.update = async () => { calls++; };
+    scheduleUpdateChecks(reg, doc as never, () => t);
+    handlers[0](); expect(calls).toBe(0);
+    t = 61 * 60 * 1000; handlers[0](); expect(calls).toBe(1);
+    t += 1000; handlers[0](); expect(calls).toBe(1);
+  });
+});
