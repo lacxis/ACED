@@ -105,6 +105,19 @@ describe('clock', () => {
     expect((s.dump() as any).clockSync.u1.dev1).toEqual({ lastAt: t, offsetMs: 5 * 60_000 });
     expect((s.dump() as any).audit).toBeUndefined();
   });
+  it('sixth device replaces oldest', async () => {
+    const t = MON_0758.getTime();
+    const five = { d1: { lastAt: t - 5 * H, offsetMs: 0 }, d2: { lastAt: t - 9 * H, offsetMs: 0 }, d3: { lastAt: t - 2 * H, offsetMs: 0 }, d4: { lastAt: t - H, offsetMs: 0 }, d5: { lastAt: t - 3 * H, offsetMs: 0 } };
+    const s = mk({ clockSync: { u1: five, u2: { d9: { lastAt: 1, offsetMs: 0 } } } });
+    await clock(s, U, { action: 'sync', deviceId: 'd6', deviceTime: t });
+    const after = (s.dump() as any).clockSync;
+    expect(Object.keys(after.u1).sort()).toEqual(['d1', 'd3', 'd4', 'd5', 'd6']);
+    expect(after.u1.d6).toEqual({ lastAt: t, offsetMs: 0 });
+    expect(after.u2).toEqual({ d9: { lastAt: 1, offsetMs: 0 } });
+    // a known device re-syncing with five on file removes nothing
+    await clock(s, U, { action: 'sync', deviceId: 'd1', deviceTime: t });
+    expect(Object.keys((s.dump() as any).clockSync.u1)).toHaveLength(5);
+  });
   it('sync rejects bad deviceId and deviceTime', async () => {
     const s = mk();
     expect(await code(clock(s, U, { action: 'sync', deviceId: '', deviceTime: 1 }))).toBe('bad_request');

@@ -8,6 +8,8 @@ import { useRecord, useSettings, useClients, useMyEarlyOut, useMyLeaves } from '
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { getPosition, evaluateGeofence, type Position } from '@/domain/geo';
+import { ServerError } from '@/services/api';
+import { enqueueClock } from '@/data/clockQueue';
 import { IconPin, IconHome, IconBrief, IconCheck } from '@/lib/icons';
 
 const LOC: { id: WorkLocation; label: string; Icon: typeof IconPin }[] = [
@@ -27,6 +29,11 @@ function workingDaysInRange(from: string, to: string, s: AttendanceSettings): st
   }
   return out;
 }
+const QUEUED = {
+  in: "No signal. Your clock-in is saved and will be sent when you're back online.",
+  out: "No signal. Your clock-out is saved and will be sent when you're back online.",
+};
+const isOffline = (e: unknown) => e instanceof ServerError && e.code === 'offline';
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const mmss = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
 
@@ -98,9 +105,9 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
   }
   async function doClockIn() {
     setBusy(true); setError(''); setOkMsg('');
+    let position: Position | undefined;
     try {
       const gf = settings.geofence;
-      let position: Position | undefined;
       if (gf?.enabled) {
         let pos;
         try { pos = await getPosition(); }
@@ -116,9 +123,20 @@ export function ClockCard({ me, staff }: { me: Employee; staff: Employee[] }) {
         }
       }
       await api.clockIn(uid, today, businessTime(), 'office', undefined, position);
-    } catch { setError('Could not clock in. Try again.'); } finally { setBusy(false); }
+    } catch (e) {
+      if (!isOffline(e)) { setError('Could not clock in. Try again.'); return; }
+      try { await enqueueClock(uid, 'in', { location: 'office', ...(position ? { position } : {}) }); setOkMsg(QUEUED.in); }
+      catch { setError('Could not clock in. Try again.'); }
+    } finally { setBusy(false); }
   }
-  const doClockOut = () => wrap(() => api.clockOut(uid, today, businessTime()), 'Could not clock out. Try again.');
+  const doClockOut = () => wrap(async () => {
+    try { await api.clockOut(uid, today, businessTime()); }
+    catch (e) {
+      if (!isOffline(e)) throw e;
+      await enqueueClock(uid, 'out', {});
+      setOkMsg(QUEUED.out);
+    }
+  }, 'Could not clock out. Try again.');
   const doWfh = () => wrap(() => api.confirmWfh(uid, today), 'Could not confirm. Try again.');
   function doClient() {
     setError(''); setOkMsg('');

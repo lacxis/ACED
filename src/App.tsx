@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -11,11 +11,12 @@ import { ProfileSetup } from '@/features/auth/ProfileSetup';
 import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
 import { LeavePage } from '@/features/leave/LeavePage';
-import { ToastProvider as UiToastProvider, ConnectionBanner, LoadingState } from '@/ui/components';
+import { ToastProvider as UiToastProvider, ConnectionBanner, LoadingState, useToast } from '@/ui/components';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { RouteErrorBoundary } from '@/ui/RouteErrorBoundary';
 import { lazyRoute } from '@/data/lazyRoute';
 import { useServiceWorkerUpdate } from '@/data/swUpdate';
+import { startClockQueue } from '@/data/clockQueue';
 import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
 const EmployeeDirectory = lazyRoute(() => import('@/features/admin/EmployeeDirectory').then((m) => ({ default: m.EmployeeDirectory })));
@@ -44,6 +45,10 @@ function Deactivated() {
 function Shell() {
   const { user, status } = useAuth();
   useServiceWorkerUpdate();
+  // Offline clock queue: runs only for the signed-in person, so their queued clocks are sent as them.
+  const { show } = useToast();
+  const queueUid = status === 'ready' && user && !user.archived ? user.uid : null;
+  useEffect(() => (queueUid ? startClockQueue(queueUid, { notify: show }) : undefined), [queueUid, show]);
   if (window.location.pathname === '/join') return <JoinPage />;
   if (SHOW_GALLERY && window.location.pathname === '/ui') return <ErrorBoundary><Suspense fallback={null}><GalleryPage /></Suspense></ErrorBoundary>;
   if (status === 'loading') {

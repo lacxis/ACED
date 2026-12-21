@@ -26,6 +26,9 @@ export type SyncResult = { serverTime: number };
 
 const MAX_TIME = 8.64e15;
 const DEVICE_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
+const MAX_DEVICES = 5;
+const lastAtOf = (r: { lastAt?: unknown } | null | undefined) =>
+  typeof r?.lastAt === 'number' && Number.isFinite(r.lastAt) ? r.lastAt : -Infinity;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -66,7 +69,16 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     if (typeof inp.deviceTime !== 'number' || !Number.isFinite(inp.deviceTime) || Math.abs(inp.deviceTime) > MAX_TIME) {
       throw new ApiError('bad_request');
     }
-    await store.update({ [`clockSync/${uid}/${inp.deviceId}`]: { lastAt: nowMs, offsetMs: nowMs - inp.deviceTime } });
+    // Keep at most MAX_DEVICES per user: a new device beyond that replaces the least recently synced ones.
+    const known = (await store.get<Record<string, { lastAt?: unknown }>>(`clockSync/${uid}`)) ?? {};
+    const others = Object.entries(known)
+      .filter(([id]) => id !== inp.deviceId)
+      .sort(([, a], [, b]) => lastAtOf(a) - lastAtOf(b));
+    const updates: Record<string, unknown> = {
+      [`clockSync/${uid}/${inp.deviceId}`]: { lastAt: nowMs, offsetMs: nowMs - inp.deviceTime },
+    };
+    for (const [id] of others.slice(0, Math.max(0, others.length - (MAX_DEVICES - 1)))) updates[`clockSync/${uid}/${id}`] = null;
+    await store.update(updates);
     return { serverTime: nowMs };
   }
 
