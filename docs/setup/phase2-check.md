@@ -85,3 +85,26 @@ Differences:
 ## Re-run
 
 Same as `phase1-check.md` ("Re-run"), then `CONTEXT=deploy-preview npm run build` and `npx vite preview` with a proxy for `/.netlify/functions` to :8888.
+
+## Final-review fix wave re-check (21 Dec 2026, after 1409831)
+
+Same setup as above: test project `aced-attendance-test` only, functions on :8888, `CONTEXT=deploy-preview` build served by `vite preview` on :4173 with a proxy config outside the repo, agent-browser (Chrome) at 360×740. Geolocation permission could not be granted, so `navigator.geolocation` was again stubbed in the page with the office coordinates. The e2e geofence settings were seeded for the test and removed afterwards (the test project had none). Shots `fix-*.png` in the git-ignored shots folder. Nothing was pushed or deployed.
+
+| # | Check | Result | Note |
+|---|---|---|---|
+| D1 | `/ui` at 360 px: no horizontal overflow | PASS | scrollWidth 360 = viewport. Calendar 260 px wide, day cells 35 px wide × 44 px high. `fix-calendar-360.png` |
+| D2/D3 | axe (WCAG 2.0/2.1 A and AA), both themes on one page | PASS | 0 violations, 23 rules passed. Out-of-month days are plain `--ink2`; markers are hidden SVG shapes |
+| D4 | Offline banner above the bottom nav at 360×740 | PASS | Banner 604–664 px, nav 680–740 px: no overlap. Toast region uses the same offset. `fix-offline-coldstart-360.png` |
+| D5 | Offline cold start as e2e staff | PASS | Signed in online once, network off, reload: the app shell and Attendance screen with **Clock In** appear after about 3 s (cached profile and settings; logo shows, it is precached). With the cached profile removed: "You're offline. Connect once to finish signing in." instead of endless Loading. |
+| C2d | Geofence on, no position | PASS | With location denied, the tap shows the location message and nothing is queued |
+| 8 | Offline clock-in end to end | PASS | Tap at 12:17:18 Lagos offline: queued with the position. 40 s later, network on: "Your offline clock-in was sent." Record `clockIn 12:17`, `stampedBy: device`, no `review` flag, created 40 s after the tap. The "No signal" line went away once sent; the screen showed "Clocked in at 12:17 PM" once the database reconnected (a few seconds). `fix-offline-queued.png`, `fix-online-sent.png` |
+| C1 | Expired ID token offline | PASS (unit test) | `ClockCard.test.tsx`: getIdToken rejects with `auth/network-request-failed` → tap queued; `api.test.ts` maps it to `offline` |
+| I1 | Lazy screen offline, code not on the device | PASS | With the preview server stopped and the browser offline, opening Directory shows "This screen needs a connection the first time. Try again when you're back online." with Retry, no reload. Back online, Retry loaded the screen without a page reload. `fix-offline-lazy-route.png`. (Chrome's offline emulation does not apply to service-worker fetches, so the server had to be stopped to make the chunk fetch fail.) |
+| 5 | Update flow | PASS | Rebuilt with a one-line change (reverted, not committed): "A new version is ready." appeared; one click on Reload → one navigation, new entry hash, toast gone, no second reload after 6 s. `fix-update-toast.png` |
+| 11 | `scripts/e2e-phase1.mts` | PASS | 32/32 |
+| 10 | Lighthouse 13.9.1, mobile, simulated throttling (default: 150 ms RTT, 1.6 Mbps, 4× CPU), signed-out first load, 3 runs | PASS vs 3 s (guide only, see release gate) | TTI **2.8 / 2.5 / 2.8 s** (was 4.3 s), FCP 0.8 s, LCP 2.8 / 0.8 / 2.8 s, TBT 330–620 ms, Speed Index 1.6–2.0 s, CLS 0, score 0.80–0.90. Transfer 225 KiB (was 338 KiB); no Google gapi script any more. |
+| 10b | Lighthouse with `--throttling.rttMs=70 --throttling.throughputKbps=9000 --throttling.cpuSlowdownMultiplier=4`, 3 runs | PASS | TTI **0.9 / 4.4 / 1.0 s**, FCP 0.4–0.7 s, LCP 0.9–2.1 s, TBT 190 / 2 860 / 220 ms, score 0.97 / 0.69 / 0.96. The 4.4 s run had 2.9 s of blocking time; Lighthouse warned that this machine's CPU is slower than it expects, so treat single runs as noisy. |
+
+Bundle after the wave: entry 118.1 kB (budget 346 kB), firebase chunk 316 kB (was 349 kB, the popup/redirect resolver is gone), initial JS 598.9 kB minified. `check:bundle` now also fails if any file the entry loads (its imports, CSS, logo) is missing from the precache: 5/5 precached.
+
+The 3 s target stays a release gate on a real mid-range Android phone over 4G (owner decision); the numbers above are a guide.
