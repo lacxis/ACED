@@ -15,9 +15,15 @@ if (!entry) {
 
 const size = (file) => statSync(join(DIST, file)).size;
 const seen = new Set();
+// What the first load needs: the entry, its static imports, their CSS and images (the logo). Fonts are
+// left out on purpose: they are cached at runtime once used (the check below fails if they are precached).
+const isFont = (f) => /\.woff2?$/.test(f);
+const shellFiles = new Set();
 (function walk(chunk) {
   if (seen.has(chunk.file)) return;
   seen.add(chunk.file);
+  shellFiles.add(chunk.file);
+  for (const f of [...(chunk.css ?? []), ...(chunk.assets ?? []).filter((a) => !isFont(a))]) shellFiles.add(f);
   for (const key of chunk.imports ?? []) walk(manifest[key]);
 })(entry);
 
@@ -55,5 +61,14 @@ for (const u of urls) {
   }
 }
 if (urls.length === 0) { console.error('FAIL: no precache entries found in dist/sw.js'); failed = true; }
+// Everything the first load needs must be precached, or the app cannot start offline.
+const precached = new Set(urls.map((u) => u.replace(/^\//, '')));
+for (const f of shellFiles) {
+  if (!precached.has(f)) {
+    console.error(`FAIL: ${f} is loaded by the entry but not precached by the service worker`);
+    failed = true;
+  }
+}
+console.log(`shell files precached: ${[...shellFiles].filter((f) => precached.has(f)).length}/${shellFiles.size}`);
 
 process.exit(failed ? 1 : 0);
