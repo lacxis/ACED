@@ -60,6 +60,41 @@ describe('sharedListener', () => {
     expect(r.status === 'error' && r.message).toBe(messageFor('forbidden'));
   });
 
+  it('a subscriber that leaves during a synchronous answer stops the listener', () => {
+    let subs = 0; let unsubs = 0; let fail: (e: unknown) => void = () => {};
+    // First time: an error. On retry the answer is cached and comes inside subscribe(), before it returns.
+    const subscribe = (d: (v: number) => void, e: (x: unknown) => void) => {
+      subs++; fail = e;
+      if (subs > 1) d(5);
+      return () => { unsubs++; };
+    };
+    const l = sharedListener('k', subscribe);
+    let leaveOnReady = false;
+    const leave = l.subscribe((r) => { if (leaveOnReady && r.status === 'ready') leave(); });
+    fail(new Error('boom'));
+    const r = l.current();
+    if (r.status !== 'error') throw new Error('expected error');
+    leaveOnReady = true;
+    r.retry();
+    expect(subs).toBe(2);
+    expect(unsubs).toBe(2); // the first listener (retry) and the second (left during its own answer)
+  });
+
+  it('leaving while still loading stops the listener and the slow timer', () => {
+    vi.useFakeTimers();
+    const { h, subscribe } = fake<number>();
+    const l = sharedListener('k', subscribe);
+    const seen: Resource<number>[] = [];
+    const leave = l.subscribe((r) => seen.push(r));
+    leave();
+    expect(h.unsubs).toBe(1);
+    vi.advanceTimersByTime(LOAD_TIMEOUT_MS * 2);
+    expect(l.current()).toEqual({ status: 'loading' });
+    expect(seen).toEqual([{ status: 'loading' }]);
+    h.onData(9); // a late answer from the stopped listener is ignored
+    expect(l.current()).toEqual({ status: 'loading' });
+  });
+
   it('retry resubscribes', () => {
     const { h, subscribe } = fake<number>();
     const l = sharedListener('k', subscribe);

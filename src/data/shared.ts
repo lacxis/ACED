@@ -25,10 +25,12 @@ export function sharedListener<T>(_key: string, subscribe: Subscribe<T>): Shared
     timer = setTimeout(() => {
       if (mine === gen && state.status === 'loading') set(errorState(SLOW_MESSAGE));
     }, LOAD_TIMEOUT_MS);
-    stop = subscribe(
+    const s = subscribe(
       (data) => { if (mine === gen) { clearTimer(); set({ status: 'ready', data }); } },
       (e) => { if (mine === gen) { clearTimer(); set(errorState(messageForListenerError(e))); } },
     );
+    // A cached answer can arrive inside subscribe(); if the last subscriber left then, stop at once.
+    if (mine !== gen) s(); else stop = s;
   }
 
   function teardown() {
