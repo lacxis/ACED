@@ -10,7 +10,7 @@ ACED Attendance works, but it looks and feels like an internal tool, and it trus
 Success means:
 - staff clock in, plan leave and see their month without help;
 - line managers decide requests from their phone in seconds, with the context they need on screen;
-- HR runs approvals, appraisals and payroll exports from one place;
+- HR runs approvals, appraisals and attendance reports from one place;
 - the system, not the browser, decides who can do what and what time it is.
 
 ## 2. Goals, non-goals, anti-goals
@@ -25,7 +25,7 @@ Success means:
 **Non-goals**
 - Changing backend vendor. This stays on Firebase Realtime Database, Firebase Auth and Netlify.
 - Native iOS or Android apps. The app is installable from the browser; a native wrapper (for real lock-screen timers) is a later, separate decision.
-- Payroll calculation. ACED exports attendance for payroll and does not compute pay.
+- Payroll, in any form: no pay calculation and no payroll file. **Owner decision (21 Dec 2026).**
 - Multiple project managers per appraisal (owner: "at the moment, no"). The data must allow it later (section 7).
 
 **Anti-goals (would count as failure even if it works)**
@@ -43,7 +43,7 @@ Five roles, which can be combined on one person. Being a project manager is not 
 |---|---|
 | **Staff** (everyone except executives) | Clocking in and out, leave, time fixes, their month, their appraisal |
 | **Line manager** (anyone people report to; derived from `reportingManager`) | Team today, first-stage approvals, early-leave requests, nudges, appraisal stage |
-| **HR** | Final leave approval, time fixes, appraisal cycles and sign-off, company attendance, watchlist, payroll export |
+| **HR** | Final leave approval, time fixes, appraisal cycles and sign-off, company attendance, watchlist, attendance reports |
 | **Admin** | Invitations, roles and reporting lines, settings, holidays, leave types, clients, audit log |
 | **Executive** | Monday digest email; read-only company view if they log in; signs off HR's own appraisal. Does not clock in |
 | **Project manager** (assigned per appraisal) | Scores key results on the appraisals they are assigned to. Nothing else |
@@ -64,7 +64,6 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 | See company register and watchlist | | own team | yes | register only | read-only |
 | Leave reasons, appraisal scores | own | own reports | yes | **no** | read-only |
 | Start appraisal cycles, final sign-off | | | yes | | signs off HR's own |
-| Payroll export | | | yes | | |
 | Invite staff, set roles and reporting lines | | | | yes | |
 | Settings, holidays, leave types, clients | | | | yes | |
 | Audit log | | | | yes | |
@@ -201,7 +200,7 @@ Today HR powers need both `admin` and `hr` (`isHR` in `domain/permissions.ts`, a
 
   The thresholds are settings. Dismissing a flag is logged.
 - **Command bar (Ctrl/Cmd+K).** Approve waiting items, export, nudge everyone not in, open a person, jump to a screen. Available to HR and admin, with each person seeing only the commands their roles allow.
-- **Payroll export.** Month CSV with one row per person: working days to date, days present, days late, leave days by type, unexplained absences, and time fixes still open. Holidays are excluded. A register CSV for any single day is also available. Both are generated on the server for the date range, so the browser no longer downloads whole histories.
+- **Attendance export.** A plain month CSV from Reports, for the people the viewer can already see: working days to date, days worked, days late, leave days by type, unexplained absences and missing clock-outs. The current day is not counted until it has ended. Holidays are excluded. A register CSV for any single day is also available. Both are generated on the server for the date range, so the browser no longer downloads whole histories.
 - **Appraisals.** Section 7.
 - **Executive Monday digest.** An email at 7 am Lagos time with last week's attendance %, late arrivals, unexplained absences, next week's leave, and appraisal progress. Sent by a scheduled function.
 
@@ -283,7 +282,7 @@ Every server function: verifies the ID token, loads roles on the server, applies
 
 Each phase is a set of pull requests on `redesign`. **Owner decision: one big release.** Nothing goes live until all phases are done and the owner has approved a full preview. So the security work in phase 1 is built straight into the new structure, and the old screens are not rewired. A preview goes to the owner at the end of each phase.
 
-**Owner decision: mockups first.** Before phase 3 builds them, the screens not yet in the round-two reference (admin, appraisals with stage board, fairness view, trend and acknowledge, reports and payroll export, sign-in and invitations, executive overview, command bar) are added to the reference in Aurora and Linen and approved by the owner.
+**Owner decision: mockups first.** Before phase 3 builds them, the screens not yet in the round-two reference (admin, appraisals with stage board, fairness view, trend and acknowledge, reports, sign-in and invitations, executive overview, command bar) are added to the reference in Aurora and Linen and approved by the owner.
 
 **Before phase 1 starts, the owner sets up the following, with a step-by-step guide:**
 - a Firebase test project;
