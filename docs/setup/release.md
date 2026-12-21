@@ -141,6 +141,11 @@ Roll back both halves together, rules first:
 2. **Site:** in Netlify open **Deploys**, click the previous published deploy and choose
    **Publish deploy**.
 
-The backfills do not need undoing: the old site ignores the new private copies, and the
-roles backfill only added the plain "employee" role. Tell your developer what happened
-before trying the release again.
+The roles backfill does not need undoing: it only added the plain "employee" role.
+
+The privacy backfill is different. Its second pass removes each leave reason from the
+old place (`leaves/…/reason`) after copying it to `leaveReasons`. The old site only reads
+the old place, so after a rollback it shows **no leave reasons** for requests made before
+the release. Nothing is lost (the copies are safe in `leaveReasons`), but if the old site
+must show reasons again, ask your developer to copy them back before you re-open it.
+Tell your developer what happened before trying the release again.
