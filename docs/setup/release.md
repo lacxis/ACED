@@ -29,7 +29,7 @@ In Netlify open **Site configuration → Environment variables** and check, for 
 
 - `FIREBASE_SERVICE_ACCOUNT`: the production key file, pasted as one line.
 - `FIREBASE_DB_URL`: the production database address.
-- `RESEND_API_KEY`, `MAIL_FROM`, `ALLOWED_EMAIL_DOMAIN`: as before.
+- `RESEND_API_KEY`, `MAIL_FROM`, `ALLOWED_EMAIL_DOMAIN`: set up on the company domain first, see `sending-email.md`. Without it invitations do not reach staff.
 
 And for **Deploy previews** and **Branch deploys**: the **test** project's
 `FIREBASE_SERVICE_ACCOUNT`, `FIREBASE_DB_URL` and all `VITE_FB_*` values (see

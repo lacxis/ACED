@@ -19,7 +19,7 @@ Each slice ends with: unit tests, type check, build, bundle check, an axe and wi
 Phase 4 (command bar, watchlist, push, nudges, Monday email) and phase 5 (appraisals) follow.
 
 ## Decided while building
-- The Monday email shows numbers only, unless the owner says otherwise.
+- The Monday email shows numbers only (owner confirmed, 21 Dec 2026).
 - A short press on the ring shows a plain "Clock in" button, so nobody has to be able to hold.
 - A home day with no confirmation neither adds to nor ends the on-time run; the design only says a missed *office* day ends it.
 - A clock that could not be sent before the day ended stays on the Today screen until the person asks for a fix or dismisses it.
