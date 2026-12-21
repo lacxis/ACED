@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, type Auth } from 'firebase/auth';
 import { getDatabase, type Database } from 'firebase/database';
 
 /**
@@ -48,5 +48,7 @@ if (!firebaseConfig.databaseURL || !firebaseConfig.projectId) {
 export const FIREBASE_ENABLED = env.VITE_FIREBASE_ENABLED !== 'false';
 
 export const app: FirebaseApp = initializeApp(firebaseConfig);
-export const auth: Auth = getAuth(app);
+// initializeAuth instead of getAuth: getAuth also loads the popup/redirect resolver (Google's gapi
+// script, an extra download on first load). Sign-in is email and password only, so it is not needed.
+export const auth: Auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 export const db: Database = getDatabase(app);
