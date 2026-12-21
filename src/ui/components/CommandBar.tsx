@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { filterCommands, type CommandItem } from '../logic/commandFilter';
 import { useReturnFocus } from './hooks';
 import './CommandBar.css';
@@ -23,8 +23,9 @@ export function CommandBar({ open, onClose, items }: CommandBarProps) {
   const listId = `${uid}-list`;
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  useReturnFocus(open);
-  useEffect(() => { if (open) { setQuery(''); setActive(0); } }, [open]);
+  const input = useRef<HTMLInputElement>(null);
+  useReturnFocus(open); // declared before the focus effect so it records the opener, not the input
+  useEffect(() => { if (open) input.current?.focus(); else { setQuery(''); setActive(0); } }, [open]);
 
   const shown = useMemo(() => filterCommands(items, query), [items, query]);
   if (!open) return null;
@@ -37,13 +38,14 @@ export function CommandBar({ open, onClose, items }: CommandBarProps) {
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(shown.length ? (idx - 1 + shown.length) % shown.length : 0); }
     else if (e.key === 'Enter') { e.preventDefault(); if (shown[idx]) run(shown[idx]); }
     else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+    else if (e.key === 'Tab') e.preventDefault(); // modal: the input is the only tab stop
   };
 
   return (
     <div className="ui-cmd__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="ui-cmd" role="dialog" aria-modal="true" aria-label="Command bar">
         <input
-          autoFocus className="ui-cmd__input" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+          ref={input} className="ui-cmd__input" role="combobox" aria-expanded={shown.length > 0} aria-controls={listId} aria-autocomplete="list"
           aria-label="Search commands" aria-activedescendant={shown.length ? optId(idx) : undefined}
           value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} onKeyDown={onKeyDown}
           placeholder="Type a command…"

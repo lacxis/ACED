@@ -109,6 +109,20 @@ describe('SwipeCard', () => {
     expect(d).toHaveBeenCalledTimes(1);
   });
 
+  it('pointercancel resets and never approves or declines', () => {
+    setWidth(300);
+    const a = vi.fn(); const d = vi.fn();
+    render(<SwipeCard title="Leave request" onApprove={a} onDecline={d} />);
+    const card = screen.getByTestId('swipe-surface');
+    fireEvent.pointerDown(card, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(card, { clientX: 260, pointerId: 1 });
+    fireEvent.pointerCancel(card, { clientX: 260, pointerId: 1 });
+    fireEvent.pointerUp(card, { clientX: 260, pointerId: 1 });
+    expect(a).not.toHaveBeenCalled();
+    expect(d).not.toHaveBeenCalled();
+    expect(card.style.getPropertyValue('--swipe-x')).toBe('0px');
+  });
+
   it('short swipe does nothing', () => {
     setWidth(300);
     const a = vi.fn(); const d = vi.fn();
@@ -201,6 +215,53 @@ describe('CommandBar', () => {
     await user.keyboard('{Enter}');
     expect(run).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('returns focus to the opener on Escape and after running a command', async () => {
+    const user = userEvent.setup();
+    const run = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (<><button onClick={() => setOpen(true)}>Open bar</button>
+        <CommandBar open={open} onClose={() => setOpen(false)} items={[{ id: 'a', label: 'One', run }]} /></>);
+    }
+    render(<Harness />);
+    const opener = screen.getByRole('button', { name: 'Open bar' });
+    await user.click(opener);
+    expect(document.activeElement).toBe(screen.getByRole('combobox'));
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(opener);
+    await user.click(opener);
+    await user.keyboard('{Enter}');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Tab stays in the modal command bar; query resets on reopen; aria-expanded tracks options', async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (<><button onClick={() => setOpen(true)}>Open bar</button>
+        <CommandBar open={open} onClose={() => setOpen(false)} items={[{ id: 'a', label: 'One', run: () => {} }]} /></>);
+    }
+    render(<Harness />);
+    const input = screen.getByRole('combobox');
+    await user.tab(); await user.tab({ shift: true });
+    expect(document.activeElement).toBe(input);
+    await user.type(input, 'zzz');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Open bar' }));
+    const again = screen.getByRole('combobox') as HTMLInputElement;
+    expect(again.value).toBe('');
+    expect(again.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('ring defs ids are unique per instance', () => {
+    const { container } = render(<><Ring value={0.3} label="A" /><Ring value={0.6} label="B" /></>);
+    const ids = Array.from(container.querySelectorAll('[id]')).map((e) => e.id);
+    expect(ids.length).toBe(4);
+    expect(new Set(ids).size).toBe(4);
   });
 
   it('arrow keys move the active option; Escape closes', async () => {

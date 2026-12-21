@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { addDays, monthGrid } from '../logic/calendar';
 import './Calendar.css';
 
@@ -22,6 +22,7 @@ function fullLabel(date: string, mark?: CalendarMark) {
 
 /** APG date grid: one tab stop (roving tabindex), arrows move by day/week, Home/End jump within the week. */
 export function Calendar({ month, marks = {}, onSelect }: CalendarProps) {
+  const titleId = useId();
   const cells = useMemo(() => monthGrid(month, 1), [month]);
   const first = `${month}-01`;
   const [focused, setFocused] = useState(first);
@@ -50,8 +51,8 @@ export function Calendar({ month, marks = {}, onSelect }: CalendarProps) {
   const rows = Array.from({ length: 6 }, (_, r) => cells.slice(r * 7, r * 7 + 7));
   return (
     <div className="ui-cal">
-      <div className="ui-cal__title" id={`cal-${month}`}>{MONTHS[m - 1]} {y}</div>
-      <div role="grid" aria-labelledby={`cal-${month}`} className="ui-cal__grid">
+      <div className="ui-cal__title" id={titleId}>{MONTHS[m - 1]} {y}</div>
+      <div role="grid" aria-labelledby={titleId} className="ui-cal__grid">
         <div role="row" className="ui-cal__row">
           {WEEK_HEAD.map((d) => <div key={d} role="columnheader" aria-label={DAYS[d]} className="ui-cal__dow">{DAYS[d].slice(0, 3)}</div>)}
         </div>

@@ -29,20 +29,23 @@ export function SwipeCard({ title, meta, onApprove, onDecline, children }: Swipe
     if (startX.current === null) return;
     setX(e.clientX - startX.current);
   };
+  const reset = () => {
+    startX.current = null;
+    surface.current?.classList.remove('ui-swipe--drag');
+    setX(0);
+  };
   const end = () => {
     if (startX.current === null) return;
     const width = surface.current?.getBoundingClientRect().width ?? 0;
     const out = swipeOutcome(dx.current, width);
-    startX.current = null;
-    surface.current?.classList.remove('ui-swipe--drag');
-    setX(0);
+    reset();
     if (out === 'approve') onApprove();
     else if (out === 'decline') onDecline();
   };
 
   return (
     <article className="ui-swipe" aria-label={title}>
-      <div ref={surface} className="ui-swipe__surface" data-testid="swipe-surface" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+      <div ref={surface} className="ui-swipe__surface" data-testid="swipe-surface" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={reset}>
         <h3 className="ui-swipe__title">{title}</h3>
         {meta && <p className="ui-swipe__meta">{meta}</p>}
         {children}
