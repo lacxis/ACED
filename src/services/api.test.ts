@@ -91,6 +91,73 @@ describe('callServer', () => {
     expect(err).toBeInstanceOf(ServerError);
     expect(err.code).toBe('offline');
   });
+
+  it('a token refresh that fails for lack of network becomes offline', async () => {
+    authState.currentUser = {
+      getIdToken: async () => { throw Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' }); },
+    };
+
+    const err = (await callServer('clock', {}).catch((e: unknown) => e)) as ServerError;
+
+    expect(err).toBeInstanceOf(ServerError);
+    expect(err.code).toBe('offline');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('a token refresh that fails with a TypeError becomes offline', async () => {
+    authState.currentUser = { getIdToken: async () => { throw new TypeError('Failed to fetch'); } };
+
+    const err = (await callServer('clock', {}).catch((e: unknown) => e)) as ServerError;
+
+    expect(err.code).toBe('offline');
+  });
+
+  it('other token errors are not mistaken for offline', async () => {
+    const boom = Object.assign(new Error('user disabled'), { code: 'auth/user-disabled' });
+    authState.currentUser = { getIdToken: async () => { throw boom; } };
+
+    const err = await callServer('clock', {}).catch((e: unknown) => e);
+
+    expect(err).toBe(boom);
+  });
+
+  describe('timeout', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('a clock call with no answer after 12 s becomes offline', async () => {
+      vi.useFakeTimers();
+      let signal: AbortSignal | undefined;
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => new Promise((_res, rej) => {
+        signal = init.signal ?? undefined;
+        signal?.addEventListener('abort', () => rej(new DOMException('The operation was aborted.', 'AbortError')));
+      }));
+
+      const pending = callServer('clock', {}).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(11_900);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      const err = (await pending) as ServerError;
+
+      expect(signal?.aborted).toBe(true);
+      expect(err).toBeInstanceOf(ServerError);
+      expect(err.code).toBe('offline');
+    });
+
+    it('a clock call that answers in time is not aborted', async () => {
+      vi.useFakeTimers();
+      fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: 1 }));
+
+      await expect(callServer('clock', {})).resolves.toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('other functions have no timeout', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: 1 }));
+      await callServer('leave', {});
+      const [, init] = fetchMock.mock.calls[0];
+      expect(init.signal).toBeUndefined();
+    });
+  });
 });
 
 describe('messageFor', () => {

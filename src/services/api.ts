@@ -23,6 +23,14 @@ export class ServerError extends Error {
   }
 }
 
+/** How long a `clock` call may wait for the server before it counts as offline. */
+export const CLOCK_TIMEOUT_MS = 12_000;
+
+/** A fetch TypeError, or Firebase Auth's own "no network" error (e.g. while refreshing an ID token). */
+function isNetworkFailure(err: unknown): boolean {
+  return err instanceof TypeError || (err as { code?: unknown } | null)?.code === 'auth/network-request-failed';
+}
+
 type Envelope<T> = { ok: true; data: T } | { ok: false; error: string };
 
 /**
@@ -39,19 +47,33 @@ export async function callServer<T>(
   if (!opts.anonymous) {
     const user = auth.currentUser;
     if (!user) throw new ServerError('unauthenticated');
-    headers.Authorization = `Bearer ${await user.getIdToken()}`;
+    let token: string;
+    try {
+      token = await user.getIdToken();
+    } catch (err) {
+      // An expired token is refreshed over the network: with no signal that is "offline", not a failure.
+      if (isNetworkFailure(err)) throw new ServerError('offline');
+      throw err;
+    }
+    headers.Authorization = `Bearer ${token}`;
   }
 
+  // A clock tap on a weak signal must not hang: after CLOCK_TIMEOUT_MS it is treated as offline (and queued).
+  const controller = fn === 'clock' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), CLOCK_TIMEOUT_MS) : null;
   let res: Response;
   try {
     res = await fetch(`/.netlify/functions/${fn}`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+      ...(controller ? { signal: controller.signal } : {}),
     });
   } catch (err) {
-    if (err instanceof TypeError) throw new ServerError('offline');
+    if (err instanceof TypeError || controller?.signal.aborted) throw new ServerError('offline');
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   let json: Envelope<T> | null = null;
