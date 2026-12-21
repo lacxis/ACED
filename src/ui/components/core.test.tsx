@@ -138,3 +138,21 @@ describe('toast pinned action', () => {
     vi.useRealTimers();
   });
 });
+
+describe('toast context', () => {
+  afterEach(cleanup);
+  it('showing a toast does not re-render the components that use it', () => {
+    cleanup();
+    let renders = 0;
+    function Trigger() {
+      const t = useToast();
+      renders++;
+      return <button onClick={() => t.show('Saved')}>show saved</button>;
+    }
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    const before = renders;
+    act(() => { screen.getByText('show saved').click(); });
+    expect(screen.getByText('Saved')).toBeTruthy();
+    expect(renders).toBe(before);
+  });
+});

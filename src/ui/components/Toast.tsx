@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import './Toast.css';
 
 type Tone = 'info' | 'error';
@@ -23,8 +23,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const toast = transient ?? pinned;
+  const api = useMemo(() => ({ show }), [show]); // a toast changing must not re-render every consumer
   return (
-    <Ctx.Provider value={{ show }}>
+    <Ctx.Provider value={api}>
       {children}
       <div className="ui-toast-region ui-new" aria-live="polite" aria-atomic="true">
         {toast && <div key={toast.id} className={`ui-toast ui-toast--${toast.tone}`}>{toast.msg}
