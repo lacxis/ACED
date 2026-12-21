@@ -15,11 +15,12 @@ export function useStaff() {
   return { staff: r.status === 'ready' ? r.data : NO_STAFF, loading: r.status !== 'ready' };
 }
 
+/** One day's record. An answer counts only for the person and day it was asked for: past midnight, it is loading again. */
 export function useRecord(uid: string, date: string) {
-  const [rec, setRec] = useState<AttendanceRecord | null>(null);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => api.subscribeRecord(uid, date, (r) => { setRec(r); setLoading(false); }), [uid, date]);
-  return { rec, loading };
+  const [answer, setAnswer] = useState<{ uid: string; date: string; rec: AttendanceRecord | null } | null>(null);
+  useEffect(() => api.subscribeRecord(uid, date, (rec) => setAnswer({ uid, date, rec })), [uid, date]);
+  const current = answer && answer.uid === uid && answer.date === date ? answer : null;
+  return { rec: current?.rec ?? null, loading: !current };
 }
 
 export function useHistory(uid: string) {
