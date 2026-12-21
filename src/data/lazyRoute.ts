@@ -6,7 +6,9 @@ export const CHUNK_RELOAD_WINDOW_MS = 60_000;
 export function isChunkLoadError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (err.name === 'ChunkLoadError') return true;
-  return err instanceof TypeError && err.message.includes('dynamically imported module');
+  if (!(err instanceof TypeError)) return false;
+  // Chrome/Edge, Firefox ("error loading dynamically imported module"), Safari.
+  return /dynamically imported module|Importing a module script failed/i.test(err.message);
 }
 
 /** True (and records the time) if no chunk reload happened in the last 60 s. */

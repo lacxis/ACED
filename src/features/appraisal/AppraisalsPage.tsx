@@ -5,7 +5,6 @@ import { IconAward } from '@/lib/icons';
 import { myReports, isAppraised, seesPrivate, isHR } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow, hrCoverRole } from '@/domain/appraisal';
-import { parseAppraisalDocx } from '@/services/docx';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import {
@@ -137,6 +136,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
   async function onFile(file: File) {
     setParsing(true); setError('');
     try {
+      const { parseAppraisalDocx } = await import('@/services/docx');
       const r = await parseAppraisalDocx(file);
       setKpis(r.kpis);
       setParsed({ position: r.position, qualification: r.qualification, yearsInPosition: r.yearsInPosition });

@@ -5,7 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useConnection } from '@/data/connection';
 import { ConnectionBanner } from './components/ConnectionBanner';
-import { lazyRoute } from '@/data/lazyRoute';
+import { MemoryRouter, useNavigate, useLocation } from 'react-router-dom';
+import { lazyRoute, isChunkLoadError } from '@/data/lazyRoute';
+import { RouteErrorBoundary } from './RouteErrorBoundary';
 
 vi.mock('@/firebase/config', () => ({ db: {} }));
 vi.mock('firebase/database', () => ({ ref: vi.fn(), onValue: vi.fn() }));
@@ -147,3 +149,39 @@ describe('chunk load recovery', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('chunk error detection', () => {
+  it('matches Chrome, Firefox and Safari messages', () => {
+    expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: /a.js'))).toBe(true);
+    expect(isChunkLoadError(new TypeError('error loading dynamically imported module: /a.js'))).toBe(true);
+    expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true);
+    expect(isChunkLoadError(new TypeError('x is not a function'))).toBe(false);
+    expect(isChunkLoadError(new Error('Importing a module script failed.'))).toBe(false);
+  });
+});
+
+describe('route error boundary', () => {
+  it('navigating to another screen clears a crashed screen', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    function Nav() {
+      const go = useNavigate();
+      return <button onClick={() => go('/ok')}>go</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/bad']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Nav />
+        <RouteErrorBoundary><Switch /></RouteErrorBoundary>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'go' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('fine')).toBeTruthy();
+  });
+});
+
+function Switch() {
+  const { pathname } = useLocation();
+  if (pathname === '/bad') throw new Error('boom');
+  return <span>fine</span>;
+}

@@ -34,6 +34,21 @@ export default defineConfig(({ mode }) => {
         ['src/features/**/*.test.tsx', 'jsdom'],
       ],
     },
-    build: { outDir: 'dist', sourcemap: true },
+    build: {
+      outDir: 'dist',
+      sourcemap: true,
+      manifest: true,
+      rollupOptions: {
+        output: {
+          // Vendor code in its own long-cached chunks; the entry chunk keeps only app code.
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/node_modules[\\/](firebase|@firebase)[\\/]/.test(id)) return 'firebase';
+            if (/node_modules[\\/](react|react-dom|react-router|react-router-dom|@remix-run|scheduler)[\\/]/.test(id)) return 'react';
+            return undefined;
+          },
+        },
+      },
+    },
   };
 });

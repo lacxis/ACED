@@ -11,16 +11,17 @@ import { ProfileSetup } from '@/features/auth/ProfileSetup';
 import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
 import { LeavePage } from '@/features/leave/LeavePage';
-import { EmployeeDirectory } from '@/features/admin/EmployeeDirectory';
-import { SettingsPage } from '@/features/admin/SettingsPage';
-import { ReportsPage } from '@/features/reports/ReportsPage';
-import { NotificationsPage } from '@/features/notifications/NotificationsPage';
-import { AppraisalsPage } from '@/features/appraisal/AppraisalsPage';
-import { ToastProvider as UiToastProvider, ConnectionBanner } from '@/ui/components';
+import { ToastProvider as UiToastProvider, ConnectionBanner, LoadingState } from '@/ui/components';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { RouteErrorBoundary } from '@/ui/RouteErrorBoundary';
 import { lazyRoute } from '@/data/lazyRoute';
 import { galleryEnabled } from '@/features/gallery/galleryEnabled';
 
+const EmployeeDirectory = lazyRoute(() => import('@/features/admin/EmployeeDirectory').then((m) => ({ default: m.EmployeeDirectory })));
+const SettingsPage = lazyRoute(() => import('@/features/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const ReportsPage = lazyRoute(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const NotificationsPage = lazyRoute(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const AppraisalsPage = lazyRoute(() => import('@/features/appraisal/AppraisalsPage').then((m) => ({ default: m.AppraisalsPage })));
 const GalleryPage = lazyRoute(() => import('@/features/gallery/GalleryPage'));
 const SHOW_GALLERY = galleryEnabled({ dev: import.meta.env.DEV, context: __BUILD_CONTEXT__ });
 
@@ -52,7 +53,8 @@ function Shell() {
   return (
     <AppShell>
       <ConnectionBanner />
-      <ErrorBoundary>
+      <RouteErrorBoundary>
+      <Suspense fallback={<div className="ui-new"><LoadingState label="Loading…" /></div>}>
       <Routes>
         <Route path="/" element={<EmployeeDashboard />} />
         <Route path="/attendance" element={<AttendancePage />} />
@@ -64,7 +66,8 @@ function Shell() {
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      </ErrorBoundary>
+      </Suspense>
+      </RouteErrorBoundary>
     </AppShell>
   );
 }

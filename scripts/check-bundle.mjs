@@ -1,0 +1,45 @@
+// Bundle budget check. Run after `npm run build`: node scripts/check-bundle.mjs
+import { readFileSync, statSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const DIST = 'dist';
+const ENTRY_BUDGET = 346_000; // bytes, minified entry chunk
+const kB = (n) => `${(n / 1000).toFixed(1)} kB`;
+
+const manifest = JSON.parse(readFileSync(join(DIST, '.vite', 'manifest.json'), 'utf8'));
+const entry = Object.values(manifest).find((c) => c.isEntry && c.file.endsWith('.js'));
+if (!entry) {
+  console.error('check-bundle: no entry chunk in manifest');
+  process.exit(1);
+}
+
+const size = (file) => statSync(join(DIST, file)).size;
+const seen = new Set();
+(function walk(chunk) {
+  if (seen.has(chunk.file)) return;
+  seen.add(chunk.file);
+  for (const key of chunk.imports ?? []) walk(manifest[key]);
+})(entry);
+
+const entrySize = size(entry.file);
+const initialTotal = [...seen].reduce((sum, f) => sum + size(f), 0);
+console.log(`entry chunk ${entry.file}: ${entrySize} bytes (${kB(entrySize)}), budget ${ENTRY_BUDGET}`);
+console.log(`initial JS (entry + static imports, ${seen.size} files): ${initialTotal} bytes (${kB(initialTotal)})`);
+
+let failed = false;
+if (entrySize > ENTRY_BUDGET) {
+  console.error(`FAIL: entry chunk is ${entrySize - ENTRY_BUDGET} bytes over budget`);
+  failed = true;
+}
+
+const jsFiles = readdirSync(join(DIST, 'assets')).filter((f) => f.endsWith('.js'));
+// The Firebase client SDK's own error text mentions "firebase-admin"; that is not the package.
+const SDK_MESSAGE = 'instead of "firebase-admin"';
+for (const f of jsFiles) {
+  if (readFileSync(join(DIST, 'assets', f), 'utf8').replaceAll(SDK_MESSAGE, '').includes('firebase-admin')) {
+    console.error(`FAIL: client chunk assets/${f} contains "firebase-admin"`);
+    failed = true;
+  }
+}
+
+process.exit(failed ? 1 : 0);
