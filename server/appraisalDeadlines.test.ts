@@ -94,3 +94,16 @@ describe('HR nudges a stage column', () => {
   });
 });
 const code = async (p: Promise<unknown>) => { try { await p; } catch (e) { return (e as { code: string }).code; } return 'none'; };
+
+describe('Nudge reaches people without the app', () => {
+  it('falls back to email, and counts only what was delivered', async () => {
+    const HRC = { uid: 'hr1', roles: { employee: true, hr: true } as any, name: 'H' };
+    const sent: any[] = [];
+    const s = memoryStore({ ...world({ stage: 'manager' }), pushTokens: {}, usersPublic: { emp: { firstName: 'Ada' }, mgr: { firstName: 'M', email: 'm@acedconsulting.com' }, hr1: { firstName: 'H' } } }, AT('2026-12-21'));
+    const opts = { baseUrl: 'https://app.test', domain: 'acedconsulting.com', send: async (m: any) => { sent.push(m); }, push: async () => ({ dead: [] }) };
+    expect(await appraisal(s, HRC, { action: 'nudge', items: [{ uid: 'emp', id: 'q4' }] } as any, opts as any)).toEqual({ ok: true, nudged: 1, already: 0 });
+    expect(sent.map((m) => m.to)).toEqual(['m@acedconsulting.com']);
+    const s2 = memoryStore({ ...world({ stage: 'manager' }), pushTokens: {}, usersPublic: { emp: { firstName: 'Ada' }, mgr: { firstName: 'M' } } }, AT('2026-12-21'));
+    expect(await appraisal(s2, HRC, { action: 'nudge', items: [{ uid: 'emp', id: 'q4' }] } as any, opts as any)).toEqual({ ok: true, nudged: 0, already: 0, unreachable: 1 });
+  });
+});

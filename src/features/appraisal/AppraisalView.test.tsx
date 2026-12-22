@@ -112,3 +112,17 @@ describe('not your turn', () => {
     expect(screen.getByRole('img', { name: '0 of 5 stages finished' })).toBeTruthy();
   });
 });
+
+describe('asked again after HR sent it back', () => {
+  it('someone who already had their talk can still disagree', async () => {
+    view(base({ talk: { outcome: 'kept', reason: 'Agreed target', at: '2026-12-22' } }), 'ade');
+    expect(screen.queryByRole('button', { name: 'I’d like to discuss' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'I still disagree' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send to HR' }));
+    expect(db.respondToAppraisal).toHaveBeenCalledWith({ uid: 'ade', id: 'q4' }, 'disagree', {});
+  });
+  it('someone whose talk never happened can ask for it', () => {
+    view(base({ talk: { missed: true, at: '2026-12-22' } }), 'ade');
+    expect(screen.getByRole('button', { name: 'I’d like to discuss' })).toBeTruthy();
+  });
+});

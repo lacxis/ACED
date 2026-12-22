@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_SETTINGS } from './schedule';
-import { addWorkingDays, respond, recordTalk, replyTo, sendBack, extendDeadline, stillDisagrees, gapsWorthDiscussing } from './appraisal-flow';
+import { addWorkingDays, nextWorkingDay, respond, recordTalk, replyTo, sendBack, extendDeadline, stillDisagrees, gapsWorthDiscussing } from './appraisal-flow';
 import { nextAppraisalStage } from './appraisal';
 import type { Appraisal } from '@/types';
 
@@ -85,10 +85,10 @@ describe('send back and extend', () => {
     expect(a.talk).toBeUndefined();
   });
   it('HR extends a reply or talk deadline by a week, once', () => {
-    const a = extendDeadline(base({ stage: 'talk', dueBy: '2026-12-30' }), 'hr1', T);
+    const a = extendDeadline(base({ stage: 'talk', dueBy: '2026-12-30' }), 'hr1', T, S);
     expect(a).toMatchObject({ dueBy: '2027-01-06', extended: true });
-    expect(err(() => extendDeadline(a, 'hr1', T))).toBe('bad_request');
-    expect(err(() => extendDeadline(base({ stage: 'manager' }), 'hr1', T))).toBe('bad_request');
+    expect(err(() => extendDeadline(a, 'hr1', T, S))).toBe('bad_request');
+    expect(err(() => extendDeadline(base({ stage: 'manager' }), 'hr1', T, S))).toBe('bad_request');
   });
 });
 
@@ -96,5 +96,20 @@ describe('worth discussing', () => {
   it('marks items where the employee and the line manager differ by 2 or more', () => {
     expect(gapsWorthDiscussing(base())).toEqual(['kpi:0']);
     expect(gapsWorthDiscussing(base({ kpis: [{ kra: 'K', kpi: 'P', target: 'T', staff: 4, manager: 3 }] }))).toEqual([]);
+  });
+});
+
+describe('review fixes', () => {
+  it('after a send-back, a missed talk still allows the one talk', () => {
+    const a = base({ talk: { missed: true, at: T } });
+    expect(respond(a, { answer: 'discuss', note: 'Please meet' }, T, S).stage).toBe('talk');
+  });
+  it('an extension that would land on a holiday moves to the next working day', () => {
+    // due Fri 18 Dec + 7 = Fri 25 Dec (holiday) → Tue 29 Dec (Mon 28 is a holiday too)
+    expect(extendDeadline(base({ stage: 'talk', dueBy: '2026-12-18' }), 'hr1', T, S).dueBy).toBe('2026-12-29');
+  });
+  it('the next working day', () => {
+    expect(nextWorkingDay('2026-12-26', S)).toBe('2026-12-29');
+    expect(nextWorkingDay('2026-12-22', S)).toBe('2026-12-22');
   });
 });

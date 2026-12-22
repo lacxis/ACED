@@ -16,6 +16,7 @@ import {
 } from '@/services/hooks';
 import { useToast } from '@/context/ToastContext';
 import { AppraisalView } from './AppraisalView';
+import { carriedGoals } from '@/domain/appraisal-view';
 import './Appraisals.css';
 import type { Appraisal, Employee, KpiRow } from '@/types';
 
@@ -103,7 +104,7 @@ export function AppraisalsPage() {
           {tab === 'rule' && <FormulaTab sample={sample ? { name: staff.find((p) => p.uid === sample.uid)?.firstName ?? 'a past appraisal', appraisal: sample } : undefined} />}
           {tab === 'quarters' && <QuarterTab cycles={cycles ?? {}} list={all.appraisals} />}
         </div>
-        {assigning && <AssignPanel me={user} staff={staff} onClose={() => setAssigning(false)} />}
+        {assigning && <AssignPanel me={user} staff={staff} history={all.appraisals} onClose={() => setAssigning(false)} />}
       </div>
     );
   }
@@ -138,7 +139,7 @@ export function AppraisalsPage() {
         </Section>
       )}
 
-      {assigning && <AssignPanel me={user} staff={staff} onClose={() => setAssigning(false)} />}
+      {assigning && <AssignPanel me={user} staff={staff} history={all.appraisals} onClose={() => setAssigning(false)} />}
     </div>
   );
 }
@@ -154,7 +155,7 @@ function Row({ a, who, onOpen, cta }: { a: Appraisal; who: string; onOpen: () =>
   );
 }
 
-function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; onClose: () => void }) {
+function AssignPanel({ me, staff, history, onClose }: { me: Employee; staff: Employee[]; history: Appraisal[]; onClose: () => void }) {
   const toast = useToast();
   const [empUid, setEmpUid] = useState('');
   const [cycleName, setCycleName] = useState('');
@@ -219,7 +220,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem' }}>
-          <L label="Employee"><select value={empUid} onChange={(e) => setEmpUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => isAppraised(s.roles) && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
+          <L label="Employee"><select value={empUid} onChange={(e) => { const u = e.target.value; setEmpUid(u); const g = carriedGoals(history, u); if (g.length && !kpis.some((r) => r.kra || r.kpi || r.target)) setKpis(g.map((x) => ({ ...x }))); }} style={inp}><option value="">— Choose —</option>{staff.filter((s) => isAppraised(s.roles) && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
           <L label="Project manager"><select value={pmUid} onChange={(e) => setPmUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => s.uid !== empUid && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
           <L label="Cycle name">
             <input list="apprCycleOpts" value={cycleName} onChange={(e) => onCycle(e.target.value)} placeholder="Q4 2026" style={inp} />

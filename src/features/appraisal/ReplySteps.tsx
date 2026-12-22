@@ -30,16 +30,18 @@ export function ResultReply({ a, names, onDone }: { a: Appraisal; names: Names; 
   const [picks, setPicks] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const gaps = gapsWorthDiscussing(a);
+  // One talk only: after a talk (sent back since), the choice is agree or still disagree.
+  const talked = !!a.talk && !a.talk.missed;
   const discuss = answer === 'discuss';
-  const ready = answer === 'agree' || (discuss && (picks.length > 0 || note.trim() !== ''));
+  const ready = answer === 'agree' || answer === 'disagree' || (discuss && (picks.length > 0 || note.trim() !== ''));
   const send = () => act('reply', async () => {
-    await respondToAppraisal(ref(a), discuss ? 'discuss' : 'agree', { ...(discuss && picks.length ? { items: picks } : {}), ...(note.trim() ? { note: note.trim() } : {}) });
+    await respondToAppraisal(ref(a), answer as 'agree' | 'discuss' | 'disagree', { ...(discuss && picks.length ? { items: picks } : {}), ...(note.trim() ? { note: note.trim() } : {}) });
     notifyApprovers('appraisal', a.uid, a.id);
   }, discuss ? `${names.manager} has been asked to talk` : 'Sent to HR').then((ok) => ok && onDone());
   return (
     <Card>
       <h3>What do you think?</h3>
-      <Pick value={answer} on={setAnswer} label={['', 'discuss', 'I’d like to discuss']} />
+      <Pick value={answer} on={setAnswer} label={talked ? ['', 'disagree', 'I still disagree'] : ['', 'discuss', 'I’d like to discuss']} />
       {discuss && gaps.length > 0 && (
         <fieldset className="apr-picks">
           <legend>What would you like to talk about?</legend>

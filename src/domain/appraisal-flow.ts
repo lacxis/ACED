@@ -21,6 +21,13 @@ const text = (v: unknown, max: number, required: boolean): string | undefined =>
   return v.trim();
 };
 
+/** `d` itself if it's a working day, otherwise the next one. */
+export function nextWorkingDay(d: string, s: AttendanceSettings): string {
+  let x = d;
+  for (let guard = 0; !isWorkingDay(x, s) && guard < 60; guard++) x = addDays(x, 1);
+  return x;
+}
+
 /** The date `n` working days after `from` (from itself not counted). */
 export function addWorkingDays(from: string, n: number, s: AttendanceSettings): string {
   let d = from, left = n;
@@ -62,7 +69,7 @@ export function respond(a: Appraisal, input: { answer?: unknown; items?: unknown
     if (!a.talk) throw bad();
     return { ...move(a, 'hr', today), response: { answer: 'disagree', ...(note ? { note } : {}), at: today } };
   }
-  if (input.answer !== 'discuss' || a.talk) throw bad();
+  if (input.answer !== 'discuss' || (a.talk && !a.talk.missed)) throw bad(); // one talk; a missed one can still happen
   const refs = new Set(scoreRefs(a));
   const items = input.items === undefined ? [] : input.items;
   if (!Array.isArray(items) || items.length > 60 || items.some((r) => typeof r !== 'string' || !refs.has(r))) throw bad();
@@ -138,8 +145,8 @@ export function sendBack(a: Appraisal, input: { note?: unknown; to?: unknown }, 
 }
 
 /** HR gives one person a week more on a reply or talk. Once. */
-export function extendDeadline(a: Appraisal, by: string, today: string): Appraisal {
+export function extendDeadline(a: Appraisal, by: string, today: string, s: AttendanceSettings): Appraisal {
   if (!['acknowledge', 'talk', 'reply'].includes(a.stage) || !a.dueBy || a.extended) throw bad();
-  const dueBy = addDays(a.dueBy, 7);
+  const dueBy = nextWorkingDay(addDays(a.dueBy, 7), s);
   return { ...a, dueBy, extended: true, history: [...(a.history ?? []), { kind: 'extend', from: a.stage, to: a.stage, by, at: today, note: `Until ${dueBy}` }] };
 }

@@ -5,7 +5,7 @@ import type { Appraisal, Employee } from '@/types';
 
 const h = vi.hoisted(() => ({ formula: null as unknown }));
 vi.mock('@/firebase/config', () => ({ auth: {}, db: {} }));
-vi.mock('@/services/hooks', () => ({ useAppraisalFormula: () => ({ formula: h.formula, known: true }) }));
+vi.mock('@/services/hooks', () => ({ useAppraisalFormula: () => ({ formula: h.formula, known: true }), useSettings: () => ({ workStart: '08:00', workEnd: '17:00', lateThreshold: '08:20', onsiteDays: [1, 2, 3, 4, 5], wfhDays: [], workingDays: [1, 2, 3, 4, 5], timezone: 'Africa/Lagos', holidays: [] }) }));
 vi.mock('@/services/db', () => ({
   nudgeAppraisalHolders: vi.fn(async () => ({ ok: true, nudged: 2, already: 0 })),
   startAppraisalCycle: vi.fn(async () => ({ ok: true })), applyFormulaToCycle: vi.fn(async () => ({ ok: true, unfinished: 1 })),
@@ -52,6 +52,16 @@ describe('quarters', () => {
     expect(screen.getByText(/The 1 unfinished appraisals will be scored/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Apply to Q4 2026' }));
     expect(db.applyFormulaToCycle).toHaveBeenCalledWith('q4');
+  });
+});
+
+describe('quarter dates', () => {
+  it('a due date on a weekend is refused before sending', async () => {
+    wrap(<QuarterTab cycles={{}} list={[]} />);
+    const d = screen.getByLabelText('Self-review due') as HTMLInputElement;
+    await userEvent.clear(d); await userEvent.type(d, '2030-01-05'); // a Saturday
+    expect(screen.getByText(/Self-review is due on a weekend or holiday/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

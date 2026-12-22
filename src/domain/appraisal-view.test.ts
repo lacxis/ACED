@@ -47,3 +47,14 @@ describe('how each manager scores', () => {
     ]);
   });
 });
+
+import { carriedGoals } from './appraisal-view';
+describe('goals carried into the next quarter', () => {
+  it('come from the latest finished appraisal that has them', () => {
+    const g = (kra: string) => [{ kra, kpi: '', target: 'T' }];
+    const list = [ap({ id: 'q2', createdAt: '2026-07-01', nextGoals: g('old') }), ap({ id: 'q3', createdAt: '2026-10-01', nextGoals: g('newest finished') }),
+      ap({ id: 'q4', createdAt: '2027-01-01', stage: 'manager', nextGoals: g('draft, not finished') }), ap({ id: 'x', uid: 'other', createdAt: '2027-01-02', nextGoals: g('someone else') })];
+    expect(carriedGoals(list, 'emp')).toEqual(g('newest finished'));
+    expect(carriedGoals([], 'emp')).toEqual([]);
+  });
+});

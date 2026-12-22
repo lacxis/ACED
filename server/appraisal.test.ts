@@ -383,3 +383,24 @@ describe('phase 5 steps on the server', () => {
     expect(stored(s).stage).toBe('reply');
   });
 });
+
+describe('review fixes on the server', () => {
+  const mkQ = () => memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, pm: { firstName: 'P' }, mgr: { firstName: 'M' }, hr1: { firstName: 'H' } } }, NOW);
+  it('carried goals come only from a finished appraisal', async () => {
+    const s = mkQ();
+    await s.update({ 'appraisals/emp/q3': { ...appr({ id: 'q3', stage: 'manager', createdAt: '2026-10-01' }), nextGoals: [{ kra: 'Draft', kpi: '', target: '' }] } });
+    expect(await code(appraisal(s, HR, { action: 'create', appraisal: appr({ id: 'q4z', kpis: [] }) }))).toBe('bad_request');
+  });
+  it('a quarter\'s due dates must be working days', async () => {
+    const cyc = { id: '2027-q1', name: 'Q1 2027', due: { employee: '2027-01-16', pm: '2027-01-29', manager: '2027-02-12', hr: '2027-02-26' } }; // 16 Jan is a Saturday
+    expect(await code(appraisal(mkQ(), HR, { action: 'startCycle', cycle: cyc } as any))).toBe('bad_request');
+  });
+  it('default due dates fall on working days', async () => {
+    const s = mkQ();
+    await appraisal(s, HR, { action: 'create', appraisal: appr({ id: 'q9', kpis: [{ kra: 'K', kpi: 'P', target: 'T' }] }) });
+    expect((s.dump() as any).appraisalCycles.q9.due).toEqual({ employee: '2027-01-04', pm: '2027-01-18', manager: '2027-02-01', hr: '2027-02-15' });
+    const s2 = memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, pm: { firstName: 'P' }, mgr: { firstName: 'M' } } }, new Date('2026-12-12T09:00:00Z')); // a Saturday start → +14 is Sat 26 Dec → Mon 28 Dec
+    await appraisal(s2, HR, { action: 'create', appraisal: appr({ id: 'q8', kpis: [{ kra: 'K', kpi: 'P', target: 'T' }] }) });
+    expect((s2.dump() as any).appraisalCycles.q8.due.employee).toBe('2026-12-28');
+  });
+});

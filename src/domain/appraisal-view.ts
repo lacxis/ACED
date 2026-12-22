@@ -25,6 +25,12 @@ export function gradeByQuarter(list: Appraisal[]): QuarterGrade[] {
   });
 }
 
+/** Next quarter's goals for a person: from their latest finished appraisal that has them. */
+export function carriedGoals(list: Appraisal[], uid: string): { kra: string; kpi: string; target: string }[] {
+  const done = list.filter((a) => a.uid === uid && a.stage === 'complete' && a.nextGoals?.length).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  return done[0]?.nextGoals ?? [];
+}
+
 type Rater = 'staff' | 'pm' | 'manager';
 const cells = (a: Appraisal, r: Rater) => [
   ...a.kpis.map((k) => k[r]),

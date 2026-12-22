@@ -3,7 +3,8 @@ import type { Appraisal, AppraisalCycle } from '@/types';
 import { addDays, fmtDay } from '@/domain/dates';
 import { businessDate } from '@/domain/time';
 import { applyFormulaToCycle, startAppraisalCycle } from '@/services/db';
-import { useAppraisalFormula } from '@/services/hooks';
+import { useAppraisalFormula, useSettings } from '@/services/hooks';
+import { isWorkingDay } from '@/domain/schedule';
 import { Button, Card } from '@/ui/components';
 import { useAct } from '../admin/shared';
 
@@ -25,7 +26,9 @@ export function QuarterTab({ cycles, list }: { cycles: Record<string, AppraisalC
   const shownPeriod = period || (qm ? `${QUARTERS[Number(qm[1]) - 1]} ${qm[2]}` : '');
   const [due, setDue] = useState<AppraisalCycle['due']>({ employee: addDays(today, 14), pm: addDays(today, 28), manager: addDays(today, 42), hr: addDays(today, 56) });
   const [asking, setAsking] = useState('');
-  const ordered = STAGES.every(([k], i) => due[k] >= today && (i === 0 || due[k] >= due[STAGES[i - 1][0]]));
+  const settings = useSettings();
+  const offDay = STAGES.find(([k]) => due[k] && !isWorkingDay(due[k], settings));
+  const ordered = !offDay && STAGES.every(([k], i) => due[k] >= today && (i === 0 || due[k] >= due[STAGES[i - 1][0]]));
   const exists = !!cycles[idOf(name)];
   const start = () => act('start', () => startAppraisalCycle({ id: idOf(name), name: name.trim(), period: shownPeriod, due }), `${name.trim()} started`);
   const open = Object.entries(cycles).filter(([id]) => list.some((a) => a.id === id && a.stage !== 'complete'));
@@ -41,7 +44,7 @@ export function QuarterTab({ cycles, list }: { cycles: Record<string, AppraisalC
         {STAGES.map(([k, l]) => (
           <label key={k} className="apr-field">{l} due<input type="date" value={due[k]} min={today} onChange={(e) => setDue({ ...due, [k]: e.target.value })} /></label>
         ))}
-        <small aria-live="polite">{exists ? `${name.trim()} has already started.` : !ordered ? 'Each date must be today or later, and not before the stage above it.' : 'The reply and the talk each get 5 working days from when they open.'}</small>
+        <small aria-live="polite">{exists ? `${name.trim()} has already started.` : offDay ? `${offDay[1]} is due on a weekend or holiday. Pick a working day.` : !ordered ? 'Each date must be today or later, and not before the stage above it.' : 'The reply and the talk each get 5 working days from when they open.'}</small>
         <div className="apr__acts"><Button onClick={start} disabled={!idOf(name) || exists || !ordered} busy={busy === 'start'}>Start {name.trim() || 'the quarter'}</Button></div>
       </Card>
       <Card>

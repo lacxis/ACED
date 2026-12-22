@@ -52,7 +52,7 @@ export function AppraisalView({ a, me, staff, cycle, history, onClose }: {
   if (rater) {
     body = <Scoring a={a} rater={rater} formula={formula} names={{ staff: empFirst, pm: first(a.pmUid), manager: names.manager }} nextName={nextAfter} backTo={backTo} onDone={onClose} />;
   } else if (own && a.stage === 'acknowledge') {
-    body = <><p className="apr-centre"><small>Not final until HR signs it off.</small></p><Comments a={a} manager={names.manager} /><WorthDiscussing a={a} you="You" them={names.manager} /><NextGoals a={a} /><ResultReply a={a} names={names} onDone={onClose} /></>;
+    body = <><p className="apr-centre"><small>Not final until HR signs it off.</small></p><Comments a={a} manager={names.manager} /><WorthDiscussing a={a} you="You" them={names.manager} /><NextGoals a={a} />{a.talk && <TalkCard a={a} names={names} forHr={false} />}<ResultReply a={a} names={names} onDone={onClose} /></>;
   } else if (own && a.stage === 'talk') {
     body = <Card><h3>Talk with {names.manager}</h3><p className="apr-quote">{names.manager} has until {dueText} to meet or call you, then records the outcome here.</p></Card>;
   } else if (own && a.stage === 'reply') {

@@ -7,6 +7,8 @@ import { auditUpdate } from './lib/audit';
 import { ApiError } from './lib/errors';
 import type { Caller } from './lib/caller';
 import { pushTo, type PushOpts } from './lib/push';
+import { sendTemplate, type MailOpts } from './lib/mail';
+import { siteUrl } from './lib/env';
 
 /*
  * Daily, 7 am Lagos (phase 5). A deadline passed with nothing done moves the appraisal on to HR,
@@ -73,14 +75,14 @@ function holders(uid: string, a: Appraisal, roles: Record<string, RoleSet>): (st
 }
 
 /** HR's Nudge on a stage column: a reminder to whoever has each appraisal, once a person a day, logged. */
-export async function nudgeAppraisals(store: Store, caller: Caller, items: unknown, opts: PushOpts = {}): Promise<{ ok: true; nudged: number; already: number }> {
+export async function nudgeAppraisals(store: Store, caller: Caller, items: unknown, opts: PushOpts & MailOpts = {}): Promise<{ ok: true; nudged: number; already: number; unreachable?: number }> {
   if (!isHR(caller.roles)) throw new ApiError('forbidden');
   const ID = /^[A-Za-z0-9_-]{1,64}$/;
   if (!Array.isArray(items) || !items.length || items.length > 200
     || items.some((x) => !x || typeof x.uid !== 'string' || !ID.test(x.uid) || typeof x.id !== 'string' || !ID.test(x.id))) throw new ApiError('bad_request');
   const today = businessDate(store.now());
   const roles = (await store.get<Record<string, RoleSet>>('roles')) ?? {};
-  let nudged = 0, already = 0;
+  let nudged = 0, already = 0, unreachable = 0;
   for (const { uid, id } of items as { uid: string; id: string }[]) {
     const a = await store.get<Appraisal>(`appraisals/${uid}/${id}`);
     if (!a || a.stage === 'complete') continue;
@@ -88,12 +90,17 @@ export async function nudgeAppraisals(store: Store, caller: Caller, items: unkno
       if (!u || u === caller.uid) continue;
       const once = await store.transaction<number>(`jobs/appraisal-nudge/${today}/${u}`, (cur) => (cur ? undefined : store.now().getTime()));
       if (!once.committed) { already++; continue; }
-      await pushTo(store, u, { title: REMIND[a.stage] ?? 'An appraisal is waiting', body: 'HR has asked for it to be finished soon.', path: '/appraisals' }, opts);
-      await store.update(auditUpdate(store, caller.uid, 'appraisal.nudged', { uid, cycle: id, to: u, stage: a.stage }));
-      nudged++;
+      // A phone notification if they have the app, otherwise email, as phase 4's nudge.
+      const msg = { title: REMIND[a.stage] ?? 'An appraisal is waiting', body: 'HR has asked for it to be finished soon.', path: '/appraisals' };
+      const pub = await store.get<{ email?: string; archived?: boolean }>(`usersPublic/${u}`);
+      const link = (opts.baseUrl ?? siteUrl()).replace(/\/+$/, '') + msg.path;
+      const how = (await pushTo(store, u, msg, opts)) ? 'push'
+        : pub?.email && pub.archived !== true && (await sendTemplate(pub.email, 'request', { title: msg.title, requester: 'HR', detail: msg.body, link }, opts)) ? 'email' : 'none';
+      await store.update(auditUpdate(store, caller.uid, 'appraisal.nudged', { uid, cycle: id, to: u, stage: a.stage, how }));
+      if (how === 'none') unreachable++; else nudged++;
     }
   }
-  return { ok: true, nudged, already };
+  return { ok: true, nudged, already, ...(unreachable ? { unreachable } : {}) };
 }
 
 /** Who signs off: the HR person on the appraisal, or every executive when the appraisee is HR. */

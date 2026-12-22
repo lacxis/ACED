@@ -1,5 +1,7 @@
 import type { Appraisal, AppraisalCycle, AppraisalStage, RoleSet } from '../src/types';
 import { addDays } from '../src/domain/dates';
+import { isWorkingDay } from '../src/domain/schedule';
+import { carriedGoals } from '../src/domain/appraisal-view';
 import { businessDate } from '../src/domain/time';
 import { isHR } from '../src/domain/permissions';
 import {
@@ -13,8 +15,9 @@ import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
 import type { PushOpts } from './lib/push';
+import type { MailOpts } from './lib/mail';
 import { nudgeAppraisals } from './appraisalDeadlines';
-import { addWorkingDays, extendDeadline, recordTalk, replyTo, respond, sendBack, stillDisagrees, REPLY_DAYS } from '../src/domain/appraisal-flow';
+import { addWorkingDays, nextWorkingDay, extendDeadline, recordTalk, replyTo, respond, sendBack, stillDisagrees, REPLY_DAYS } from '../src/domain/appraisal-flow';
 import type { AttendanceSettings } from '../src/types';
 
 export type AppraisalInput =
@@ -41,11 +44,11 @@ const optText = (v: unknown, max: number): string | undefined => {
   return v;
 };
 
-type OtherResult = { ok: true; unfinished?: number; nudged?: number; already?: number };
-export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts): Promise<OtherResult>;
-export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts): Promise<AppraisalResult>;
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts?: PushOpts): Promise<AppraisalResult | OtherResult>;
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts: PushOpts = {}): Promise<AppraisalResult | OtherResult> {
+type OtherResult = { ok: true; unfinished?: number; nudged?: number; already?: number; unreachable?: number };
+export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts & MailOpts): Promise<OtherResult>;
+export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts & MailOpts): Promise<AppraisalResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts?: PushOpts & MailOpts): Promise<AppraisalResult | OtherResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts: PushOpts & MailOpts = {}): Promise<AppraisalResult | OtherResult> {
   const a = input as { action?: string };
   if (a.action === 'create') return create(store, caller, input as Extract<AppraisalInput, { action: 'create' }>);
   if (a.action === 'respond' || a.action === 'talk' || a.action === 'reply' || a.action === 'sendBack' || a.action === 'extend') {
@@ -68,9 +71,8 @@ async function create(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   // No key results given: last quarter's goals, drafted by the line manager, fill section 2.
   let given = src.kpis;
   if (!given.length) {
-    const past = Object.values((await store.get<Record<string, Appraisal>>(`appraisals/${src.uid}`)) ?? {})
-      .filter((x) => Array.isArray(x?.nextGoals) && x.nextGoals.length).sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
-    given = past[0]?.nextGoals ?? [];
+    const past = Object.values((await store.get<Record<string, Appraisal>>(`appraisals/${src.uid}`)) ?? {}).map((x) => ({ ...x, uid: src.uid as string }));
+    given = carriedGoals(past, src.uid as string);
     if (!given.length) throw new ApiError('bad_request');
   }
   const kpis = given.map((r) => {
@@ -101,8 +103,9 @@ async function create(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   if (!tx.committed) throw new ApiError('conflict');
   // A quarter record holds the due dates and formula; one is made with the defaults if HR didn't start it first.
   const today = businessDate(store.now());
+  const due = defaultDue(today, await loadSettings(store));
   await store.transaction<AppraisalCycle>(`appraisalCycles/${doc.id}`, (cur) => (cur === null
-    ? { name: doc.cycleName, period: doc.period, due: defaultDue(today), formula: null, startedAt: today, startedBy: caller.uid } : undefined));
+    ? { name: doc.cycleName, period: doc.period, due, formula: null, startedAt: today, startedBy: caller.uid } : undefined));
   await store.update({
     ...(pmUid ? { [`appraisalIndex/${pmUid}/${doc.uid}`]: doc.id } : {}),
     ...auditUpdate(store, caller.uid, 'appraisal.created', { uid: doc.uid, cycle: doc.id }),
@@ -139,8 +142,9 @@ function actingRole(
 }
 
 /** Two weeks a stage from the start, the default when HR doesn't set dates. */
-export function defaultDue(start: string): AppraisalCycle['due'] {
-  return { employee: addDays(start, 14), pm: addDays(start, 28), manager: addDays(start, 42), hr: addDays(start, 56) };
+export function defaultDue(start: string, s: AttendanceSettings): AppraisalCycle['due'] {
+  const d = (n: number) => nextWorkingDay(addDays(start, n), s);
+  return { employee: d(14), pm: d(28), manager: d(42), hr: d(56) };
 }
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const stripFormula = (f: (AppraisalFormula & { setAt?: string; setBy?: string }) | null | undefined): AppraisalFormula | null =>
@@ -154,7 +158,8 @@ async function startCycle(store: Store, caller: Caller, c0: unknown): Promise<Ot
   if (!str(c.id) || !ID_RE.test(c.id) || !str(c.name) || !c.name.trim() || c.name.length > 100) throw new ApiError('bad_request');
   const order = ['employee', 'pm', 'manager', 'hr'] as const;
   const dates = order.map((k) => due[k]);
-  if (dates.some((d) => !str(d) || !DAY_RE.test(d) || d < today) || dates.some((d, i) => i > 0 && (d as string) < (dates[i - 1] as string))) throw new ApiError('bad_request');
+  const settings = await loadSettings(store);
+  if (dates.some((d) => !str(d) || !DAY_RE.test(d) || d < today || !isWorkingDay(d, settings)) || dates.some((d, i) => i > 0 && (d as string) < (dates[i - 1] as string))) throw new ApiError('bad_request');
   const formula = stripFormula(await store.get(`appraisalFormula`));
   const cycle: AppraisalCycle = {
     name: c.name.trim(), period: str(c.period) ? c.period.trim().slice(0, 100) : '',
@@ -321,7 +326,7 @@ async function step(store: Store, caller: Caller, inp: StepInput): Promise<Appra
       case 'talk': return recordTalk(a, { outcome: i.outcome, reason: i.reason, kpis: i.kpis, qualitative: i.qualitative }, today, settings);
       case 'reply': return replyTo(a, { answer: i.answer, note: i.note }, today);
       case 'sendBack': return sendBack(a, { note: i.note, to: i.to }, caller.uid, today, settings);
-      default: return extendDeadline(a, caller.uid, today);
+      default: return extendDeadline(a, caller.uid, today, settings);
     }
   };
   run(a0); // throws bad_request / stage_mismatch before the write
