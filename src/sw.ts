@@ -39,7 +39,7 @@ self.addEventListener('push', (event) => {
   try { d = event.data?.json() ?? {}; } catch { /* not JSON: show nothing useful, but show something */ }
   const m = (d.data ?? d) as Record<string, string>;
   const link = typeof m.link === 'string' && m.link.startsWith(self.location.origin) ? m.link : '/';
-  event.waitUntil(self.registration.showNotification(m.title || 'ACED', { body: m.body || '', icon: '/pwa-192x192.png', badge: '/maskable-icon-192x192.png', data: { link } }));
+  event.waitUntil(self.registration.showNotification(m.title || 'ACED', { body: m.body || '', icon: '/pwa-192x192.png', badge: '/badge-96.png', data: { link } }));
 });
 
 // A tap opens the app at the right screen, reusing an open window when there is one.
