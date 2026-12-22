@@ -6,9 +6,10 @@ import type { Appraisal, Employee } from '@/types';
 const h = vi.hoisted(() => ({ formula: null as unknown }));
 vi.mock('@/firebase/config', () => ({ auth: {}, db: {} }));
 vi.mock('@/services/hooks', () => ({ useAppraisalFormula: () => ({ formula: h.formula, known: true }), useSettings: () => ({ workStart: '08:00', workEnd: '17:00', lateThreshold: '08:20', onsiteDays: [1, 2, 3, 4, 5], wfhDays: [], workingDays: [1, 2, 3, 4, 5], timezone: 'Africa/Lagos', holidays: [] }) }));
+vi.mock('@/services/notify', () => ({ notifyApprovers: vi.fn() }));
 vi.mock('@/services/db', () => ({
   nudgeAppraisalHolders: vi.fn(async () => ({ ok: true, nudged: 2, already: 0 })),
-  startAppraisalCycle: vi.fn(async () => ({ ok: true })), applyFormulaToCycle: vi.fn(async () => ({ ok: true, unfinished: 1 })),
+  startAppraisalCycle: vi.fn(async () => ({ ok: true })), createAppraisal: vi.fn(async () => {}), applyFormulaToCycle: vi.fn(async () => ({ ok: true, unfinished: 1 })),
 }));
 
 import * as db from '@/services/db';
@@ -62,6 +63,22 @@ describe('quarter dates', () => {
     await userEvent.clear(d); await userEvent.type(d, '2030-01-05'); // a Saturday
     expect(screen.getByText(/Self-review is due on a weekend or holiday/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('everyone in a quarter', () => {
+  it('starts those with last quarter\'s goals in one go, and sends the rest to their own form', async () => {
+    const cyc = { 'q1-2027': { name: 'Q1 2027', period: 'January to March 2027', due: { employee: '2027-01-15', pm: '2027-01-29', manager: '2027-02-12', hr: '2027-02-26' }, formula: null } };
+    const list = [ap('ade', 'employee', { id: 'q1-2027' }), ap('tobi', 'complete', { pmUid: 'uche', nextGoals: [{ kra: 'Grow', kpi: 'Sales', target: '10' }] })];
+    const onAddForm = vi.fn();
+    wrap(<QuarterTab cycles={cyc} list={list} staff={staff} onAddForm={onAddForm} />);
+    expect(screen.getByRole('heading', { name: 'Who’s in Q1 2027' })).toBeTruthy();
+    expect(screen.getByText('1 started · 1 ready from last quarter’s goals · 3 need their form')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Start 1 from last quarter’s goals' }));
+    expect(db.createAppraisal).toHaveBeenCalledTimes(1);
+    expect(db.createAppraisal).toHaveBeenCalledWith(expect.objectContaining({ id: 'q1-2027', uid: 'tobi', cycleName: 'Q1 2027', period: 'January to March 2027', pmUid: 'uche', kpis: [] }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add Uche’s form' }));
+    expect(onAddForm).toHaveBeenCalledWith('uche', 'Q1 2027');
   });
 });
 

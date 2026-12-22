@@ -1,4 +1,4 @@
-import type { Appraisal, AppraisalStage } from '@/types';
+import type { Appraisal, AppraisalStage, Employee } from '@/types';
 import { gradeForPercent } from './appraisal';
 
 /** The days a quarter named like "Q4 2026" covers, up to today. Null for any other name. */
@@ -29,6 +29,26 @@ export function gradeByQuarter(list: Appraisal[]): QuarterGrade[] {
 export function carriedGoals(list: Appraisal[], uid: string): { kra: string; kpi: string; target: string }[] {
   const done = list.filter((a) => a.uid === uid && a.stage === 'complete' && a.nextGoals?.length).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   return done[0]?.nextGoals ?? [];
+}
+
+export type RosterEntry =
+  | { uid: string; status: 'started' }
+  | { uid: string; status: 'ready'; goals: number; pmUid?: string }
+  | { uid: string; status: 'form' };
+
+/**
+ * Everyone appraised in a quarter (active staff with the employee role): already started, ready to
+ * start from last quarter's goals (and the same project manager, if still here), or needing their own form.
+ */
+export function quarterRoster(staff: Employee[], list: Appraisal[], cycleId: string): RosterEntry[] {
+  const active = (uid?: string) => !!uid && staff.some((s) => s.uid === uid && !s.archived);
+  return staff.filter((s) => !s.archived && s.roles?.employee).map((s): RosterEntry => {
+    if (list.some((a) => a.uid === s.uid && a.id === cycleId)) return { uid: s.uid, status: 'started' };
+    const goals = carriedGoals(list, s.uid);
+    if (!goals.length) return { uid: s.uid, status: 'form' };
+    const last = list.filter((a) => a.uid === s.uid && a.stage === 'complete' && a.nextGoals?.length).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+    return { uid: s.uid, status: 'ready', goals: goals.length, ...(active(last?.pmUid) && last?.pmUid !== s.uid ? { pmUid: last!.pmUid } : {}) };
+  });
 }
 
 type Rater = 'staff' | 'pm' | 'manager';

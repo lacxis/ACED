@@ -58,3 +58,17 @@ describe('goals carried into the next quarter', () => {
     expect(carriedGoals([], 'emp')).toEqual([]);
   });
 });
+
+import { quarterRoster } from './appraisal-view';
+describe('everyone in a quarter', () => {
+  it('started, ready with last quarter\'s goals, or needs their own form; archived and non-appraised left out', () => {
+    const p = (uid: string, roles: object = { employee: true }, extra: object = {}) => ({ uid, firstName: uid, lastName: 'T', roles, ...extra } as any);
+    const staff = [p('ada'), p('ben'), p('cy'), p('dan', { employee: true }, { archived: true }), p('eve', { admin: true })];
+    const list = [ap({ id: 'q1-2027', uid: 'ada', stage: 'employee' }), ap({ id: 'q4', uid: 'ben', stage: 'complete', pmUid: 'cy', nextGoals: [{ kra: 'Grow', kpi: '', target: '' }] })];
+    expect(quarterRoster(staff, list, 'q1-2027')).toEqual([
+      { uid: 'ada', status: 'started' },
+      { uid: 'ben', status: 'ready', goals: 1, pmUid: 'cy' },
+      { uid: 'cy', status: 'form' },
+    ]);
+  });
+});

@@ -45,6 +45,7 @@ export function AppraisalsPage() {
 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [preset, setPreset] = useState<{ uid: string; cycleName: string } | undefined>();
   const [tab, setTab] = useState('mine');
   const [quarter, setQuarter] = useState('');
   if (!user) return null;
@@ -102,9 +103,9 @@ export function AppraisalsPage() {
           {tab === 'sign' && <Section title={`${signable.length} waiting for sign-off`}>{signable.length ? signable.map((x) => <Row key={key(x)} a={x} who={nameOf(x.uid)} onOpen={() => setOpenKey(key(x))} cta="Sign off" />) : <EmptyState title="Nothing to sign off" hint="Appraisals arrive here once the employee has replied." />}</Section>}
           {tab === 'fair' && <>{quarterPick}<ManagerScores list={inQuarter} staff={staff} /></>}
           {tab === 'rule' && <FormulaTab sample={sample ? { name: staff.find((p) => p.uid === sample.uid)?.firstName ?? 'a past appraisal', appraisal: sample } : undefined} />}
-          {tab === 'quarters' && <QuarterTab cycles={cycles ?? {}} list={all.appraisals} />}
+          {tab === 'quarters' && <QuarterTab cycles={cycles ?? {}} list={all.appraisals} staff={staff} onAddForm={(uid, cycleName) => { setPreset({ uid, cycleName }); setAssigning(true); }} />}
         </div>
-        {assigning && <AssignPanel me={user} staff={staff} history={all.appraisals} onClose={() => setAssigning(false)} />}
+        {assigning && <AssignPanel me={user} staff={staff} history={all.appraisals} preset={preset} onClose={() => { setAssigning(false); setPreset(undefined); }} />}
       </div>
     );
   }
@@ -155,11 +156,11 @@ function Row({ a, who, onOpen, cta }: { a: Appraisal; who: string; onOpen: () =>
   );
 }
 
-function AssignPanel({ me, staff, history, onClose }: { me: Employee; staff: Employee[]; history: Appraisal[]; onClose: () => void }) {
+function AssignPanel({ me, staff, history, preset, onClose }: { me: Employee; staff: Employee[]; history: Appraisal[]; preset?: { uid: string; cycleName: string }; onClose: () => void }) {
   const toast = useToast();
-  const [empUid, setEmpUid] = useState('');
-  const [cycleName, setCycleName] = useState('');
-  const [period, setPeriod] = useState('');
+  const [empUid, setEmpUid] = useState(preset?.uid ?? '');
+  const [cycleName, setCycleName] = useState(preset?.cycleName ?? '');
+  const [period, setPeriod] = useState(() => { const m = preset?.cycleName.match(/^Q([1-4])\s+(\d{4})$/i); return m ? `${QUARTERS[+m[1] - 1].range} ${m[2]}` : ''; });
   const [pmUid, setPmUid] = useState('');
   const [periodEdited, setPeriodEdited] = useState(false);
   const [kpis, setKpis] = useState<KpiRow[]>([]);

@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import type { Appraisal, AppraisalCycle } from '@/types';
+import type { Appraisal, AppraisalCycle, Employee } from '@/types';
+import { qualitativeTemplate } from '@/domain/appraisal';
+import { quarterRoster } from '@/domain/appraisal-view';
+import { notifyApprovers } from '@/services/notify';
 import { addDays, fmtDay } from '@/domain/dates';
 import { businessDate } from '@/domain/time';
-import { applyFormulaToCycle, startAppraisalCycle } from '@/services/db';
+import { applyFormulaToCycle, createAppraisal, startAppraisalCycle } from '@/services/db';
 import { useAppraisalFormula, useSettings } from '@/services/hooks';
 import { isWorkingDay } from '@/domain/schedule';
 import { Button, Card } from '@/ui/components';
@@ -14,7 +17,7 @@ const QUARTERS = ['January to March', 'April to June', 'July to September', 'Oct
 const STAGES: [keyof AppraisalCycle['due'], string][] = [['employee', 'Self-review'], ['pm', 'Project manager'], ['manager', 'Line manager'], ['hr', 'HR sign-off']];
 const idOf = (name: string) => name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
-export function QuarterTab({ cycles, list }: { cycles: Record<string, AppraisalCycle>; list: Appraisal[] }) {
+export function QuarterTab({ cycles, list, staff = [], onAddForm }: { cycles: Record<string, AppraisalCycle>; list: Appraisal[]; staff?: Employee[]; onAddForm?: (uid: string, cycleName: string) => void }) {
   const { busy, act } = useAct();
   const { formula } = useAppraisalFormula();
   const today = businessDate();
@@ -34,8 +37,10 @@ export function QuarterTab({ cycles, list }: { cycles: Record<string, AppraisalC
   const open = Object.entries(cycles).filter(([id]) => list.some((a) => a.id === id && a.stage !== 'complete'));
   const unfinished = (id: string) => list.filter((a) => a.id === id && a.stage !== 'complete').length;
 
+  const latest = Object.entries(cycles).sort(([, a], [, b]) => (a.due.employee < b.due.employee ? 1 : -1))[0];
   return (
     <div className="apr__two">
+      {latest && <Roster id={latest[0]} c={latest[1]} list={list} staff={staff} onAddForm={onAddForm} />}
       <Card>
         <h2>Start a quarter</h2>
         <small>{formula ? 'HR’s saved weights are copied into the quarter when it starts.' : 'No weights saved yet, so results will be provisional.'}</small>
@@ -68,5 +73,39 @@ export function QuarterTab({ cycles, list }: { cycles: Record<string, AppraisalC
         {!formula && <small>Save weights under Scoring formula first.</small>}
       </Card>
     </div>
+  );
+}
+
+/* Everyone is appraised in the same quarter, each on their own form: those with last quarter's
+   goals start in one go; the rest are listed for HR to add their form. */
+function Roster({ id, c, list, staff, onAddForm }: { id: string; c: AppraisalCycle; list: Appraisal[]; staff: Employee[]; onAddForm?: (uid: string, cycleName: string) => void }) {
+  const { busy, act } = useAct();
+  const roster = quarterRoster(staff, list, id);
+  const ready = roster.filter((r) => r.status === 'ready');
+  const form = roster.filter((r) => r.status === 'form');
+  const started = roster.length - ready.length - form.length;
+  const first = (uid: string) => staff.find((s) => s.uid === uid)?.firstName ?? 'Someone';
+  const startAll = () => act('roster', async () => {
+    let failed = 0;
+    for (const r of ready) {
+      const p = staff.find((s) => s.uid === r.uid);
+      try {
+        await createAppraisal({ id, uid: r.uid, cycleName: c.name, period: c.period, stage: 'employee', pmUid: r.status === 'ready' ? r.pmUid : undefined,
+          lineManagerUid: p?.reportingManager, position: p?.position, kpis: [], qualitative: qualitativeTemplate(), createdAt: businessDate() });
+        notifyApprovers('appraisal', r.uid, id);
+      } catch { failed++; }
+    }
+    if (failed) throw new Error(`${failed} could not be started. Try again.`);
+  }, `${ready.length} appraisals started`);
+  return (
+    <Card>
+      <h2>Who’s in {c.name}</h2>
+      <small>{started} started · {ready.length} ready from last quarter’s goals · {form.length} need their form</small>
+      {ready.length > 0 && <div className="apr__acts"><Button onClick={startAll} busy={busy === 'roster'}>Start {ready.length} from last quarter’s goals</Button></div>}
+      {form.map((r) => (
+        <div key={r.uid} className="apr__row"><div className="apr__sp">{first(r.uid)}</div>
+          {onAddForm && <Button variant="ghost" onClick={() => onAddForm(r.uid, c.name)}>Add {first(r.uid)}’s form</Button>}</div>
+      ))}
+    </Card>
   );
 }
