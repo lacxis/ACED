@@ -39,8 +39,8 @@ export function QuarterTab({ cycles, list, staff = [], onAddForm }: { cycles: Re
 
   const latest = Object.entries(cycles).sort(([, a], [, b]) => (a.due.employee < b.due.employee ? 1 : -1))[0];
   return (
+    <div className="apr-stack">
     <div className="apr__two">
-      {latest && <Roster id={latest[0]} c={latest[1]} list={list} staff={staff} onAddForm={onAddForm} />}
       <Card>
         <h2>Start a quarter</h2>
         <small>{formula ? 'HR’s saved weights are copied into the quarter when it starts.' : 'No weights saved yet, so results will be provisional.'}</small>
@@ -73,6 +73,8 @@ export function QuarterTab({ cycles, list, staff = [], onAddForm }: { cycles: Re
         {!formula && <small>Save weights under Scoring formula first.</small>}
       </Card>
     </div>
+    {latest && <Roster id={latest[0]} c={latest[1]} list={list} staff={staff} onAddForm={onAddForm} />}
+    </div>
   );
 }
 
@@ -102,10 +104,13 @@ function Roster({ id, c, list, staff, onAddForm }: { id: string; c: AppraisalCyc
       <h2>Who’s in {c.name}</h2>
       <small>{started} started · {ready.length} ready from last quarter’s goals · {form.length} need their form</small>
       {ready.length > 0 && <div className="apr__acts"><Button onClick={startAll} busy={busy === 'roster'}>Start {ready.length} from last quarter’s goals</Button></div>}
-      {form.map((r) => (
-        <div key={r.uid} className="apr__row"><div className="apr__sp">{first(r.uid)}</div>
-          {onAddForm && <Button variant="ghost" onClick={() => onAddForm(r.uid, c.name)}>Add {first(r.uid)}’s form</Button>}</div>
-      ))}
+      {form.length > 0 && <h3 className="apr-roster__h">Need their own form</h3>}
+      <ul className="apr-roster">
+        {form.map((r) => (
+          <li key={r.uid}><span>{first(r.uid)}</span>
+            {onAddForm && <Button variant="ghost" onClick={() => onAddForm(r.uid, c.name)}>Add {first(r.uid)}’s form</Button>}</li>
+        ))}
+      </ul>
     </Card>
   );
 }
