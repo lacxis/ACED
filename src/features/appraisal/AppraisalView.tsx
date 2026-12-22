@@ -9,7 +9,7 @@ import { Button, Card } from '@/ui/components';
 import { StageDial } from './StageDial';
 import { Scoring } from './Scoring';
 import { ResultReply, SecondReply, TalkCard, type Names } from './ReplySteps';
-import { HrSignOff, RecordTalk, SendBack } from './ManagerSteps';
+import { ExtendOnce, HrSignOff, RecordTalk, SendBack } from './ManagerSteps';
 import { AttendanceEvidence, Comments, GradeTrend, NextGoals, WorthDiscussing } from './Insights';
 import './Appraisals.css';
 
@@ -90,6 +90,7 @@ export function AppraisalView({ a, me, staff, cycle, history, onClose }: {
       {rater && dueText && <p className="apr-centre"><small>Due {dueText}</small></p>}
       {back && (rater || f.talk) && <div className="apr-note" role="note"><b>{first(back.by, 'Someone')} sent this back</b><br />{back.note}</div>}
       {body}
+      {actor.isHr && !own && ['acknowledge', 'talk', 'reply'].includes(a.stage) && <ExtendOnce a={a} />}
       {(own || a.lineManagerUid === me.uid || actor.isHr || actor.isExecutive) && <GradeTrend list={history} first={empFirst} manager={first(a.lineManagerUid, 'their line manager')} />}
       {a.stage === 'complete' && <div className="apr__acts no-print"><Button variant="ghost" onClick={() => window.print()}>Print or save as PDF</Button></div>}
     </div>

@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Appraisal, Employee } from '@/types';
+
+const h = vi.hoisted(() => ({ formula: null as unknown }));
+vi.mock('@/firebase/config', () => ({ auth: {}, db: {} }));
+vi.mock('@/services/hooks', () => ({ useAppraisalFormula: () => ({ formula: h.formula, known: true }) }));
+vi.mock('@/services/db', () => ({
+  nudgeAppraisalHolders: vi.fn(async () => ({ ok: true, nudged: 2, already: 0 })),
+  startAppraisalCycle: vi.fn(async () => ({ ok: true })), applyFormulaToCycle: vi.fn(async () => ({ ok: true, unfinished: 1 })),
+}));
+
+import * as db from '@/services/db';
+import { ToastProvider } from '@/ui/components';
+import { StageBoard } from './StageBoard';
+import { QuarterTab } from './QuarterTab';
+import { ManagerScores } from './ManagerScores';
+
+const staff = ['ade', 'tobi', 'uche', 'bola', 'tunde'].map((u) => ({ uid: u, firstName: u[0].toUpperCase() + u.slice(1), lastName: 'T', roles: { employee: true } } as unknown as Employee));
+const ap = (uid: string, stage: Appraisal['stage'], over: Partial<Appraisal> = {}): Appraisal => ({ id: 'q4', uid, cycleName: 'Q4 2026', period: '', stage, lineManagerUid: 'bola', createdAt: '2026-12-01', kpis: [], qualitative: [], ...over });
+const wrap = (el: React.ReactElement) => render(<ToastProvider>{el}</ToastProvider>);
+beforeEach(() => { vi.clearAllMocks(); h.formula = null; });
+afterEach(cleanup);
+
+describe('stage board', () => {
+  it('a column per stage; Nudge reminds that column\'s people once, then says Reminded', async () => {
+    wrap(<StageBoard list={[ap('ade', 'employee'), ap('tobi', 'employee'), ap('uche', 'talk'), ap('tunde', 'complete')]} staff={staff} onOpen={() => {}} onSignOff={() => {}} />);
+    expect(screen.getByRole('heading', { name: '1 of 4 appraisals finished' })).toBeTruthy();
+    expect(screen.getByText('Talk needed')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Nudge 2 in Self-review' }));
+    expect(db.nudgeAppraisalHolders).toHaveBeenCalledWith([{ uid: 'ade', id: 'q4' }, { uid: 'tobi', id: 'q4' }]);
+    expect((screen.getByRole('button', { name: 'Reminded in Self-review' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Nudge 0 in Project manager' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('quarters', () => {
+  it('a quarter already started can\'t be started again', () => {
+    wrap(<QuarterTab cycles={{ 'q1-2027': { name: 'Q1 2027', period: '', due: { employee: '2027-01-15', pm: '2027-01-29', manager: '2027-02-12', hr: '2027-02-26' }, formula: null } }} list={[]} />);
+    expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Q1 2027 has already started.')).toBeTruthy();
+  });
+  it('apply once asks first, naming how many unfinished appraisals change; needs saved weights', async () => {
+    const cyc = { q4: { name: 'Q4 2026', period: '', due: { employee: '2026-12-09', pm: '2026-12-16', manager: '2026-12-23', hr: '2027-01-08' }, formula: null } };
+    const list = [ap('ade', 'manager'), ap('tobi', 'complete')];
+    wrap(<QuarterTab cycles={cyc} list={list} />);
+    expect((screen.getByRole('button', { name: 'Apply once' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup(); h.formula = { weights: [{ section: 'kpi', rater: 'manager', pct: 100 }] };
+    wrap(<QuarterTab cycles={cyc} list={list} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply once' }));
+    expect(screen.getByText(/The 1 unfinished appraisals will be scored/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Apply to Q4 2026' }));
+    expect(db.applyFormulaToCycle).toHaveBeenCalledWith('q4');
+  });
+});
+
+describe('how each manager scores', () => {
+  it('under three people: too few to compare', () => {
+    wrap(<ManagerScores list={[ap('ade', 'complete', { kpis: [{ kra: 'K', kpi: '', target: '', manager: 4 }] })]} staff={staff} />);
+    expect(screen.getByText('Too few to compare yet')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Bola T: average 4.0 from 1 people' })).toBeTruthy();
+  });
+});

@@ -4,6 +4,8 @@ import { businessDate } from '../src/domain/time';
 import { isHR } from '../src/domain/permissions';
 import type { Store } from './lib/store';
 import { auditUpdate } from './lib/audit';
+import { ApiError } from './lib/errors';
+import type { Caller } from './lib/caller';
 import { pushTo, type PushOpts } from './lib/push';
 
 /*
@@ -51,8 +53,7 @@ export async function appraisalDeadlines(store: Store, opts: PushOpts = {}): Pro
       }
       const due = ['acknowledge', 'talk', 'reply'].includes(a0.stage) ? a0.dueBy : cycles[id]?.due?.[a0.stage as keyof AppraisalCycle['due']];
       if (!due || (today !== due && today !== addDays(due, -3))) continue;
-      const to = a0.stage === 'employee' || a0.stage === 'acknowledge' || a0.stage === 'reply' ? [uid]
-        : a0.stage === 'pm' ? [a0.pmUid] : a0.stage === 'manager' || a0.stage === 'talk' ? [a0.lineManagerUid] : hrFor(uid, a0, roles);
+      const to = holders(uid, a0, roles);
       for (const u of to) {
         if (!u) continue;
         const once = await store.transaction<number>(`jobs/appraisal-remind/${today}/${uid}-${id}-${u}`, (cur) => (cur ? undefined : store.now().getTime()));
@@ -63,6 +64,36 @@ export async function appraisalDeadlines(store: Store, opts: PushOpts = {}): Pro
     }
   }
   return { moved, reminded };
+}
+
+/** Whoever has the appraisal now. */
+function holders(uid: string, a: Appraisal, roles: Record<string, RoleSet>): (string | undefined)[] {
+  return a.stage === 'employee' || a.stage === 'acknowledge' || a.stage === 'reply' ? [uid]
+    : a.stage === 'pm' ? [a.pmUid] : a.stage === 'manager' || a.stage === 'talk' ? [a.lineManagerUid] : a.stage === 'hr' ? hrFor(uid, a, roles) : [];
+}
+
+/** HR's Nudge on a stage column: a reminder to whoever has each appraisal, once a person a day, logged. */
+export async function nudgeAppraisals(store: Store, caller: Caller, items: unknown, opts: PushOpts = {}): Promise<{ ok: true; nudged: number; already: number }> {
+  if (!isHR(caller.roles)) throw new ApiError('forbidden');
+  const ID = /^[A-Za-z0-9_-]{1,64}$/;
+  if (!Array.isArray(items) || !items.length || items.length > 200
+    || items.some((x) => !x || typeof x.uid !== 'string' || !ID.test(x.uid) || typeof x.id !== 'string' || !ID.test(x.id))) throw new ApiError('bad_request');
+  const today = businessDate(store.now());
+  const roles = (await store.get<Record<string, RoleSet>>('roles')) ?? {};
+  let nudged = 0, already = 0;
+  for (const { uid, id } of items as { uid: string; id: string }[]) {
+    const a = await store.get<Appraisal>(`appraisals/${uid}/${id}`);
+    if (!a || a.stage === 'complete') continue;
+    for (const u of holders(uid, a, roles)) {
+      if (!u || u === caller.uid) continue;
+      const once = await store.transaction<number>(`jobs/appraisal-nudge/${today}/${u}`, (cur) => (cur ? undefined : store.now().getTime()));
+      if (!once.committed) { already++; continue; }
+      await pushTo(store, u, { title: REMIND[a.stage] ?? 'An appraisal is waiting', body: 'HR has asked for it to be finished soon.', path: '/appraisals' }, opts);
+      await store.update(auditUpdate(store, caller.uid, 'appraisal.nudged', { uid, cycle: id, to: u, stage: a.stage }));
+      nudged++;
+    }
+  }
+  return { ok: true, nudged, already };
 }
 
 /** Who signs off: the HR person on the appraisal, or every executive when the appraisee is HR. */

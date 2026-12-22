@@ -12,6 +12,8 @@ import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
+import type { PushOpts } from './lib/push';
+import { nudgeAppraisals } from './appraisalDeadlines';
 import { addWorkingDays, extendDeadline, recordTalk, replyTo, respond, sendBack, stillDisagrees, REPLY_DAYS } from '../src/domain/appraisal-flow';
 import type { AttendanceSettings } from '../src/types';
 
@@ -26,7 +28,8 @@ export type AppraisalInput =
   | { action: 'talk'; uid: string; id: string; outcome: string; reason: string; kpis?: unknown; qualitative?: unknown }
   | { action: 'reply'; uid: string; id: string; answer: string; note?: string }
   | { action: 'sendBack'; uid: string; id: string; note: string; to?: 'manager' | 'talk' }
-  | { action: 'extend'; uid: string; id: string };
+  | { action: 'extend'; uid: string; id: string }
+  | { action: 'nudge'; items: { uid: string; id: string }[] };
 
 export type AppraisalResult = { id: string; stage: AppraisalStage };
 
@@ -38,16 +41,17 @@ const optText = (v: unknown, max: number): string | undefined => {
   return v;
 };
 
-type OtherResult = { ok: true; unfinished?: number };
-export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' }>): Promise<OtherResult>;
-export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' }>): Promise<AppraisalResult>;
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | OtherResult>;
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | OtherResult> {
+type OtherResult = { ok: true; unfinished?: number; nudged?: number; already?: number };
+export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts): Promise<OtherResult>;
+export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts): Promise<AppraisalResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts?: PushOpts): Promise<AppraisalResult | OtherResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts: PushOpts = {}): Promise<AppraisalResult | OtherResult> {
   const a = input as { action?: string };
   if (a.action === 'create') return create(store, caller, input as Extract<AppraisalInput, { action: 'create' }>);
   if (a.action === 'respond' || a.action === 'talk' || a.action === 'reply' || a.action === 'sendBack' || a.action === 'extend') {
     return step(store, caller, input as StepInput);
   }
+  if (a.action === 'nudge') return nudgeAppraisals(store, caller, (input as { items?: unknown }).items, opts);
   if (a.action === 'startCycle') return startCycle(store, caller, (input as { cycle?: unknown }).cycle);
   if (a.action === 'applyFormula') return applyFormula(store, caller, (input as { cycleId?: unknown }).cycleId);
   if (a.action === 'formula') return setFormula(store, caller, (input as { formula?: unknown }).formula);

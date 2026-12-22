@@ -41,3 +41,28 @@ export function refLabel(a: Appraisal, ref: string): string {
   const [kind, x, y] = ref.split(':');
   return (kind === 'kpi' ? a.kpis[Number(x)]?.kra : a.qualitative.find((s) => s.key === x)?.items[Number(y)]?.item) ?? ref;
 }
+
+export interface ManagerRow { uid: string; scores: number[]; average: number; spread: number; vsCompany: number | null }
+/**
+ * Each line manager's average score (one number a person: the mean of the manager's scores on them)
+ * against the company's. A conversation starter for HR: it never changes a score. Under 3 people
+ * scored, there is no comparison.
+ */
+export function managerSpread(list: Appraisal[]): { company: number | null; managers: ManagerRow[] } {
+  const by = new Map<string, number[]>();
+  for (const a of list) {
+    if (!a.lineManagerUid) continue;
+    const v = [...a.kpis.map((k) => k.manager), ...a.qualitative.flatMap((s) => s.items.map((i) => i.manager))].filter((x): x is number => typeof x === 'number');
+    if (!v.length) continue;
+    const avg = v.reduce((x, y) => x + y, 0) / v.length;
+    by.set(a.lineManagerUid, [...(by.get(a.lineManagerUid) ?? []), Math.round(avg * 100) / 100]);
+  }
+  const all = [...by.values()].flat();
+  const company = all.length ? all.reduce((x, y) => x + y, 0) / all.length : null;
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const managers = [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([uid, scores]) => {
+    const average = scores.reduce((x, y) => x + y, 0) / scores.length;
+    return { uid, scores, average: r1(average), spread: r1(Math.max(...scores) - Math.min(...scores)), vsCompany: scores.length >= 3 && company !== null ? r1(average - company) : null };
+  });
+  return { company, managers };
+}

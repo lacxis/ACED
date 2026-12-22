@@ -79,3 +79,18 @@ describe('notices for the new steps', () => {
     expect((await tell('reply')).map((m) => m.to)).toEqual(['ada@acedconsulting.com']);
   });
 });
+
+import { appraisal } from './appraisal';
+describe('HR nudges a stage column', () => {
+  const HRC = { uid: 'hr1', roles: { employee: true, hr: true } as any, name: 'H' };
+  it('reminds whoever holds each appraisal, once a person a day, logged; HR only', async () => {
+    const r = rig({ stage: 'manager' }, '2026-12-21');
+    const opts = { baseUrl: 'https://app.test', push: async (t: string[], m: any) => { r.pushed.push({ to: t[0].split('-')[1], ...m }); return { dead: [] }; } };
+    expect(await code(appraisal(r.s, { ...HRC, uid: 'mgr', roles: { employee: true } as any }, { action: 'nudge', items: [{ uid: 'emp', id: 'q4' }] } as any, opts))).toBe('forbidden');
+    expect(await appraisal(r.s, HRC, { action: 'nudge', items: [{ uid: 'emp', id: 'q4' }] } as any, opts)).toEqual({ ok: true, nudged: 1, already: 0 });
+    expect(await appraisal(r.s, HRC, { action: 'nudge', items: [{ uid: 'emp', id: 'q4' }] } as any, opts)).toEqual({ ok: true, nudged: 0, already: 1 });
+    expect(r.pushed.map((p) => p.to)).toEqual(['mgr']);
+    expect(acts(r.s)).toContain('appraisal.nudged');
+  });
+});
+const code = async (p: Promise<unknown>) => { try { await p; } catch (e) { return (e as { code: string }).code; } return 'none'; };

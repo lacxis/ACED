@@ -2,10 +2,11 @@ import { useState } from 'react';
 import type { Appraisal } from '@/types';
 import { gapsWorthDiscussing, scoreRefs, stillDisagrees } from '@/domain/appraisal-flow';
 import { gradeForPercent } from '@/domain/appraisal';
+import { fmtDay } from '@/domain/dates';
 import { refLabel } from '@/domain/appraisal-view';
 import type { AppraisalFormula } from '@/domain/appraisal-score';
 import { scoreAppraisal } from '@/domain/appraisal-score';
-import { advanceAppraisal, recordAppraisalTalk, sendAppraisalBack } from '@/services/db';
+import { advanceAppraisal, extendAppraisal, recordAppraisalTalk, sendAppraisalBack } from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { Button, Card } from '@/ui/components';
 import { useAct } from '../admin/shared';
@@ -118,6 +119,19 @@ export function HrSignOff({ a, formula, names, onDone }: { a: Appraisal; formula
       )}
       <label className="apr-field">Sign-off note (optional)<textarea value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="apr__acts"><Button onClick={sign} disabled={!ok || (need && !why.trim())} busy={busy === 'sign'}>Sign off</Button></div>
+    </Card>
+  );
+}
+
+/** HR gives this one person a week more on the reply or the talk. Once. */
+export function ExtendOnce({ a }: { a: Appraisal }) {
+  const { busy, act } = useAct();
+  return (
+    <Card>
+      <div className="apr__row">
+        <div className="apr__sp"><h3>{a.stage === 'talk' ? 'The talk is open' : 'Waiting for a reply'}</h3><small>{a.dueBy ? `Due ${fmtDay(a.dueBy)}.` : ''} Everyone else keeps the quarter’s dates.</small></div>
+        <Button variant="ghost" onClick={() => act('ext', () => extendAppraisal({ uid: a.uid, id: a.id }), 'One more week given')} disabled={!!a.extended || !a.dueBy} busy={busy === 'ext'}>{a.extended ? 'One more week given' : 'Give one more week'}</Button>
+      </div>
     </Card>
   );
 }

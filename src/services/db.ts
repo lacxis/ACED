@@ -496,6 +496,7 @@ export const recordAppraisalTalk = (r: Ref, outcome: 'changed' | 'kept', reason:
 export const replyToAppraisal = (r: Ref, answer: 'agree' | 'disagree', note?: string) => callServer('appraisal', { action: 'reply', ...r, answer, ...(note ? { note } : {}) });
 export const sendAppraisalBack = (r: Ref, note: string, to?: 'manager' | 'talk') => callServer('appraisal', { action: 'sendBack', ...r, note, ...(to ? { to } : {}) });
 export const extendAppraisal = (r: Ref) => callServer('appraisal', { action: 'extend', ...r });
+export const nudgeAppraisalHolders = (items: Ref[]) => callServer<{ ok: true; nudged: number; already: number }>('appraisal', { action: 'nudge', items });
 
 /** Submit to the next stage. The server picks the stage and stamps the time. */
 export async function advanceAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {

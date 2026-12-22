@@ -33,3 +33,17 @@ describe('appraisal view helpers', () => {
     expect(refLabel(a, 'qual:integrity:0')).toBe('Is honest');
   });
 });
+
+import { managerSpread } from './appraisal-view';
+describe('how each manager scores', () => {
+  const m = (uid: string, lm: string, score: number | undefined) => ap({ id: 'q4', uid, lineManagerUid: lm, kpis: [{ kra: 'K', kpi: '', target: '', manager: score }], qualitative: [] });
+  it('each manager\'s average and spread against the company; too few to compare under 3', () => {
+    const r = managerSpread([m('a', 'bola', 4), m('b', 'bola', 5), m('c', 'bola', 3), m('d', 'tunde', 2), m('e', 'tunde', 2), m('f', 'tunde', 2), m('g', 'halima', 5), m('h', 'halima', undefined)]);
+    expect(r.company).toBeCloseTo(23 / 7, 5);
+    expect(r.managers).toEqual([
+      { uid: 'bola', scores: [4, 5, 3], average: 4, spread: 2, vsCompany: 0.7 },
+      { uid: 'halima', scores: [5], average: 5, spread: 0, vsCompany: null },
+      { uid: 'tunde', scores: [2, 2, 2], average: 2, spread: 0, vsCompany: -1.3 },
+    ]);
+  });
+});

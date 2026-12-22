@@ -1,7 +1,11 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Button as OldButton, Modal } from '@/components/ui';
-import { Button, EmptyState, ListRow, LoadingState } from '@/ui/components';
+import { Button, EmptyState, ListRow, LoadingState, Tabs } from '@/ui/components';
+import { StageBoard } from './StageBoard';
+import { ManagerScores } from './ManagerScores';
+import { QuarterTab } from './QuarterTab';
+import { FormulaTab } from './FormulaTab';
 import { myReports, isAppraised, seesPrivate, isHR } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
 import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow, hrCoverRole } from '@/domain/appraisal';
@@ -40,6 +44,8 @@ export function AppraisalsPage() {
 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [tab, setTab] = useState('mine');
+  const [quarter, setQuarter] = useState('');
   if (!user) return null;
 
   const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : 'Someone who left'; };
@@ -68,12 +74,44 @@ export function AppraisalsPage() {
   const ctaFor = (a: Appraisal) => (a.stage === 'hr' ? 'Sign off' : a.stage === 'talk' ? 'Record the talk' : 'Score');
   const myCta = (a: Appraisal) => (a.stage === 'employee' ? 'Fill in' : a.stage === 'acknowledge' || a.stage === 'reply' ? 'Reply' : 'View');
 
+  const hrDesk = actor.isHr;
+  const tabs = hrDesk ? [{ id: 'mine', label: 'Appraisals' }, { id: 'board', label: 'Stage board' }, { id: 'sign', label: 'Sign-off' }, { id: 'fair', label: 'Managers' }, { id: 'rule', label: 'Scoring formula' }, { id: 'quarters', label: 'Quarters' }] : [];
+  const ids = [...new Set([...all.appraisals].sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1)).map((x) => x.id))];
+  const qid = ids.includes(quarter) ? quarter : ids[0] ?? '';
+  const inQuarter = all.appraisals.filter((x) => x.id === qid);
+  const sample = [...all.appraisals].filter((x) => x.stage === 'complete').sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1))[0];
+  const signable = toScore.filter((x) => x.stage === 'hr');
+  const quarterPick = ids.length > 1 ? (
+    <label className="apr-field apr-qpick">Quarter<select value={qid} onChange={(e) => setQuarter(e.target.value)}>{ids.map((i) => <option key={i} value={i}>{cycles?.[i]?.name ?? all.appraisals.find((x) => x.id === i)?.cycleName ?? i}</option>)}</select></label>
+  ) : null;
+
+  const head = (
+    <header className="apr__top">
+      <div><h1 className="apr-h1">Appraisals</h1><p>Quarterly performance review.</p></div>
+      {canStartAppraisals && <Button onClick={() => setAssigning(true)}>Start an appraisal</Button>}
+    </header>
+  );
+  if (hrDesk && tab !== 'mine') {
+    return (
+      <div className="apr ui-new">
+        {head}
+        <div className="apr-tabs"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
+        <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="apr-panel">
+          {tab === 'board' && <>{quarterPick}<StageBoard list={inQuarter} staff={staff} cycle={cycles?.[qid]} onOpen={(x) => setOpenKey(key(x))} onSignOff={() => setTab('sign')} /></>}
+          {tab === 'sign' && <Section title={`${signable.length} waiting for sign-off`}>{signable.length ? signable.map((x) => <Row key={key(x)} a={x} who={nameOf(x.uid)} onOpen={() => setOpenKey(key(x))} cta="Sign off" />) : <EmptyState title="Nothing to sign off" hint="Appraisals arrive here once the employee has replied." />}</Section>}
+          {tab === 'fair' && <>{quarterPick}<ManagerScores list={inQuarter} staff={staff} /></>}
+          {tab === 'rule' && <FormulaTab sample={sample ? { name: staff.find((p) => p.uid === sample.uid)?.firstName ?? 'a past appraisal', appraisal: sample } : undefined} />}
+          {tab === 'quarters' && <QuarterTab cycles={cycles ?? {}} list={all.appraisals} />}
+        </div>
+        {assigning && <AssignPanel me={user} staff={staff} onClose={() => setAssigning(false)} />}
+      </div>
+    );
+  }
+
   return (
     <div className="apr ui-new">
-      <header className="apr__top">
-        <div><h1 className="apr-h1">Appraisals</h1><p>Quarterly performance review.</p></div>
-        {canStartAppraisals && <Button onClick={() => setAssigning(true)}>Start an appraisal</Button>}
-      </header>
+      {head}
+      {hrDesk && <div className="apr-tabs"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>}
 
       {toScore.length > 0 && (
         <Section title="Waiting for you">
