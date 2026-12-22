@@ -17,6 +17,13 @@ export function pushState(): PushState {
 }
 export const remindsHere = () => read()?.remind === true;
 
+/** How long to wait for the phone's push service before giving up, so the button can be tried again. */
+export const PUSH_WAIT_MS = 20_000;
+const inTime = <T,>(p: Promise<T>): Promise<T> => new Promise<T>((ok, fail) => {
+  const t = setTimeout(() => fail(new Error('push service timed out')), PUSH_WAIT_MS);
+  p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); fail(e); });
+});
+
 /** Asks the phone, then tells the server about this device. */
 export async function turnOnPush(remind: boolean): Promise<PushState> {
   if (pushState() === 'unavailable') return 'unavailable';
@@ -24,7 +31,7 @@ export async function turnOnPush(remind: boolean): Promise<PushState> {
   if (!reg) return 'unavailable';
   if ((await Notification.requestPermission()) !== 'granted') return Notification.permission === 'denied' ? 'blocked' : 'off';
   const [{ getMessaging, getToken }, { app }] = await Promise.all([import('firebase/messaging'), import('@/firebase/config')]);
-  const token = await getToken(getMessaging(app), { vapidKey: vapid(), serviceWorkerRegistration: reg });
+  const token = await inTime(getToken(getMessaging(app), { vapidKey: vapid(), serviceWorkerRegistration: reg }));
   await callServer('push', { action: 'register', token, remind });
   localStorage.setItem(KEY, JSON.stringify({ token, remind } satisfies Saved));
   return 'on';
