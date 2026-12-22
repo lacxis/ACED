@@ -144,6 +144,22 @@ export function sendBack(a: Appraisal, input: { note?: unknown; to?: unknown }, 
   return { ...move(rest as Appraisal, 'manager', today), history: [...hist, ev('manager', Object.keys(cleared).length ? { cleared } : {})] };
 }
 
+/**
+ * HR's weights changed the grade of an appraisal the employee already answered (now with HR):
+ * it goes back to them to reply to the new result. Their earlier answers are kept on record; a talk
+ * they already had stays (one talk only). Null when nothing needs to change.
+ */
+export function reaskAfterFormula(a: Appraisal, before: { percent: number; grade: string } | null, after: { percent: number; grade: string } | null,
+  by: string, today: string, s: AttendanceSettings): Appraisal | null {
+  if (a.stage !== 'hr' || !a.response || a.response.answer === 'none' || !before || !after || before.grade === after.grade) return null;
+  const { response, reply, ...rest } = a;
+  const cleared = { response, ...(reply ? { reply } : {}) };
+  return {
+    ...move(rest as Appraisal, 'acknowledge', today, addWorkingDays(today, REPLY_DAYS, s)),
+    history: [...(a.history ?? []), { kind: 'formula', from: 'hr', to: 'acknowledge', by, at: today, note: `${before.grade} ${before.percent}% → ${after.grade} ${after.percent}%`, cleared }],
+  };
+}
+
 /** HR gives one person a week more on a reply or talk. Once. */
 export function extendDeadline(a: Appraisal, by: string, today: string, s: AttendanceSettings): Appraisal {
   if (!['acknowledge', 'talk', 'reply'].includes(a.stage) || !a.dueBy || a.extended) throw bad();

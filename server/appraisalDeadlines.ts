@@ -91,11 +91,7 @@ export async function nudgeAppraisals(store: Store, caller: Caller, items: unkno
       const once = await store.transaction<number>(`jobs/appraisal-nudge/${today}/${u}`, (cur) => (cur ? undefined : store.now().getTime()));
       if (!once.committed) { already++; continue; }
       // A phone notification if they have the app, otherwise email, as phase 4's nudge.
-      const msg = { title: REMIND[a.stage] ?? 'An appraisal is waiting', body: 'HR has asked for it to be finished soon.', path: '/appraisals' };
-      const pub = await store.get<{ email?: string; archived?: boolean }>(`usersPublic/${u}`);
-      const link = (opts.baseUrl ?? siteUrl()).replace(/\/+$/, '') + msg.path;
-      const how = (await pushTo(store, u, msg, opts)) ? 'push'
-        : pub?.email && pub.archived !== true && (await sendTemplate(pub.email, 'request', { title: msg.title, requester: 'HR', detail: msg.body, link }, opts)) ? 'email' : 'none';
+      const how = await tell(store, u, { title: REMIND[a.stage] ?? 'An appraisal is waiting', body: 'HR has asked for it to be finished soon.', path: '/appraisals' }, opts);
       await store.update(auditUpdate(store, caller.uid, 'appraisal.nudged', { uid, cycle: id, to: u, stage: a.stage, how }));
       if (how === 'none') unreachable++; else nudged++;
     }
@@ -108,4 +104,12 @@ function hrFor(uid: string, a: Appraisal, roles: Record<string, RoleSet>): strin
   if (roles[uid]?.hr) return Object.entries(roles).filter(([u, r]) => u !== uid && r?.executive).map(([u]) => u);
   if (a.hrUid && a.hrUid !== uid) return [a.hrUid];
   return Object.entries(roles).filter(([u, r]) => u !== uid && isHR(r ?? {})).map(([u]) => u);
+}
+
+/** One message from HR: a phone notification if they have the app, otherwise email. Says how it went. */
+export async function tell(store: Store, uid: string, msg: { title: string; body: string; path: string }, opts: PushOpts & MailOpts = {}): Promise<'push' | 'email' | 'none'> {
+  if (await pushTo(store, uid, msg, opts)) return 'push';
+  const pub = await store.get<{ email?: string; archived?: boolean }>(`usersPublic/${uid}`);
+  const link = (opts.baseUrl ?? siteUrl()).replace(/\/+$/, '') + msg.path;
+  return pub?.email && pub.archived !== true && (await sendTemplate(pub.email, 'request', { title: msg.title, requester: 'HR', detail: msg.body, link }, opts)) ? 'email' : 'none';
 }

@@ -143,7 +143,7 @@ export interface AppraisalResponse { answer: 'agree' | 'discuss' | 'disagree' | 
 export interface AppraisalTalk { outcome?: 'changed' | 'kept'; reason?: string; changes?: { ref: string; from: number | null; to: number }[]; missed?: boolean; at: string }
 export interface AppraisalReply { answer: 'agree' | 'disagree' | 'none'; note?: string; at: string; auto?: boolean }
 export interface AppraisalEvent {
-  kind: 'sendBack' | 'extend' | 'auto'; from: AppraisalStage; to: AppraisalStage; by: string; at: string; note?: string;
+  kind: 'sendBack' | 'extend' | 'auto' | 'formula'; from: AppraisalStage; to: AppraisalStage; by: string; at: string; note?: string;
   /** What a send-back cleared, kept for the record. */
   cleared?: { response?: AppraisalResponse; reply?: AppraisalReply };
 }

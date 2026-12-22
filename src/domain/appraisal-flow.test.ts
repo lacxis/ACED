@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_SETTINGS } from './schedule';
-import { addWorkingDays, nextWorkingDay, respond, recordTalk, replyTo, sendBack, extendDeadline, stillDisagrees, gapsWorthDiscussing } from './appraisal-flow';
+import { addWorkingDays, nextWorkingDay, reaskAfterFormula, respond, recordTalk, replyTo, sendBack, extendDeadline, stillDisagrees, gapsWorthDiscussing } from './appraisal-flow';
 import { nextAppraisalStage } from './appraisal';
 import type { Appraisal } from '@/types';
 
@@ -111,5 +111,29 @@ describe('review fixes', () => {
   it('the next working day', () => {
     expect(nextWorkingDay('2026-12-26', S)).toBe('2026-12-29');
     expect(nextWorkingDay('2026-12-22', S)).toBe('2026-12-22');
+  });
+});
+
+describe('HR\'s weights change a result the employee already answered', () => {
+  const agreed = (over: Partial<Appraisal> = {}) => base({ stage: 'hr', response: { answer: 'agree', at: T }, ...over });
+  const B = { percent: 80, grade: 'B+', provisional: true }, C = { percent: 74, grade: 'B', provisional: false };
+  it('a changed grade asks them again; their earlier answer is kept on record', () => {
+    const a = reaskAfterFormula(agreed(), B, C, 'hr1', T, S)!;
+    expect(a.stage).toBe('acknowledge');
+    expect(a.dueBy).toBe(addWorkingDays(T, 5, S));
+    expect(a.response).toBeUndefined();
+    expect(a.history![a.history!.length - 1]).toEqual({ kind: 'formula', from: 'hr', to: 'acknowledge', by: 'hr1', at: T, note: 'B+ 80% → B 74%', cleared: { response: { answer: 'agree', at: T } } });
+  });
+  it('a second reply is cleared too, and an earlier talk stays', () => {
+    const talk = { outcome: 'kept' as const, reason: 'Fair', at: T };
+    const a = reaskAfterFormula(agreed({ response: { answer: 'discuss', at: T }, talk, reply: { answer: 'agree', at: T } }), B, C, 'hr1', T, S)!;
+    expect(a.reply).toBeUndefined();
+    expect(a.talk).toEqual(talk);
+  });
+  it('nothing happens when the grade is the same, or they never answered, or it isn\'t with HR', () => {
+    expect(reaskAfterFormula(agreed(), B, { ...C, grade: 'B+', percent: 82 }, 'hr1', T, S)).toBeNull();
+    expect(reaskAfterFormula(agreed({ response: { answer: 'none', at: T, auto: true } }), B, C, 'hr1', T, S)).toBeNull();
+    expect(reaskAfterFormula(agreed({ stage: 'reply' }), B, C, 'hr1', T, S)).toBeNull();
+    expect(reaskAfterFormula(agreed(), null, C, 'hr1', T, S)).toBeNull();
   });
 });

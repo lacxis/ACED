@@ -16,8 +16,8 @@ import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
 import type { PushOpts } from './lib/push';
 import type { MailOpts } from './lib/mail';
-import { nudgeAppraisals } from './appraisalDeadlines';
-import { addWorkingDays, nextWorkingDay, extendDeadline, recordTalk, replyTo, respond, sendBack, stillDisagrees, REPLY_DAYS } from '../src/domain/appraisal-flow';
+import { nudgeAppraisals, tell } from './appraisalDeadlines';
+import { addWorkingDays, nextWorkingDay, reaskAfterFormula, extendDeadline, recordTalk, replyTo, respond, sendBack, stillDisagrees, REPLY_DAYS } from '../src/domain/appraisal-flow';
 import type { AttendanceSettings } from '../src/types';
 
 export type AppraisalInput =
@@ -44,7 +44,7 @@ const optText = (v: unknown, max: number): string | undefined => {
   return v;
 };
 
-type OtherResult = { ok: true; unfinished?: number; nudged?: number; already?: number; unreachable?: number };
+type OtherResult = { ok: true; reasked?: number; unfinished?: number; nudged?: number; already?: number; unreachable?: number };
 export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts & MailOpts): Promise<OtherResult>;
 export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' | 'nudge' }>, opts?: PushOpts & MailOpts): Promise<AppraisalResult>;
 export async function appraisal(store: Store, caller: Caller, input: AppraisalInput, opts?: PushOpts & MailOpts): Promise<AppraisalResult | OtherResult>;
@@ -56,7 +56,7 @@ export async function appraisal(store: Store, caller: Caller, input: AppraisalIn
   }
   if (a.action === 'nudge') return nudgeAppraisals(store, caller, (input as { items?: unknown }).items, opts);
   if (a.action === 'startCycle') return startCycle(store, caller, (input as { cycle?: unknown }).cycle);
-  if (a.action === 'applyFormula') return applyFormula(store, caller, (input as { cycleId?: unknown }).cycleId);
+  if (a.action === 'applyFormula') return applyFormula(store, caller, (input as { cycleId?: unknown }).cycleId, opts);
   if (a.action === 'formula') return setFormula(store, caller, (input as { formula?: unknown }).formula);
   if (a.action === 'save' || a.action === 'advance') return change(store, caller, input as Extract<AppraisalInput, { action: 'save' | 'advance' }>);
   throw new ApiError('bad_request');
@@ -176,15 +176,17 @@ async function startCycle(store: Store, caller: Caller, c0: unknown): Promise<Ot
  * HR applies today's formula once to an open quarter. Unfinished appraisals are scored with it from
  * now on; finished ones keep the result they were signed off with. Refused a second time.
  */
-async function applyFormula(store: Store, caller: Caller, cycleId: unknown): Promise<OtherResult> {
+async function applyFormula(store: Store, caller: Caller, cycleId: unknown, opts: PushOpts & MailOpts = {}): Promise<OtherResult> {
   if (!isHR(caller.roles)) throw new ApiError('forbidden');
   if (!str(cycleId) || !ID_RE.test(cycleId)) throw new ApiError('bad_request');
   const formula = stripFormula(await store.get(`appraisalFormula`));
   if (!formula) throw new ApiError('bad_request');
   const today = businessDate(store.now());
+  let prev: AppraisalFormula | null = null;
   const tx = await store.transaction<AppraisalCycle>(`appraisalCycles/${cycleId}`, (cur) => {
     if (cur === null) return null;
     if (cur.formulaAppliedAt) return undefined;
+    prev = stripFormula(cur.formula);
     return { ...cur, formula, formulaAppliedAt: today, formulaAppliedBy: caller.uid };
   });
   if (tx.committed && tx.value === null) throw new ApiError('not_found');
@@ -192,7 +194,28 @@ async function applyFormula(store: Store, caller: Caller, cycleId: unknown): Pro
   const all = (await store.get<Record<string, Record<string, Appraisal>>>('appraisals')) ?? {};
   const unfinished = Object.values(all).filter((byId) => byId?.[cycleId] && byId[cycleId].stage !== 'complete').length;
   await store.update(auditUpdate(store, caller.uid, 'appraisal.formula_applied', { cycle: cycleId, weights: formula.weights, unfinished }));
-  return { ok: true, unfinished };
+  // Anyone who already answered and whose grade the weights change is asked again.
+  const settings = await loadSettings(store);
+  let reasked = 0;
+  for (const [uid, byId] of Object.entries(all)) {
+    const a0 = byId?.[cycleId];
+    if (!a0 || a0.stage !== 'hr') continue;
+    const path = `appraisals/${uid}/${cycleId}`;
+    let note = '';
+    const r = await store.transaction<Appraisal>(path, (cur) => {
+      if (cur === null) return null;
+      const next = reaskAfterFormula({ ...cur, uid, id: cycleId }, scoreAppraisal(cur, prev), scoreAppraisal(cur, formula), caller.uid, today, settings);
+      if (!next) return undefined;
+      note = next.history![next.history!.length - 1].note ?? '';
+      const { id: _i, uid: _u, ...stored } = next;
+      return stored as Appraisal;
+    });
+    if (!r.committed || r.value === null) continue;
+    reasked++;
+    const how = await tell(store, uid, { title: 'Your appraisal result changed', body: `HR applied the company’s scoring weights: ${note}. Please reply to the new result.`, path: '/appraisals' }, opts);
+    await store.update(auditUpdate(store, caller.uid, 'appraisal.reasked', { uid, cycle: cycleId, change: note, how }));
+  }
+  return { ok: true, unfinished, ...(reasked ? { reasked } : {}) };
 }
 
 /**

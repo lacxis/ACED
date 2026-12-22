@@ -485,7 +485,7 @@ export function subscribeAppraisalCycles(cb: (c: Record<string, AppraisalCycle>)
 }
 export const startAppraisalCycle = (cycle: { id: string; name: string; period?: string; due: AppraisalCycle['due'] }) =>
   callServer<{ ok: true }>('appraisal', { action: 'startCycle', cycle });
-export const applyFormulaToCycle = (cycleId: string) => callServer<{ ok: true; unfinished: number }>('appraisal', { action: 'applyFormula', cycleId });
+export const applyFormulaToCycle = (cycleId: string) => callServer<{ ok: true; unfinished: number; reasked?: number }>('appraisal', { action: 'applyFormula', cycleId });
 
 // Phase 5 steps after the line manager. The server checks who may act and moves the stage.
 type Ref = { uid: string; id: string };

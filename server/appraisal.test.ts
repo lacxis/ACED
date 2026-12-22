@@ -1,3 +1,4 @@
+import { scoreAppraisal } from '../src/domain/appraisal-score';
 import { describe, it, expect } from 'vitest';
 import { memoryStore } from './lib/store.memory';
 import { ApiError } from './lib/errors';
@@ -402,5 +403,32 @@ describe('review fixes on the server', () => {
     const s2 = memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, pm: { firstName: 'P' }, mgr: { firstName: 'M' } } }, new Date('2026-12-12T09:00:00Z')); // a Saturday start → +14 is Sat 26 Dec → Mon 28 Dec
     await appraisal(s2, HR, { action: 'create', appraisal: appr({ id: 'q8', kpis: [{ kra: 'K', kpi: 'P', target: 'T' }] }) });
     expect((s2.dump() as any).appraisalCycles.q8.due.employee).toBe('2026-12-28');
+  });
+});
+
+describe('applying the weights re-asks those whose grade changed', () => {
+  it('back to the employee with a due date; same grade, unanswered and finished ones untouched', async () => {
+    const s = memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, e2: { reportingManager: 'mgr' }, e3: { reportingManager: 'mgr' }, mgr: {}, hr1: {} } }, NOW);
+    const scores = { kpis: [{ kra: 'K', kpi: 'P', target: 'T', manager: 1 }], qualitative: [{ key: 'integrity', title: 'Integrity', items: [{ item: 'i1', manager: 5 }] }] };
+    const heavy = { weights: [{ section: 'kpi', rater: 'manager', pct: 90 }, { section: 'qual', rater: 'manager', pct: 10 }] };
+    await s.update({
+      appraisalCycles: { q4: { name: 'Q4 2026', formula: null, due: { employee: '2026-12-01', pm: '2026-12-08', manager: '2026-12-15', hr: '2027-01-15' } } },
+      appraisalFormula: heavy,
+      appraisals: {
+        emp: { q4: appr({ stage: 'hr', ...scores, response: { answer: 'agree', at: '2026-12-18' } }) },
+        e2: { q4: appr({ uid: 'e2', stage: 'hr', ...scores, response: { answer: 'none', at: '2026-12-18', auto: true } }) },
+        e3: { q4: appr({ uid: 'e3', stage: 'complete', ...scores, finalScore: 70, finalGrade: 'B', response: { answer: 'agree', at: '2026-12-01' } }) },
+      },
+    } as any);
+    const before = scoreAppraisal({ ...appr(), ...scores } as Appraisal, null)!, after = scoreAppraisal({ ...appr(), ...scores } as Appraisal, heavy as any)!;
+    expect(before.grade).not.toBe(after.grade);
+    expect(await appraisal(s, HR, { action: 'applyFormula', cycleId: 'q4' } as any)).toEqual({ ok: true, unfinished: 2, reasked: 1 });
+    const d = s.dump() as any;
+    expect(d.appraisals.emp.q4).toMatchObject({ stage: 'acknowledge', dueBy: '2026-12-29' });
+    expect(d.appraisals.emp.q4.response).toBeUndefined();
+    expect(d.appraisals.emp.q4.history.slice(-1)[0]).toMatchObject({ kind: 'formula', note: `${before.grade} ${before.percent}% → ${after.grade} ${after.percent}%` });
+    expect(d.appraisals.e2.q4.stage).toBe('hr');
+    expect(d.appraisals.e3.q4).toMatchObject({ stage: 'complete', finalScore: 70 });
+    expect(Object.values(d.audit ?? {}).some((x: any) => x.action === 'appraisal.reasked')).toBe(true);
   });
 });

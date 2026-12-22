@@ -52,7 +52,7 @@ export function AppraisalView({ a, me, staff, cycle, history, onClose }: {
   if (rater) {
     body = <Scoring a={a} rater={rater} formula={formula} names={{ staff: empFirst, pm: first(a.pmUid), manager: names.manager }} nextName={nextAfter} backTo={backTo} onDone={onClose} />;
   } else if (own && a.stage === 'acknowledge') {
-    body = <><p className="apr-centre"><small>Not final until HR signs it off.</small></p><Comments a={a} manager={names.manager} /><WorthDiscussing a={a} you="You" them={names.manager} /><NextGoals a={a} />{a.talk && <TalkCard a={a} names={names} forHr={false} />}<ResultReply a={a} names={names} onDone={onClose} /></>;
+    body = <><p className="apr-centre"><small>Not final until HR signs it off.</small></p><Comments a={a} manager={names.manager} /><WorthDiscussing a={a} you="You" them={names.manager} /><NextGoals a={a} />{a.talk && <TalkCard a={a} names={names} forHr={false} />}<WeightsChanged a={a} you /><ResultReply a={a} names={names} onDone={onClose} /></>;
   } else if (own && a.stage === 'talk') {
     body = <Card><h3>Talk with {names.manager}</h3><p className="apr-quote">{names.manager} has until {dueText} to meet or call you, then records the outcome here.</p></Card>;
   } else if (own && a.stage === 'reply') {
@@ -64,7 +64,7 @@ export function AppraisalView({ a, me, staff, cycle, history, onClose }: {
     body = (
       <div className="apr__two">
         <div className="apr__stack"><TalkCard a={a} names={n} forHr /><WorthDiscussing a={a} you={empFirst} them={names.manager} /><Card><h3>Attendance this quarter</h3><AttendanceEvidence uid={a.uid} cycleName={a.cycleName} /></Card></div>
-        <div className="apr__stack"><HrSignOff a={a} formula={formula} names={n} onDone={onClose} /><SendBack a={a} to={names.manager} mode="manager" onDone={onClose} />{a.talk?.missed && <SendBack a={a} to={names.manager} mode="talk" onDone={onClose} />}<Comments a={a} manager={names.manager} /></div>
+        <div className="apr__stack"><WeightsChanged a={a} /><HrSignOff a={a} formula={formula} names={n} onDone={onClose} /><SendBack a={a} to={names.manager} mode="manager" onDone={onClose} />{a.talk?.missed && <SendBack a={a} to={names.manager} mode="talk" onDone={onClose} />}<Comments a={a} manager={names.manager} /></div>
       </div>
     );
   } else if (a.stage === 'complete') {
@@ -94,5 +94,17 @@ export function AppraisalView({ a, me, staff, cycle, history, onClose }: {
       {(own || a.lineManagerUid === me.uid || actor.isHr || actor.isExecutive) && <GradeTrend list={history} first={empFirst} manager={first(a.lineManagerUid, 'their line manager')} />}
       {a.stage === 'complete' && <div className="apr__acts no-print"><Button variant="ghost" onClick={() => window.print()}>Print or save as PDF</Button></div>}
     </div>
+  );
+}
+
+/** When HR's weights changed the grade after the employee had replied: what changed, for them and for HR. */
+function WeightsChanged({ a, you = false }: { a: Appraisal; you?: boolean }) {
+  const ev = [...(a.history ?? [])].reverse().find((e) => e.kind === 'formula');
+  if (!ev) return null;
+  const was = ev.cleared?.response?.answer;
+  return (
+    <p className="apr-note" role="note">
+      {`HR applied the company’s scoring weights on ${fmtDay(ev.at)}: ${ev.note}.${you ? ` You ${was === 'agree' ? 'agreed' : 'replied'} before; please reply to the new result.` : ''}`}
+    </p>
   );
 }

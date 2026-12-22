@@ -126,3 +126,15 @@ describe('asked again after HR sent it back', () => {
     expect(screen.getByRole('button', { name: 'I’d like to discuss' })).toBeTruthy();
   });
 });
+
+describe('HR\'s weights changed the result', () => {
+  const ev = { kind: 'formula' as const, from: 'hr' as const, to: 'acknowledge' as const, by: 'grace', at: '2026-12-22', note: 'B+ 80% → B 74%', cleared: { response: { answer: 'agree' as const, at: '2026-12-20' } } };
+  it('the employee is told why they\'re asked again', () => {
+    view(base({ history: [ev] }), 'ade');
+    expect(screen.getByText(/HR applied the company’s scoring weights on Tue 22 Dec: B\+ 80% → B 74%\. You agreed before; please reply to the new result\./)).toBeTruthy();
+  });
+  it('HR sees the old and new result at sign-off', () => {
+    view(base({ stage: 'hr', response: { answer: 'agree', at: '2026-12-23' }, history: [ev] }), 'grace');
+    expect(screen.getByText(/HR applied the company’s scoring weights on Tue 22 Dec: B\+ 80% → B 74%\./)).toBeTruthy();
+  });
+});

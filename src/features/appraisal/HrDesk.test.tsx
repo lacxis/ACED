@@ -82,6 +82,16 @@ describe('everyone in a quarter', () => {
   });
 });
 
+describe('applying weights', () => {
+  it('the confirm says who may be asked again', async () => {
+    h.formula = { weights: [{ section: 'kpi', rater: 'manager', pct: 100 }] };
+    const cyc = { q4: { name: 'Q4 2026', period: '', due: { employee: '2026-12-01', pm: '2026-12-08', manager: '2026-12-15', hr: '2027-01-15' }, formula: null } };
+    wrap(<QuarterTab cycles={cyc} list={[ap('ade', 'hr', { response: { answer: 'agree', at: '2026-12-18' } }), ap('tobi', 'employee')]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply once' }));
+    expect(screen.getByText(/If the weights change the grade of anyone who has already replied \(1 now\), they’ll be asked to reply again\./)).toBeTruthy();
+  });
+});
+
 describe('how each manager scores', () => {
   it('under three people: too few to compare', () => {
     wrap(<ManagerScores list={[ap('ade', 'complete', { kpis: [{ kra: 'K', kpi: '', target: '', manager: 4 }] })]} staff={staff} />);

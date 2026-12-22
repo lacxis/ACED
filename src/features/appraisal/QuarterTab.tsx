@@ -35,6 +35,7 @@ export function QuarterTab({ cycles, list, staff = [], onAddForm }: { cycles: Re
   const exists = !!cycles[idOf(name)];
   const start = () => act('start', () => startAppraisalCycle({ id: idOf(name), name: name.trim(), period: shownPeriod, due }), `${name.trim()} started`);
   const open = Object.entries(cycles).filter(([id]) => list.some((a) => a.id === id && a.stage !== 'complete'));
+  const replied = (id: string) => list.filter((a) => a.id === id && a.stage === 'hr' && a.response && a.response.answer !== 'none').length;
   const unfinished = (id: string) => list.filter((a) => a.id === id && a.stage !== 'complete').length;
 
   const latest = Object.entries(cycles).sort(([, a], [, b]) => (a.due.employee < b.due.employee ? 1 : -1))[0];
@@ -63,9 +64,9 @@ export function QuarterTab({ cycles, list, staff = [], onAddForm }: { cycles: Re
             </div>
             {asking === id && (
               <div className="apr-note" role="note">
-                <b>Apply the saved weights to {c.name}?</b><br />The {unfinished(id)} unfinished appraisals will be scored with them. You can only do this once a quarter.
+                <b>Apply the saved weights to {c.name}?</b><br />The {unfinished(id)} unfinished appraisals will be scored with them. If the weights change the grade of anyone who has already replied ({replied(id)} now), they’ll be asked to reply again. You can only do this once a quarter.
                 <div className="apr__acts"><Button variant="ghost" onClick={() => setAsking('')}>Cancel</Button>
-                  <Button onClick={() => act('apply', () => applyFormulaToCycle(id), `Applied to ${c.name}`).then((ok) => ok && setAsking(''))} busy={busy === 'apply'}>Apply to {c.name}</Button></div>
+                  <Button onClick={() => act('apply', () => applyFormulaToCycle(id), `Applied to ${c.name}. Anyone whose grade changed has been asked to reply again.`).then((ok) => ok && setAsking(''))} busy={busy === 'apply'}>Apply to {c.name}</Button></div>
               </div>
             )}
           </div>
