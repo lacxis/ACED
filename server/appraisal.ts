@@ -3,8 +3,9 @@ import { businessDate } from '../src/domain/time';
 import { isHR } from '../src/domain/permissions';
 import {
   appraisalEditFlags, applyAppraisalPatch, gradeForPercent, hrCoverRole, nextAppraisalStage,
-  provisionalScore, qualitativeTemplate, type AppraisalRole,
+  qualitativeTemplate, type AppraisalRole,
 } from '../src/domain/appraisal';
+import { checkFormula, scoreAppraisal, type AppraisalFormula } from '../src/domain/appraisal-score';
 import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
@@ -13,7 +14,8 @@ import { auditUpdate } from './lib/audit';
 export type AppraisalInput =
   | { action: 'create'; appraisal: Appraisal }
   | { action: 'save'; uid: string; id: string; patch: Partial<Appraisal> }
-  | { action: 'advance'; uid: string; id: string; patch: Partial<Appraisal> };
+  | { action: 'advance'; uid: string; id: string; patch: Partial<Appraisal> }
+  | { action: 'formula'; formula: AppraisalFormula | null };
 
 export type AppraisalResult = { id: string; stage: AppraisalStage };
 
@@ -25,9 +27,13 @@ const optText = (v: unknown, max: number): string | undefined => {
   return v;
 };
 
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult> {
+export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' }>): Promise<{ ok: true }>;
+export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' }>): Promise<AppraisalResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | { ok: true }>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | { ok: true }> {
   const a = input as { action?: string };
   if (a.action === 'create') return create(store, caller, input as Extract<AppraisalInput, { action: 'create' }>);
+  if (a.action === 'formula') return setFormula(store, caller, (input as { formula?: unknown }).formula);
   if (a.action === 'save' || a.action === 'advance') return change(store, caller, input as Extract<AppraisalInput, { action: 'save' | 'advance' }>);
   throw new ApiError('bad_request');
 }
@@ -99,13 +105,28 @@ function actingRole(
   return cover ? { role: cover, coveredFor: cover } : null;
 }
 
+/**
+ * HR's official scoring formula (phase 5). Checked to total 100, stored with who set it, and
+ * audited. `null` clears it, so results go back to provisional. A quarter copies the formula
+ * when it starts, so changing it here never rescores a finished appraisal.
+ */
+async function setFormula(store: Store, caller: Caller, formula: unknown): Promise<{ ok: true }> {
+  if (!isHR(caller.roles)) throw new ApiError('forbidden');
+  const f = formula === null ? null : checkFormula(formula);
+  await store.update({
+    appraisalFormula: f ? { ...f, setBy: caller.uid, setAt: businessDate(store.now()) } : null,
+    ...auditUpdate(store, caller.uid, f ? 'appraisal.formula_set' : 'appraisal.formula_cleared', f ? { weights: f.weights } : {}),
+  });
+  return { ok: true };
+}
+
 /** Compute the stored result of a save/advance against the live appraisal. */
-function compute(cur: Appraisal, role: AppraisalRole, patch: Partial<Appraisal>, advance: boolean, today: string): Appraisal {
+function compute(cur: Appraisal, role: AppraisalRole, patch: Partial<Appraisal>, advance: boolean, today: string, formula: AppraisalFormula | null = null): Appraisal {
   let next = applyAppraisalPatch(cur, patch, role);
   if (role === 'hr') {
     const wasSet = typeof patch.finalScore === 'number';
     if (advance || wasSet) {
-      const percent = typeof next.finalScore === 'number' ? next.finalScore : (provisionalScore(next)?.percent ?? 0);
+      const percent = typeof next.finalScore === 'number' ? next.finalScore : (scoreAppraisal(next, formula)?.percent ?? 0);
       next = { ...next, finalScore: percent, finalGrade: gradeForPercent(percent) };
     }
   }
@@ -124,6 +145,8 @@ async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   const roles = await store.get<RoleSet>(`roles/${inp.uid}`);
   const appraiseeIsHr = !!roles?.hr;
   const today = businessDate(store.now());
+  // The quarter's own formula, copied when it started; none means provisional scoring.
+  const formula = (await store.get<{ formula?: AppraisalFormula }>(`appraisalCycles/${inp.id}`))?.formula ?? null;
   const full0: Appraisal = { ...cur0, id: inp.id, uid: inp.uid };
   // The current stage's assignee (pm or line manager): still an active profile?
   const assignee = cur0.stage === 'pm' ? cur0.pmUid : cur0.stage === 'manager' ? cur0.lineManagerUid : undefined;
@@ -136,13 +159,13 @@ async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput,
     throw new ApiError(related ? 'stage_mismatch' : 'forbidden');
   }
   const { role, coveredFor } = acting;
-  compute(full0, role, inp.patch, advance, today); // throws field_not_allowed / bad_request
+  compute(full0, role, inp.patch, advance, today, formula); // throws field_not_allowed / bad_request
 
   const stage = cur0.stage;
   const tx = await store.transaction<Appraisal>(path, (cur) => {
     if (cur === null) return null;
     if (cur.stage !== stage) return undefined;
-    try { return compute({ ...cur, id: inp.id, uid: inp.uid }, role, inp.patch, advance, today); } catch { return undefined; }
+    try { return compute({ ...cur, id: inp.id, uid: inp.uid }, role, inp.patch, advance, today, formula); } catch { return undefined; }
   });
   if (tx.committed && tx.value === null) throw new ApiError('not_found');
   if (!tx.committed || !tx.value) throw new ApiError('conflict');

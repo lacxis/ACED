@@ -232,3 +232,38 @@ describe('HR covers a stage whose assignee is archived or missing', () => {
     expect(stored(s2).stage).toBe('manager');
   });
 });
+
+describe('phase 5 scoring on the server', () => {
+  const threes = () => appr({ stage: 'hr', kpis: [{ kra: 'K', kpi: 'P', target: 'T', staff: 3, pm: 3, manager: 3 }],
+    qualitative: [{ key: 'integrity', title: 'Integrity', items: [{ item: 'i1', staff: 3, manager: 3 }] }] });
+  it('with no formula, all 3s sign off at 80%, B+ by the form\'s key', async () => {
+    const s = mk(threes());
+    await appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} });
+    expect(stored(s)).toMatchObject({ finalScore: 80, finalGrade: 'B+' });
+  });
+  it('the quarter\'s own formula is used when it has one', async () => {
+    const a = appr({ stage: 'hr', kpis: [{ kra: 'K', kpi: 'P', target: 'T', staff: 5, pm: 4, manager: 3 }],
+      qualitative: [{ key: 'integrity', title: 'Integrity', items: [{ item: 'i1', staff: 5, manager: 5 }] }] });
+    const s = mk(a);
+    await s.update({ 'appraisalCycles/q4': { name: 'Q4 2026', formula: { weights: [{ section: 'kpi', rater: 'manager', pct: 50 }, { section: 'qual', rater: 'manager', pct: 50 }] } } });
+    await appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} });
+    expect(stored(s)).toMatchObject({ finalScore: 90, finalGrade: 'A' }); // (80 + 100) / 2
+  });
+  it('HR sets the formula; it is checked, stored and audited; nobody else may', async () => {
+    const s = mk();
+    const formula = { weights: [{ section: 'kpi', rater: 'manager', pct: 70 }, { section: 'qual', rater: 'manager', pct: 30 }] };
+    expect(await code(appraisal(s, ADMIN, { action: 'formula', formula } as any))).toBe('forbidden');
+    expect(await code(appraisal(s, MGR, { action: 'formula', formula } as any))).toBe('forbidden');
+    expect(await code(appraisal(s, HR, { action: 'formula', formula: { weights: [{ section: 'kpi', rater: 'manager', pct: 70 }] } } as any))).toBe('bad_request');
+    await appraisal(s, HR, { action: 'formula', formula } as any);
+    const d = s.dump() as any;
+    expect(d.appraisalFormula).toMatchObject({ ...formula, setBy: 'hr1', setAt: '2026-12-21' });
+    expect(JSON.stringify(d.audit)).toContain('appraisal.formula_set');
+  });
+  it('HR clears the formula with null, back to provisional', async () => {
+    const s = mk();
+    await s.update({ appraisalFormula: { weights: [{ section: 'kpi', rater: 'manager', pct: 100 }] } });
+    await appraisal(s, HR, { action: 'formula', formula: null } as any);
+    expect((s.dump() as any).appraisalFormula ?? null).toBeNull();
+  });
+});

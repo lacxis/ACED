@@ -1,3 +1,4 @@
+import type { AppraisalFormula } from '@/domain/appraisal-score';
 import {
   ref, onValue, get, set, update, push, child,
   query, orderByChild, orderByKey, startAt, endAt, limitToLast, limitToFirst,
@@ -470,6 +471,12 @@ export async function createAppraisal(a: Appraisal): Promise<void> {
 export async function saveAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {
   await callServer('appraisal', { action: 'save', uid, id, patch });
 }
+
+/** HR's scoring formula, or null when none is set (results are provisional). */
+export function subscribeAppraisalFormula(cb: (f: (AppraisalFormula & { setAt?: string; setBy?: string }) | null) => void, onError?: (e: Error) => void): Unsub {
+  return onValue(ref(database, 'appraisalFormula'), (s) => cb(s.val() ?? null), (e) => onError?.(e));
+}
+export const saveAppraisalFormula = (formula: AppraisalFormula | null) => callServer<{ ok: true }>('appraisal', { action: 'formula', formula });
 
 /** Submit to the next stage. The server picks the stage and stamps the time. */
 export async function advanceAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {

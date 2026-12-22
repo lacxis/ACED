@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   gradeForPercent, nextAppraisalStage, appraisalEditFlags, canActOnAppraisalNow,
-  provisionalScore, kpiTotals, qualitativeTemplate, applyAppraisalPatch, hrCoverRole,
+  kpiTotals, qualitativeTemplate, applyAppraisalPatch, hrCoverRole,
 } from './appraisal';
 import type { Appraisal } from '@/types';
 
@@ -92,11 +92,6 @@ describe('scoring maths', () => {
   it('totals KPI ratings per rater', () => {
     const a = base({ kpis: [{ kra: 'a', kpi: '', target: '', staff: 4, pm: 3, manager: 5 }, { kra: 'b', kpi: '', target: '', staff: 2 }] });
     expect(kpiTotals(a)).toEqual({ staff: 6, pm: 3, manager: 5 });
-  });
-  it('provisional score averages all ratings into a percentage + grade', () => {
-    const a = base({ kpis: [{ kra: 'a', kpi: '', target: '', staff: 5, pm: 5, manager: 5 }] });
-    expect(provisionalScore(a)).toEqual({ percent: 100, grade: 'A+' });
-    expect(provisionalScore(base())).toBeNull();
   });
   it('the qualitative template has the five standard ACED sections', () => {
     expect(qualitativeTemplate().map((s) => s.key)).toEqual(['integrity', 'quality', 'initiative', 'communication', 'discipline']);

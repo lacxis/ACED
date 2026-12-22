@@ -140,18 +140,7 @@ export function qualTotals(a: Appraisal) {
   return { staff, manager };
 }
 
-/**
- * Provisional overall score until HR supplies the official formula.
- * Averages every rating captured so far (all raters, all sections) → percentage → grade.
- */
-export function provisionalScore(a: Appraisal): { percent: number; grade: string } | null {
-  const vals: number[] = [];
-  for (const r of a.kpis ?? []) for (const v of [r.staff, r.pm, r.manager]) if (num(v) !== null) vals.push(v as number);
-  for (const s of a.qualitative ?? []) for (const it of s.items ?? []) for (const v of [it.staff, it.manager]) if (num(v) !== null) vals.push(v as number);
-  if (!vals.length) return null;
-  const percent = Math.round((vals.reduce((t, v) => t + v, 0) / (vals.length * 5)) * 1000) / 10;
-  return { percent, grade: gradeForPercent(percent) };
-}
+// The overall score lives in appraisal-score.ts (phase 5): the form's key, and HR's formula.
 
 // ---------- Field-level write map (enforced by the server) ----------
 

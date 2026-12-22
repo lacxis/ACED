@@ -1,7 +1,8 @@
 import { useState, type CSSProperties } from 'react';
 import { Card, Badge, Button, Modal } from '@/components/ui';
 import { isHR } from '@/domain/permissions';
-import { kpiTotals, provisionalScore, STAGE_LABEL, appraisalEditFlags, hrCoverRole } from '@/domain/appraisal';
+import { kpiTotals, STAGE_LABEL, appraisalEditFlags, hrCoverRole } from '@/domain/appraisal';
+import { scoreAppraisal } from '@/domain/appraisal-score';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { useToast } from '@/context/ToastContext';
@@ -48,7 +49,7 @@ export function AppraisalForm({ a, me, staff, onClose }: { a: Appraisal; me: Emp
   const setQual = (si: number, ii: number, rater: 'staff' | 'manager', v: number | undefined) =>
     setDraft((d) => ({ ...d, qualitative: d.qualitative.map((s, x) => x !== si ? s : { ...s, items: s.items.map((it, y) => y === ii ? { ...it, [rater]: v } : it) }) }));
 
-  const kt = kpiTotals(draft); const prov = provisionalScore(draft);
+  const kt = kpiTotals(draft); const prov = scoreAppraisal(draft);
 
 
   async function submit() {

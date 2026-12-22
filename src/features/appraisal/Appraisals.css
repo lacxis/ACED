@@ -1,0 +1,25 @@
+/* Appraisals, phase 5: the approved aced-appraisals mockup in Aurora and Linen tokens. */
+.apr { max-width: 1160px; margin: 0 auto; line-height: 1.45; }
+.apr h2 { font-family: var(--fd); font-weight: var(--dispW); font-size: 1.15rem; line-height: 1.25; }
+.apr h3 { font-family: var(--fd); font-weight: var(--dispW); font-size: 1rem; line-height: 1.25; }
+.apr small { font-size: .84rem; color: var(--ink2); }
+.apr__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
+.apr__top > div:first-child { flex: 1 1 260px; }
+.apr__top p { font-size: .9rem; color: var(--ink2); }
+.apr__two { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .apr__two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.apr__stack { display: grid; gap: var(--s4); align-content: start; }
+.apr__row { display: flex; align-items: center; gap: var(--s3); }
+.apr__sp { flex: 1; }
+.apr__good, .apr__warn { color: var(--ink); border-bottom: 3px solid var(--good); }
+.apr__warn { border-bottom-color: var(--warn); }
+.apr__wt { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-weight: 600; }
+.apr__wt input { width: 6.5rem; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--ink2); border-radius: var(--r2); background: var(--bg); color: var(--ink); font: 600 1rem var(--fb); text-align: right; }
+.apr :is(input, select, textarea, button):focus-visible { outline: 3px solid var(--acc); outline-offset: 1px; }
+.apr__note { display: block; margin-top: var(--s3); }
+.apr__acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s4) 0 var(--s2); }
+.apr__key { width: 100%; border-collapse: collapse; margin-top: var(--s3); font-variant-numeric: tabular-nums; }
+.apr__key :is(th, td) { padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.apr__try { margin-top: var(--s3); align-items: flex-start; }
+.apr__try > div { flex: 1; display: flex; flex-direction: column; }
+.apr__big { font-family: var(--fd); font-weight: var(--dispW); font-size: 1.8rem; line-height: 1.1; }

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import type { PersonRecords } from '@/domain/register';
 import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut, RoleGrants } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
+import type { AppraisalFormula } from '@/domain/appraisal-score';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
 import { readSettings } from '@/data/offlineCache';
@@ -254,6 +255,13 @@ export function useAudit(enabled: boolean, limit = 1000) {
     return api.subscribeAudit(limit, (e) => { setEntries(e); setLoading(false); setFailed(false); }, () => { setEntries([]); setLoading(false); setFailed(true); });
   }, [enabled, limit]);
   return { entries, loading, failed };
+}
+
+/** HR's scoring formula; `known` is false until it has been read. */
+export function useAppraisalFormula() {
+  const [state, setState] = useState<{ formula: (AppraisalFormula & { setAt?: string }) | null; known: boolean }>({ formula: null, known: false });
+  useEffect(() => api.subscribeAppraisalFormula((formula) => setState({ formula, known: true }), () => setState({ formula: null, known: true })), []);
+  return state;
 }
 
 export function useClients(): string[] {

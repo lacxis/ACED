@@ -101,6 +101,12 @@
         }
       }
     },
+    "appraisalFormula": {
+      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"
+    },
+    "appraisalCycles": {
+      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"
+    },
     "appraisalIndex": {
       "$pm": {
         ".read": "auth != null && auth.uid === $pm"
