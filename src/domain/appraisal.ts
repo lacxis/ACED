@@ -78,6 +78,10 @@ export function appraisalEditFlags(
     pm: a.stage === 'pm' && actor.uid === a.pmUid,
     manager: a.stage === 'manager' && actor.uid === a.lineManagerUid,
     hr: a.stage === 'hr' && (appraiseeIsHr ? actor.isExecutive : actor.isHr),
+    /** Phase 5: the employee answers the result (and again after the talk). */
+    respond: (a.stage === 'acknowledge' || a.stage === 'reply') && actor.uid === a.uid,
+    /** Phase 5: the line manager records the talk. */
+    talk: a.stage === 'talk' && actor.uid === a.lineManagerUid && actor.uid !== a.uid,
   };
 }
 
@@ -89,7 +93,7 @@ export function canActOnAppraisalNow(
   appraiseeIsHr: boolean,
 ): boolean {
   const f = appraisalEditFlags(a, actor, appraiseeIsHr);
-  return f.pm || f.manager || f.hr;
+  return f.pm || f.manager || f.hr || f.talk;
 }
 
 /**

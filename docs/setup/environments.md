@@ -66,6 +66,7 @@ When you are ready to go live, follow `release.md` in this folder.
    - `digest`: Mondays at 7 am Lagos. The executives' email, numbers only.
    - `team-week`: Fridays at 6 pm Lagos. Each line manager's own team.
    - `expire-cover`: nightly. Tidies away HR cover that has ended.
+   - `appraisal-deadlines`: daily at 7 am Lagos. Moves on appraisals whose reply or talk deadline has passed, and reminds whoever has one 3 days before it's due and on the day.
 
 Without the web push key from step 4, nothing breaks: messages go by email instead, and the reminders switch says this browser can't show notifications.
 

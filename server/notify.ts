@@ -126,9 +126,12 @@ export async function notify(store: Store, caller: Caller, input: NotifyInput, o
       for (const u of new Set([...Object.keys(roles ?? {}), ...Object.keys(grants ?? {})])) {
         const eff = effectiveRoles(roles?.[u] ?? {}, grants?.[u], now);
         const f = appraisalEditFlags(full, { uid: u, isHr: isHR(eff), isExecutive: !!eff.executive }, appraiseeIsHr);
-        if (f.employee || (u !== refUid && (f.pm || f.manager || f.hr))) recipients.push(u);
+        if (f.employee || f.respond || (u !== refUid && (f.pm || f.manager || f.hr || f.talk))) recipients.push(u);
       }
       detail = a.stage === 'employee' ? `Your ${a.cycleName} appraisal is ready to fill in.`
+        : a.stage === 'acknowledge' ? `Your ${a.cycleName} appraisal result is ready. Have a look and reply.`
+        : a.stage === 'reply' ? `Your line manager has recorded your talk. Have a look and reply.`
+        : a.stage === 'talk' ? `${who} would like to talk through their appraisal result.`
         : a.stage === 'hr' ? `${who}'s appraisal is ready for HR sign-off.` : `${who}'s appraisal needs your input.`;
     }
     plan = { title: 'Performance appraisal', recipients, detail, path: '/appraisals' };
