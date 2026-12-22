@@ -11,6 +11,9 @@ import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
+import { loadSettings } from './lib/settings';
+import { addWorkingDays, extendDeadline, recordTalk, replyTo, respond, sendBack, stillDisagrees, REPLY_DAYS } from '../src/domain/appraisal-flow';
+import type { AttendanceSettings } from '../src/types';
 
 export type AppraisalInput =
   | { action: 'create'; appraisal: Appraisal }
@@ -18,7 +21,12 @@ export type AppraisalInput =
   | { action: 'advance'; uid: string; id: string; patch: Partial<Appraisal> }
   | { action: 'formula'; formula: AppraisalFormula | null }
   | { action: 'startCycle'; cycle: { id: string; name: string; period?: string; due: AppraisalCycle['due'] } }
-  | { action: 'applyFormula'; cycleId: string };
+  | { action: 'applyFormula'; cycleId: string }
+  | { action: 'respond'; uid: string; id: string; answer: string; items?: string[]; note?: string }
+  | { action: 'talk'; uid: string; id: string; outcome: string; reason: string; kpis?: unknown; qualitative?: unknown }
+  | { action: 'reply'; uid: string; id: string; answer: string; note?: string }
+  | { action: 'sendBack'; uid: string; id: string; note: string; to?: 'manager' | 'talk' }
+  | { action: 'extend'; uid: string; id: string };
 
 export type AppraisalResult = { id: string; stage: AppraisalStage };
 
@@ -37,6 +45,9 @@ export async function appraisal(store: Store, caller: Caller, input: AppraisalIn
 export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | OtherResult> {
   const a = input as { action?: string };
   if (a.action === 'create') return create(store, caller, input as Extract<AppraisalInput, { action: 'create' }>);
+  if (a.action === 'respond' || a.action === 'talk' || a.action === 'reply' || a.action === 'sendBack' || a.action === 'extend') {
+    return step(store, caller, input as StepInput);
+  }
   if (a.action === 'startCycle') return startCycle(store, caller, (input as { cycle?: unknown }).cycle);
   if (a.action === 'applyFormula') return applyFormula(store, caller, (input as { cycleId?: unknown }).cycleId);
   if (a.action === 'formula') return setFormula(store, caller, (input as { formula?: unknown }).formula);
@@ -191,16 +202,28 @@ async function setFormula(store: Store, caller: Caller, formula: unknown): Promi
 }
 
 /** Compute the stored result of a save/advance against the live appraisal. */
-function compute(cur: Appraisal, role: AppraisalRole, patch: Partial<Appraisal>, advance: boolean, today: string, formula: AppraisalFormula | null = null): Appraisal {
+function compute(cur: Appraisal, role: AppraisalRole, patch: Partial<Appraisal>, advance: boolean, today: string, formula: AppraisalFormula | null = null, s?: AttendanceSettings): Appraisal {
   let next = applyAppraisalPatch(cur, patch, role);
   if (role === 'hr') {
     const wasSet = typeof patch.finalScore === 'number';
     if (advance || wasSet) {
-      const percent = typeof next.finalScore === 'number' ? next.finalScore : (scoreAppraisal(next, formula)?.percent ?? 0);
+      const calc = scoreAppraisal(next, formula);
+      const percent = typeof next.finalScore === 'number' ? next.finalScore : (calc?.percent ?? 0);
       next = { ...next, finalScore: percent, finalGrade: gradeForPercent(percent) };
+      if (advance) {
+        // A final percentage other than the calculated one needs a reason; so does a disagreement.
+        if (calc && Math.abs(percent - calc.percent) >= 0.05 && !next.overrideReason?.trim()) throw new ApiError('bad_request');
+        if (stillDisagrees(next) && !next.disagreeReason?.trim()) throw new ApiError('bad_request');
+        if (calc) next = { ...next, calculated: { percent: calc.percent, provisional: calc.provisional } };
+      }
     }
   }
-  if (advance) next = { ...next, stage: nextAppraisalStage(cur.stage, cur), [SUBMIT_STAMP[role]]: today };
+  if (advance) {
+    const stage = nextAppraisalStage(cur.stage, cur);
+    const { dueBy: _d, extended: _e, ...rest } = next;
+    next = { ...rest, stage, stageAt: today, [SUBMIT_STAMP[role]]: today,
+      ...(stage === 'acknowledge' && s ? { dueBy: addWorkingDays(today, REPLY_DAYS, s) } : {}) };
+  }
   return next;
 }
 
@@ -229,13 +252,14 @@ async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput,
     throw new ApiError(related ? 'stage_mismatch' : 'forbidden');
   }
   const { role, coveredFor } = acting;
-  compute(full0, role, inp.patch, advance, today, formula); // throws field_not_allowed / bad_request
+  const settings = await loadSettings(store);
+  compute(full0, role, inp.patch, advance, today, formula, settings); // throws field_not_allowed / bad_request
 
   const stage = cur0.stage;
   const tx = await store.transaction<Appraisal>(path, (cur) => {
     if (cur === null) return null;
     if (cur.stage !== stage) return undefined;
-    try { return compute({ ...cur, id: inp.id, uid: inp.uid }, role, inp.patch, advance, today, formula); } catch { return undefined; }
+    try { return compute({ ...cur, id: inp.id, uid: inp.uid }, role, inp.patch, advance, today, formula, settings); } catch { return undefined; }
   });
   if (tx.committed && tx.value === null) throw new ApiError('not_found');
   if (!tx.committed || !tx.value) throw new ApiError('conflict');
@@ -246,5 +270,65 @@ async function change(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   } else if (coveredFor) {
     await store.update(auditUpdate(store, caller.uid, 'appraisal.saved', { uid: inp.uid, cycle: inp.id, stage: tx.value.stage, ...cover }));
   }
+  return { id: inp.id, stage: tx.value.stage };
+}
+
+type StepInput = Extract<AppraisalInput, { action: 'respond' | 'talk' | 'reply' | 'sendBack' | 'extend' }>;
+const STEP_AUDIT: Record<StepInput['action'], string> = {
+  respond: 'appraisal.responded', talk: 'appraisal.talk_recorded', reply: 'appraisal.replied', sendBack: 'appraisal.sent_back', extend: 'appraisal.extended',
+};
+
+/**
+ * The steps after the line manager (phase 5): the employee's answer, the talk, the second
+ * answer, send-back and HR's one extension. Who may act is checked here against the live
+ * record; the change itself is a pure function in domain/appraisal-flow, run in a transaction.
+ */
+async function step(store: Store, caller: Caller, inp: StepInput): Promise<AppraisalResult> {
+  if (!str(inp.uid) || !ID_RE.test(inp.uid) || !str(inp.id) || !ID_RE.test(inp.id)) throw new ApiError('bad_request');
+  const path = `appraisals/${inp.uid}/${inp.id}`;
+  const cur0 = await store.get<Appraisal>(path);
+  if (!cur0) throw new ApiError('not_found');
+  const a0: Appraisal = { ...cur0, id: inp.id, uid: inp.uid };
+  const own = caller.uid === a0.uid, hr = isHR(caller.roles) && !own;
+  const appraiseeIsHr = !!(await store.get<RoleSet>(`roles/${inp.uid}`))?.hr;
+  const active = async (uid?: string) => { if (!uid) return false; const r = await store.get<{ archived?: boolean }>(`usersPublic/${uid}`); return !!r && r.archived !== true; };
+  const lmOrCover = async () => (caller.uid === a0.lineManagerUid && !own) || (hr && !(await active(a0.lineManagerUid)));
+
+  let allowed: boolean;
+  if (inp.action === 'extend') { if (!hr) throw new ApiError('forbidden'); allowed = true; }
+  else if (inp.action === 'respond') allowed = own && a0.stage === 'acknowledge';
+  else if (inp.action === 'reply') allowed = own && a0.stage === 'reply';
+  else if (inp.action === 'talk') allowed = a0.stage === 'talk' && (await lmOrCover());
+  else allowed = !own && (
+    (a0.stage === 'pm' && (caller.uid === a0.pmUid || (hr && !(await active(a0.pmUid)))))
+    || (a0.stage === 'manager' && (await lmOrCover()))
+    || (a0.stage === 'hr' && (appraiseeIsHr ? !!caller.roles.executive : hr)));
+  if (!allowed) {
+    const related = [a0.uid, a0.pmUid, a0.lineManagerUid].includes(caller.uid) || isHR(caller.roles) || !!caller.roles.executive;
+    throw new ApiError(related ? 'stage_mismatch' : 'forbidden');
+  }
+
+  const settings = await loadSettings(store);
+  const today = businessDate(store.now());
+  const run = (a: Appraisal): Appraisal => {
+    const i = inp as Record<string, unknown>;
+    switch (inp.action) {
+      case 'respond': return respond(a, { answer: i.answer, items: i.items, note: i.note }, today, settings);
+      case 'talk': return recordTalk(a, { outcome: i.outcome, reason: i.reason, kpis: i.kpis, qualitative: i.qualitative }, today, settings);
+      case 'reply': return replyTo(a, { answer: i.answer, note: i.note }, today);
+      case 'sendBack': return sendBack(a, { note: i.note, to: i.to }, caller.uid, today, settings);
+      default: return extendDeadline(a, caller.uid, today);
+    }
+  };
+  run(a0); // throws bad_request / stage_mismatch before the write
+  const stage = a0.stage;
+  const tx = await store.transaction<Appraisal>(path, (cur) => {
+    if (cur === null) return null;
+    if (cur.stage !== stage) return undefined;
+    try { const { id: _i, uid: _u, ...out } = run({ ...cur, id: inp.id, uid: inp.uid }); return out as Appraisal; } catch { return undefined; }
+  });
+  if (tx.committed && tx.value === null) throw new ApiError('not_found');
+  if (!tx.committed || !tx.value) throw new ApiError('conflict');
+  await store.update(auditUpdate(store, caller.uid, STEP_AUDIT[inp.action], { uid: inp.uid, cycle: inp.id, from: stage, stage: tx.value.stage }));
   return { id: inp.id, stage: tx.value.stage };
 }

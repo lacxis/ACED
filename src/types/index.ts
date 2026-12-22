@@ -134,8 +134,19 @@ export interface AppraisalCycle {
   formulaAppliedAt?: string; formulaAppliedBy?: string;
 }
 
-/** Who still has the form. employee → pm → manager → hr → complete. */
-export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'hr' | 'complete';
+/** Who still has the form. employee → pm → manager → acknowledge (→ talk → reply) → hr → complete. */
+export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'acknowledge' | 'talk' | 'reply' | 'hr' | 'complete';
+
+/** The employee's answer to the result. `none` = no answer in time (moved on automatically). */
+export interface AppraisalResponse { answer: 'agree' | 'discuss' | 'disagree' | 'none'; items?: string[]; note?: string; at: string; auto?: boolean }
+/** What the line manager recorded after the talk, or that it didn't happen. */
+export interface AppraisalTalk { outcome?: 'changed' | 'kept'; reason?: string; changes?: { ref: string; from: number | null; to: number }[]; missed?: boolean; at: string }
+export interface AppraisalReply { answer: 'agree' | 'disagree' | 'none'; note?: string; at: string; auto?: boolean }
+export interface AppraisalEvent {
+  kind: 'sendBack' | 'extend' | 'auto'; from: AppraisalStage; to: AppraisalStage; by: string; at: string; note?: string;
+  /** What a send-back cleared, kept for the record. */
+  cleared?: { response?: AppraisalResponse; reply?: AppraisalReply };
+}
 
 /** A Section-2 key-result row, scored 0–5 by staff, project manager and line manager. */
 export interface KpiRow { kra: string; kpi: string; target: string; staff?: number; pm?: number; manager?: number; }
@@ -165,6 +176,14 @@ export interface Appraisal {
   hrSignOff?: string;
   /** Next quarter's key results, drafted by the line manager; they pre-fill the next quarter. */
   nextGoals?: { kra: string; kpi: string; target: string }[];
+  // phase 5: the employee's answer, the talk, and what happened on the way
+  response?: AppraisalResponse; talk?: AppraisalTalk; reply?: AppraisalReply;
+  history?: AppraisalEvent[];
+  /** When the current stage opened, and its deadline for the reply, talk and second reply. */
+  stageAt?: string; dueBy?: string; extended?: boolean;
+  /** At sign-off: what the scores worked out to, and HR's reasons where needed. */
+  calculated?: { percent: number; provisional: boolean };
+  overrideReason?: string; disagreeReason?: string;
   // outcome
   finalScore?: number; finalGrade?: string;
   createdAt: string;

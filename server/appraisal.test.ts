@@ -76,10 +76,10 @@ describe('appraisal server', () => {
     expect(await code(appraisal(s, EMP, { action: 'save', uid: 'emp', id: 'q4', patch: { stage: 'complete' } }))).toBe('field_not_allowed');
     expect(stored(s).stage).toBe('employee');
   });
-  it('line manager writes manager scores and goes to hr', async () => {
+  it('line manager writes manager scores and hands the result to the employee (phase 5)', async () => {
     const s = mk(appr({ stage: 'manager' }));
     const r = await appraisal(s, MGR, { action: 'advance', uid: 'emp', id: 'q4', patch: { strengths: ['good'], lineManagerRecommendation: 'ok', kpis: [{ kra: 'K', kpi: 'P', target: 'T', manager: 5 }] } });
-    expect(r.stage).toBe('hr');
+    expect(r.stage).toBe('acknowledge');
     expect(stored(s).kpis[0].manager).toBe(5);
   });
   it('hr final sets grade from percent', async () => {
@@ -205,10 +205,10 @@ describe('HR covers a stage whose assignee is archived or missing', () => {
   it('HR acts as line manager when the manager is deleted or the stage has no manager', async () => {
     const s = mk(appr({ stage: 'manager' }));
     await s.update({ 'usersPublic/mgr': null });
-    expect(await appraisal(s, HR, adv({ strengths: ['steady'] }))).toEqual({ id: 'q4', stage: 'hr' });
+    expect(await appraisal(s, HR, adv({ strengths: ['steady'] }))).toEqual({ id: 'q4', stage: 'acknowledge' });
     expect(stored(s).strengths).toEqual(['steady']);
     const s2 = mk(appr({ stage: 'manager', lineManagerUid: undefined }));
-    expect(await appraisal(s2, HR, adv())).toEqual({ id: 'q4', stage: 'hr' });
+    expect(await appraisal(s2, HR, adv())).toEqual({ id: 'q4', stage: 'acknowledge' });
     expect(audits(s2)[0].detail.coveredFor).toBe('manager');
   });
   it('cover writes only that role\'s fields', async () => {
@@ -323,5 +323,63 @@ describe('phase 5 quarters', () => {
     expect(JSON.stringify(d.audit)).toContain('appraisal.formula_applied');
     await appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} });
     expect((s.dump() as any).appraisals.emp.q4).toMatchObject({ finalScore: 90 }); // (80 + 100) / 2
+  });
+});
+
+describe('phase 5 steps on the server', () => {
+  const scored = (over: Partial<Appraisal> = {}) => appr({ kpis: [{ kra: 'K', kpi: 'P', target: 'T', staff: 5, pm: 3, manager: 3 }],
+    qualitative: [{ key: 'integrity', title: 'Integrity', items: [{ item: 'i1', staff: 4, manager: 3 }] }], ...over });
+  const audits = (s: any) => Object.values(s.dump().audit ?? {}).map((x: any) => x.action);
+  it('the line manager submits: the employee gets the result with 5 working days to answer', async () => {
+    const s = mk(scored({ stage: 'manager' }));
+    expect((await appraisal(s, MGR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} })).stage).toBe('acknowledge');
+    expect(stored(s)).toMatchObject({ stage: 'acknowledge', stageAt: '2026-12-21', dueBy: '2026-12-29' }); // 25 Dec is a default holiday
+  });
+  it('only the employee answers; "discuss" opens the talk; only their line manager records it', async () => {
+    const s = mk(scored({ stage: 'acknowledge' }));
+    expect(await code(appraisal(s, MGR, { action: 'respond', uid: 'emp', id: 'q4', answer: 'agree' } as any))).toBe('stage_mismatch');
+    expect(await code(appraisal(s, HR, { action: 'respond', uid: 'emp', id: 'q4', answer: 'agree' } as any))).toBe('stage_mismatch');
+    await appraisal(s, EMP, { action: 'respond', uid: 'emp', id: 'q4', answer: 'discuss', items: ['kpi:0'] } as any);
+    expect(stored(s).stage).toBe('talk');
+    expect(await code(appraisal(s, EMP, { action: 'talk', uid: 'emp', id: 'q4', outcome: 'kept', reason: 'x' } as any))).toBe('stage_mismatch');
+    await appraisal(s, MGR, { action: 'talk', uid: 'emp', id: 'q4', outcome: 'changed', reason: 'Fair', kpis: [{ manager: 4 }] } as any);
+    expect(stored(s)).toMatchObject({ stage: 'reply', talk: { changes: [{ ref: 'kpi:0', from: 3, to: 4 }] } });
+    await appraisal(s, EMP, { action: 'reply', uid: 'emp', id: 'q4', answer: 'disagree', note: 'Still 5' } as any);
+    expect(stored(s).stage).toBe('hr');
+    expect(audits(s)).toEqual(expect.arrayContaining(['appraisal.responded', 'appraisal.talk_recorded', 'appraisal.replied']));
+  });
+  it('HR signs off: a different final percentage needs a reason, and so does a disagreement', async () => {
+    const s = mk(scored({ stage: 'hr', reply: { answer: 'disagree', at: '2026-12-20' } }));
+    // calculated: average of 5,3,3,4,3 = 3.6 → 86%
+    expect(await code(appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: { finalScore: 90 } }))).toBe('bad_request');
+    expect(await code(appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: { finalScore: 90, overrideReason: 'Client praise' } }))).toBe('bad_request');
+    await appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: { finalScore: 90, overrideReason: 'Client praise', disagreeReason: 'Talked it through' } });
+    expect(stored(s)).toMatchObject({ stage: 'complete', finalScore: 90, finalGrade: 'A', calculated: { percent: 86, provisional: true }, overrideReason: 'Client praise' });
+  });
+  it('sign-off at the calculated percentage needs no reason', async () => {
+    const s = mk(scored({ stage: 'hr' }));
+    await appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} });
+    expect(stored(s)).toMatchObject({ stage: 'complete', finalScore: 86, calculated: { percent: 86 } });
+  });
+  it('the current owner sends it back with a note; HR extends once; both audited', async () => {
+    const s = mk(scored({ stage: 'manager' }));
+    expect(await code(appraisal(s, PM, { action: 'sendBack', uid: 'emp', id: 'q4', note: 'x' } as any))).toBe('stage_mismatch');
+    await appraisal(s, MGR, { action: 'sendBack', uid: 'emp', id: 'q4', note: 'Score target 2' } as any);
+    expect(stored(s).stage).toBe('pm');
+    const s2 = mk(scored({ stage: 'talk', dueBy: '2026-12-30' }));
+    expect(await code(appraisal(s2, MGR, { action: 'extend', uid: 'emp', id: 'q4' } as any))).toBe('forbidden');
+    await appraisal(s2, HR, { action: 'extend', uid: 'emp', id: 'q4' } as any);
+    expect(stored(s2)).toMatchObject({ dueBy: '2027-01-06', extended: true });
+    expect([...audits(s), ...audits(s2)]).toEqual(expect.arrayContaining(['appraisal.sent_back', 'appraisal.extended']));
+  });
+  it('an employee who is HR never extends or signs their own', async () => {
+    const s = mk(scored({ stage: 'talk', dueBy: '2026-12-30' }), { emp: { employee: true, hr: true } });
+    expect(await code(appraisal(s, C('emp', { hr: true }), { action: 'extend', uid: 'emp', id: 'q4' } as any))).toBe('forbidden');
+  });
+  it('HR covers the talk when the line manager has left', async () => {
+    const s = mk(scored({ stage: 'talk', dueBy: '2026-12-30' }));
+    await s.update({ 'usersPublic/mgr/archived': true });
+    await appraisal(s, HR, { action: 'talk', uid: 'emp', id: 'q4', outcome: 'kept', reason: 'Reviewed with the employee' } as any);
+    expect(stored(s).stage).toBe('reply');
   });
 });

@@ -25,11 +25,12 @@ describe('gradeForPercent', () => {
 });
 
 describe('nextAppraisalStage', () => {
-  it('runs employee → pm → manager → hr → complete when all assignees exist', () => {
+  it('runs employee → pm → manager → acknowledge → hr → complete when all assignees exist', () => {
     const a = base();
     expect(nextAppraisalStage('employee', a)).toBe('pm');
     expect(nextAppraisalStage('pm', a)).toBe('manager');
-    expect(nextAppraisalStage('manager', a)).toBe('hr');
+    expect(nextAppraisalStage('manager', a)).toBe('acknowledge');
+    expect(nextAppraisalStage('acknowledge', a)).toBe('hr');
     expect(nextAppraisalStage('hr', a)).toBe('complete');
   });
   it('skips the PM stage when there is no project manager', () => {

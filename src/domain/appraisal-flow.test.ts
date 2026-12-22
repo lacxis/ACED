@@ -1,0 +1,100 @@
+import { describe, it, expect } from 'vitest';
+import { DEFAULT_SETTINGS } from './schedule';
+import { addWorkingDays, respond, recordTalk, replyTo, sendBack, extendDeadline, stillDisagrees, gapsWorthDiscussing } from './appraisal-flow';
+import { nextAppraisalStage } from './appraisal';
+import type { Appraisal } from '@/types';
+
+const S = { ...DEFAULT_SETTINGS, holidays: [{ date: '2026-12-25', name: 'Christmas' }, { date: '2026-12-28', name: 'Boxing Day' }] };
+const T = '2026-12-21'; // a Monday
+const base = (over: Partial<Appraisal> = {}): Appraisal => ({
+  id: 'q4', uid: 'emp', cycleName: 'Q4 2026', period: '', stage: 'acknowledge', pmUid: 'pm', lineManagerUid: 'mgr', createdAt: '2026-10-01',
+  kpis: [{ kra: 'K', kpi: 'P', target: 'T', staff: 5, manager: 3 }],
+  qualitative: [{ key: 'integrity', title: 'Integrity', items: [{ item: 'i1', staff: 4, manager: 4 }] }],
+  ...over,
+});
+const err = (f: () => unknown) => { try { f(); } catch (e) { return (e as Error).message; } return 'none'; };
+
+describe('working days', () => {
+  it('skips weekends and holidays', () => {
+    expect(addWorkingDays('2026-12-21', 5, S)).toBe('2026-12-30'); // Tue 22, Wed 23, Thu 24, (Fri 25 holiday), (Mon 28 holiday), Tue 29, Wed 30
+    expect(addWorkingDays('2026-12-24', 2, S)).toBe('2026-12-30');
+  });
+});
+
+describe('after the line manager, the employee sees the result', () => {
+  it('the line manager now hands over to the employee, not straight to HR', () => {
+    expect(nextAppraisalStage('manager', { lineManagerUid: 'mgr' })).toBe('acknowledge');
+  });
+  it('"I agree" goes to HR', () => {
+    const a = respond(base({ stageAt: T }), { answer: 'agree' }, T, S);
+    expect(a).toMatchObject({ stage: 'hr', stageAt: T, response: { answer: 'agree', at: T } });
+  });
+  it('"I\'d like to discuss" needs items or a note, and opens a talk for 5 working days', () => {
+    expect(err(() => respond(base(), { answer: 'discuss' }, T, S))).toBe('bad_request');
+    expect(err(() => respond(base(), { answer: 'discuss', items: ['kpi:9'] }, T, S))).toBe('bad_request');
+    const a = respond(base(), { answer: 'discuss', items: ['kpi:0', 'qual:integrity:0'], note: 'The target moved.' }, T, S);
+    expect(a).toMatchObject({ stage: 'talk', dueBy: '2026-12-30', response: { answer: 'discuss', items: ['kpi:0', 'qual:integrity:0'], note: 'The target moved.' } });
+  });
+  it('only one talk: after a talk, the choice is agree or still disagree', () => {
+    const talked = base({ talk: { outcome: 'kept', reason: 'Fair', at: T } });
+    expect(err(() => respond(talked, { answer: 'discuss', note: 'again' }, T, S))).toBe('bad_request');
+    expect(respond(talked, { answer: 'disagree', note: 'Still no' }, T, S)).toMatchObject({ stage: 'hr', response: { answer: 'disagree' } });
+  });
+});
+
+describe('the talk and the reply', () => {
+  const inTalk = () => base({ stage: 'talk', dueBy: '2026-12-30', response: { answer: 'discuss', items: ['kpi:0'], at: T } });
+  it('changing scores needs a reason; old and new are kept; the employee then has 2 working days', () => {
+    expect(err(() => recordTalk(inTalk(), { outcome: 'changed', reason: '', kpis: [{ manager: 4 }] }, T, S))).toBe('bad_request');
+    expect(err(() => recordTalk(inTalk(), { outcome: 'changed', reason: 'Fair point', kpis: [{ manager: 3 }] }, T, S))).toBe('bad_request'); // nothing changed
+    const a = recordTalk(inTalk(), { outcome: 'changed', reason: 'Fair point', kpis: [{ manager: 4 }] }, T, S);
+    expect(a.kpis[0].manager).toBe(4);
+    expect(a).toMatchObject({ stage: 'reply', dueBy: '2026-12-23', talk: { outcome: 'changed', reason: 'Fair point', changes: [{ ref: 'kpi:0', from: 3, to: 4 }] } });
+  });
+  it('keeping the scores needs a reason too', () => {
+    expect(err(() => recordTalk(inTalk(), { outcome: 'kept', reason: ' ' }, T, S))).toBe('bad_request');
+    expect(recordTalk(inTalk(), { outcome: 'kept', reason: 'Target was agreed in July' }, T, S)).toMatchObject({ stage: 'reply', talk: { outcome: 'kept' } });
+  });
+  it('the reply goes to HR either way; a disagreement is kept', () => {
+    const r = base({ stage: 'reply', talk: { outcome: 'kept', reason: 'x', at: T } });
+    const a = replyTo(r, { answer: 'disagree', note: 'I still think 4' }, T);
+    expect(a).toMatchObject({ stage: 'hr', reply: { answer: 'disagree', note: 'I still think 4', at: T } });
+    expect(stillDisagrees(a)).toBe(true);
+    expect(stillDisagrees(replyTo(r, { answer: 'agree' }, T))).toBe(false);
+  });
+});
+
+describe('send back and extend', () => {
+  it('a review stage returns to the one before, with a note kept in the history', () => {
+    expect(err(() => sendBack(base({ stage: 'manager' }), { note: '' }, 'mgr', T, S))).toBe('bad_request');
+    expect(sendBack(base({ stage: 'manager' }), { note: 'Score the second target' }, 'mgr', T, S))
+      .toMatchObject({ stage: 'pm', history: [{ kind: 'sendBack', from: 'manager', to: 'pm', by: 'mgr', note: 'Score the second target', at: T }] });
+    expect(sendBack(base({ stage: 'manager', pmUid: undefined }), { note: 'x' }, 'mgr', T, S).stage).toBe('employee');
+    expect(sendBack(base({ stage: 'pm' }), { note: 'x' }, 'pm', T, S).stage).toBe('employee');
+  });
+  it('HR sends back to the line manager: the employee\'s answer is cleared, so they are asked again', () => {
+    const a = sendBack(base({ stage: 'hr', response: { answer: 'agree', at: T } }), { note: 'Recheck integrity' }, 'hr1', T, S);
+    expect(a.stage).toBe('manager');
+    expect(a.response).toBeUndefined();
+    expect(a.history?.[0]).toMatchObject({ from: 'hr', to: 'manager', cleared: { response: { answer: 'agree', at: T } } });
+  });
+  it('HR sends back for the talk only when the talk did not happen', () => {
+    expect(err(() => sendBack(base({ stage: 'hr' }), { note: 'x', to: 'talk' }, 'hr1', T, S))).toBe('bad_request');
+    const a = sendBack(base({ stage: 'hr', response: { answer: 'discuss', at: T }, talk: { missed: true, at: T } }), { note: 'Please meet', to: 'talk' }, 'hr1', T, S);
+    expect(a).toMatchObject({ stage: 'talk', dueBy: '2026-12-30' });
+    expect(a.talk).toBeUndefined();
+  });
+  it('HR extends a reply or talk deadline by a week, once', () => {
+    const a = extendDeadline(base({ stage: 'talk', dueBy: '2026-12-30' }), 'hr1', T);
+    expect(a).toMatchObject({ dueBy: '2027-01-06', extended: true });
+    expect(err(() => extendDeadline(a, 'hr1', T))).toBe('bad_request');
+    expect(err(() => extendDeadline(base({ stage: 'manager' }), 'hr1', T))).toBe('bad_request');
+  });
+});
+
+describe('worth discussing', () => {
+  it('marks items where the employee and the line manager differ by 2 or more', () => {
+    expect(gapsWorthDiscussing(base())).toEqual(['kpi:0']);
+    expect(gapsWorthDiscussing(base({ kpis: [{ kra: 'K', kpi: 'P', target: 'T', staff: 4, manager: 3 }] }))).toEqual([]);
+  });
+});

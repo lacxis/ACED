@@ -487,6 +487,16 @@ export const startAppraisalCycle = (cycle: { id: string; name: string; period?: 
   callServer<{ ok: true }>('appraisal', { action: 'startCycle', cycle });
 export const applyFormulaToCycle = (cycleId: string) => callServer<{ ok: true; unfinished: number }>('appraisal', { action: 'applyFormula', cycleId });
 
+// Phase 5 steps after the line manager. The server checks who may act and moves the stage.
+type Ref = { uid: string; id: string };
+export const respondToAppraisal = (r: Ref, answer: 'agree' | 'discuss' | 'disagree', more: { items?: string[]; note?: string } = {}) =>
+  callServer('appraisal', { action: 'respond', ...r, answer, ...more });
+export const recordAppraisalTalk = (r: Ref, outcome: 'changed' | 'kept', reason: string, scores: { kpis?: unknown; qualitative?: unknown } = {}) =>
+  callServer('appraisal', { action: 'talk', ...r, outcome, reason, ...scores });
+export const replyToAppraisal = (r: Ref, answer: 'agree' | 'disagree', note?: string) => callServer('appraisal', { action: 'reply', ...r, answer, ...(note ? { note } : {}) });
+export const sendAppraisalBack = (r: Ref, note: string, to?: 'manager' | 'talk') => callServer('appraisal', { action: 'sendBack', ...r, note, ...(to ? { to } : {}) });
+export const extendAppraisal = (r: Ref) => callServer('appraisal', { action: 'extend', ...r });
+
 /** Submit to the next stage. The server picks the stage and stamps the time. */
 export async function advanceAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {
   await callServer('appraisal', { action: 'advance', uid, id, patch });

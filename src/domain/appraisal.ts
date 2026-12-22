@@ -115,12 +115,14 @@ export function nextAppraisalStage(
 ): AppraisalStage {
   if (stage === 'employee') return a.pmUid ? 'pm' : a.lineManagerUid ? 'manager' : 'hr';
   if (stage === 'pm') return a.lineManagerUid ? 'manager' : 'hr';
-  if (stage === 'manager') return 'hr';
+  if (stage === 'manager') return 'acknowledge';
+  if (stage === 'acknowledge' || stage === 'talk' || stage === 'reply') return 'hr';
   return 'complete';
 }
 
 export const STAGE_LABEL: Record<AppraisalStage, string> = {
   employee: 'With employee', pm: 'With project manager', manager: 'With line manager',
+  acknowledge: 'With employee to reply', talk: 'Talking it over', reply: 'With employee to reply',
   hr: 'With HR', complete: 'Complete',
 };
 
@@ -150,7 +152,7 @@ const TOP_FIELDS: Record<AppraisalRole, string[]> = {
   employee: ['position', 'qualification', 'yearsInPosition', 'employeeComment'],
   pm: [],
   manager: ['strengths', 'improvements', 'lineManagerRecommendation', 'nextGoals'],
-  hr: ['finalScore', 'hrSignOff'],
+  hr: ['finalScore', 'hrSignOff', 'overrideReason', 'disagreeReason'],
 };
 const KPI_FIELDS: Record<AppraisalRole, string[]> = { employee: ['staff'], pm: ['pm'], manager: ['manager'], hr: [] };
 const QUAL_FIELDS: Record<AppraisalRole, string[]> = { employee: ['staff'], pm: [], manager: ['manager'], hr: [] };
