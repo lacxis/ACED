@@ -1,4 +1,5 @@
 import type { AppraisalFormula } from '@/domain/appraisal-score';
+import type { AppraisalCycle } from '@/types';
 import {
   ref, onValue, get, set, update, push, child,
   query, orderByChild, orderByKey, startAt, endAt, limitToLast, limitToFirst,
@@ -477,6 +478,14 @@ export function subscribeAppraisalFormula(cb: (f: (AppraisalFormula & { setAt?: 
   return onValue(ref(database, 'appraisalFormula'), (s) => cb(s.val() ?? null), (e) => onError?.(e));
 }
 export const saveAppraisalFormula = (formula: AppraisalFormula | null) => callServer<{ ok: true }>('appraisal', { action: 'formula', formula });
+
+/** Every quarter's record: due dates and the formula fixed when it started. */
+export function subscribeAppraisalCycles(cb: (c: Record<string, AppraisalCycle>) => void, onError?: (e: Error) => void): Unsub {
+  return onValue(ref(database, 'appraisalCycles'), (s) => cb(s.val() ?? {}), (e) => onError?.(e));
+}
+export const startAppraisalCycle = (cycle: { id: string; name: string; period?: string; due: AppraisalCycle['due'] }) =>
+  callServer<{ ok: true }>('appraisal', { action: 'startCycle', cycle });
+export const applyFormulaToCycle = (cycleId: string) => callServer<{ ok: true; unfinished: number }>('appraisal', { action: 'applyFormula', cycleId });
 
 /** Submit to the next stage. The server picks the stage and stamps the time. */
 export async function advanceAppraisal(uid: string, id: string, patch: Partial<Appraisal>): Promise<void> {

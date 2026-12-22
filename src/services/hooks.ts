@@ -3,6 +3,7 @@ import type { PersonRecords } from '@/domain/register';
 import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut, RoleGrants } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import type { AppraisalFormula } from '@/domain/appraisal-score';
+import type { AppraisalCycle } from '@/types';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
 import { readSettings } from '@/data/offlineCache';
@@ -262,6 +263,13 @@ export function useAppraisalFormula() {
   const [state, setState] = useState<{ formula: (AppraisalFormula & { setAt?: string }) | null; known: boolean }>({ formula: null, known: false });
   useEffect(() => api.subscribeAppraisalFormula((formula) => setState({ formula, known: true }), () => setState({ formula: null, known: true })), []);
   return state;
+}
+
+/** Every quarter's record, by id; null while loading. */
+export function useAppraisalCycles(): Record<string, AppraisalCycle> | null {
+  const [c, setC] = useState<Record<string, AppraisalCycle> | null>(null);
+  useEffect(() => api.subscribeAppraisalCycles(setC, () => setC({})), []);
+  return c;
 }
 
 export function useClients(): string[] {

@@ -267,3 +267,61 @@ describe('phase 5 scoring on the server', () => {
     expect((s.dump() as any).appraisalFormula ?? null).toBeNull();
   });
 });
+
+describe('phase 5 quarters', () => {
+  const W = { weights: [{ section: 'kpi', rater: 'manager', pct: 50 }, { section: 'qual', rater: 'manager', pct: 50 }] };
+  const mkQ = () => memoryStore({ usersPublic: { emp: { reportingManager: 'mgr' }, pm: { firstName: 'P' }, mgr: { firstName: 'M' }, hr1: { firstName: 'H' } } }, NOW);
+  const cyc = { id: '2027-q1', name: 'Q1 2027', period: 'January to March 2027', due: { employee: '2027-01-15', pm: '2027-01-29', manager: '2027-02-12', hr: '2027-02-26' } };
+  it('HR starts a quarter: dates checked, today\'s formula copied, audited; once only; nobody else', async () => {
+    const s = mkQ();
+    await s.update({ appraisalFormula: { ...W, setBy: 'hr1', setAt: '2026-12-20' } });
+    expect(await code(appraisal(s, MGR, { action: 'startCycle', cycle: cyc } as any))).toBe('forbidden');
+    expect(await code(appraisal(s, HR, { action: 'startCycle', cycle: { ...cyc, due: { ...cyc.due, manager: '2027-01-01' } } } as any))).toBe('bad_request');
+    await appraisal(s, HR, { action: 'startCycle', cycle: cyc } as any);
+    const d = s.dump() as any;
+    expect(d.appraisalCycles['2027-q1']).toMatchObject({ name: 'Q1 2027', due: cyc.due, formula: W, startedBy: 'hr1', startedAt: '2026-12-21' });
+    expect(JSON.stringify(d.audit)).toContain('appraisal.cycle_started');
+    expect(await code(appraisal(s, HR, { action: 'startCycle', cycle: cyc } as any))).toBe('conflict');
+  });
+  it('an appraisal created with no quarter record makes one, with 2 weeks a stage and no formula', async () => {
+    const s = mkQ();
+    await appraisal(s, HR, { action: 'create', appraisal: appr({ id: 'q9', kpis: [{ kra: 'K', kpi: 'P', target: 'T' }] }) });
+    expect((s.dump() as any).appraisalCycles.q9.formula ?? null).toBeNull(); // the database keeps no empty values
+    expect((s.dump() as any).appraisalCycles.q9).toMatchObject({ name: 'Q4 2026', due: { employee: '2027-01-04', pm: '2027-01-18', manager: '2027-02-01', hr: '2027-02-15' } });
+  });
+  it('last quarter\'s drafted goals fill section 2 when HR gives none', async () => {
+    const s = mkQ();
+    await s.update({ 'appraisals/emp/q3': { ...appr({ id: 'q3', stage: 'complete', createdAt: '2026-07-01' }), nextGoals: [{ kra: 'Grow', kpi: 'Two clients', target: 'By March' }] } });
+    await appraisal(s, HR, { action: 'create', appraisal: appr({ id: 'q4b', kpis: [] }) });
+    expect((s.dump() as any).appraisals.emp.q4b.kpis).toEqual([{ kra: 'Grow', kpi: 'Two clients', target: 'By March' }]);
+    expect(await code(appraisal(mkQ(), HR, { action: 'create', appraisal: appr({ id: 'q4c', kpis: [] }) }))).toBe('bad_request');
+  });
+  it('the line manager drafts next quarter\'s goals at their stage, and nobody else', () => {
+    const c = appr({ stage: 'manager' });
+    const goals = [{ kra: 'Grow', kpi: 'Two clients', target: 'By March' }];
+    expect(applyAppraisalPatch(c, { nextGoals: goals } as any, 'manager').nextGoals).toEqual(goals);
+    expect(() => applyAppraisalPatch(c, { nextGoals: goals } as any, 'employee')).toThrow(/field_not_allowed/);
+    expect(() => applyAppraisalPatch(c, { nextGoals: [{ kra: 1 }] } as any, 'manager')).toThrow(/bad_request/);
+  });
+  it('HR applies the formula once to an open quarter: unfinished ones use it, finished ones keep their result', async () => {
+    const s = mkQ();
+    await s.update({
+      appraisalCycles: { q4: { name: 'Q4 2026', formula: null, due: cyc.due } },
+      appraisals: {
+        emp: { q4: appr({ stage: 'hr', kpis: [{ kra: 'K', kpi: 'P', target: 'T', manager: 3 }], qualitative: [{ key: 'integrity', title: 'Integrity', items: [{ item: 'i1', manager: 5 }] }] }) },
+        pm: { q4: appr({ uid: 'pm', stage: 'complete', finalScore: 70, finalGrade: 'B', lineManagerUid: 'mgr' }) },
+      },
+    });
+    expect(await code(appraisal(s, HR, { action: 'applyFormula', cycleId: 'q4' } as any))).toBe('bad_request'); // no formula saved yet
+    await s.update({ appraisalFormula: { ...W, setBy: 'hr1', setAt: '2026-12-20' } });
+    expect(await code(appraisal(s, MGR, { action: 'applyFormula', cycleId: 'q4' } as any))).toBe('forbidden');
+    expect(await appraisal(s, HR, { action: 'applyFormula', cycleId: 'q4' } as any)).toEqual({ ok: true, unfinished: 1 });
+    expect(await code(appraisal(s, HR, { action: 'applyFormula', cycleId: 'q4' } as any))).toBe('conflict');
+    const d = s.dump() as any;
+    expect(d.appraisalCycles.q4).toMatchObject({ formula: W, formulaAppliedAt: '2026-12-21', formulaAppliedBy: 'hr1' });
+    expect(d.appraisals.pm.q4).toMatchObject({ finalScore: 70, finalGrade: 'B' });
+    expect(JSON.stringify(d.audit)).toContain('appraisal.formula_applied');
+    await appraisal(s, HR, { action: 'advance', uid: 'emp', id: 'q4', patch: {} });
+    expect((s.dump() as any).appraisals.emp.q4).toMatchObject({ finalScore: 90 }); // (80 + 100) / 2
+  });
+});

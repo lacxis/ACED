@@ -123,6 +123,17 @@ export interface EarlyOut {
 
 // ---------- Appraisals (quarterly performance review) ----------
 
+/** What is fixed when HR starts a quarter: appraisalCycles/{cycleId}, written only by the server. */
+export interface AppraisalCycle {
+  name: string; period: string;
+  /** Due date of each stage. The reply and the talk run on working days from when they open. */
+  due: { employee: string; pm: string; manager: string; hr: string };
+  /** HR's formula as it was when the quarter started (or when applied once); null = provisional. */
+  formula: { weights: { section: 'kpi' | 'qual'; rater: 'staff' | 'pm' | 'manager'; pct: number }[] } | null;
+  startedAt?: string; startedBy?: string;
+  formulaAppliedAt?: string; formulaAppliedBy?: string;
+}
+
 /** Who still has the form. employee → pm → manager → hr → complete. */
 export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'hr' | 'complete';
 
@@ -152,6 +163,8 @@ export interface Appraisal {
   employeeComment?: string;
   lineManagerRecommendation?: string;
   hrSignOff?: string;
+  /** Next quarter's key results, drafted by the line manager; they pre-fill the next quarter. */
+  nextGoals?: { kra: string; kpi: string; target: string }[];
   // outcome
   finalScore?: number; finalGrade?: string;
   createdAt: string;

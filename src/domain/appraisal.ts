@@ -149,7 +149,7 @@ export type AppraisalRole = 'employee' | 'pm' | 'manager' | 'hr';
 const TOP_FIELDS: Record<AppraisalRole, string[]> = {
   employee: ['position', 'qualification', 'yearsInPosition', 'employeeComment'],
   pm: [],
-  manager: ['strengths', 'improvements', 'lineManagerRecommendation'],
+  manager: ['strengths', 'improvements', 'lineManagerRecommendation', 'nextGoals'],
   hr: ['finalScore', 'hrSignOff'],
 };
 const KPI_FIELDS: Record<AppraisalRole, string[]> = { employee: ['staff'], pm: ['pm'], manager: ['manager'], hr: [] };
@@ -206,7 +206,7 @@ export function applyAppraisalPatch(
     } else if (k === 'qualitative') {
       if (!Array.isArray(v) || v.length !== current.qualitative.length) throw bad();
       out.qualitative = current.qualitative.map((s, si) => {
-        const ps = v[si];
+        const ps: unknown = (v as unknown[])[si];
         if (!isObj(ps) || ps.key !== s.key || ps.title !== s.title || !Array.isArray(ps.items) || ps.items.length !== s.items.length) throw bad();
         return { ...s, items: s.items.map((it, ii) => mergeRow(it, (ps.items as unknown[])[ii], QUAL_FIELDS[role])) };
       });
@@ -214,6 +214,13 @@ export function applyAppraisalPatch(
       if (k === 'strengths' || k === 'improvements') {
         if (!Array.isArray(v) || v.length > 50) throw new ApiError('bad_request');
         rec[k] = v.map(checkText);
+      } else if (k === 'nextGoals') {
+        if (!Array.isArray(v) || v.length > 30) throw new ApiError('bad_request');
+        rec[k] = v.map((g) => {
+          if (!isObj(g)) throw new ApiError('bad_request');
+          const t = (x: unknown) => { if (typeof x !== 'string' || x.length > 1000) throw new ApiError('bad_request'); return x; };
+          return { kra: t(g.kra), kpi: t(g.kpi), target: t(g.target) };
+        });
       } else if (k === 'finalScore') {
         if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) throw new ApiError('bad_request');
         rec[k] = v;

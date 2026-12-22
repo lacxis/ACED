@@ -1,4 +1,5 @@
-import type { Appraisal, AppraisalStage, RoleSet } from '../src/types';
+import type { Appraisal, AppraisalCycle, AppraisalStage, RoleSet } from '../src/types';
+import { addDays } from '../src/domain/dates';
 import { businessDate } from '../src/domain/time';
 import { isHR } from '../src/domain/permissions';
 import {
@@ -15,7 +16,9 @@ export type AppraisalInput =
   | { action: 'create'; appraisal: Appraisal }
   | { action: 'save'; uid: string; id: string; patch: Partial<Appraisal> }
   | { action: 'advance'; uid: string; id: string; patch: Partial<Appraisal> }
-  | { action: 'formula'; formula: AppraisalFormula | null };
+  | { action: 'formula'; formula: AppraisalFormula | null }
+  | { action: 'startCycle'; cycle: { id: string; name: string; period?: string; due: AppraisalCycle['due'] } }
+  | { action: 'applyFormula'; cycleId: string };
 
 export type AppraisalResult = { id: string; stage: AppraisalStage };
 
@@ -27,12 +30,15 @@ const optText = (v: unknown, max: number): string | undefined => {
   return v;
 };
 
-export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' }>): Promise<{ ok: true }>;
-export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' }>): Promise<AppraisalResult>;
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | { ok: true }>;
-export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | { ok: true }> {
+type OtherResult = { ok: true; unfinished?: number };
+export async function appraisal(store: Store, caller: Caller, input: Extract<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' }>): Promise<OtherResult>;
+export async function appraisal(store: Store, caller: Caller, input: Exclude<AppraisalInput, { action: 'formula' | 'startCycle' | 'applyFormula' }>): Promise<AppraisalResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | OtherResult>;
+export async function appraisal(store: Store, caller: Caller, input: AppraisalInput): Promise<AppraisalResult | OtherResult> {
   const a = input as { action?: string };
   if (a.action === 'create') return create(store, caller, input as Extract<AppraisalInput, { action: 'create' }>);
+  if (a.action === 'startCycle') return startCycle(store, caller, (input as { cycle?: unknown }).cycle);
+  if (a.action === 'applyFormula') return applyFormula(store, caller, (input as { cycleId?: unknown }).cycleId);
   if (a.action === 'formula') return setFormula(store, caller, (input as { formula?: unknown }).formula);
   if (a.action === 'save' || a.action === 'advance') return change(store, caller, input as Extract<AppraisalInput, { action: 'save' | 'advance' }>);
   throw new ApiError('bad_request');
@@ -43,8 +49,16 @@ async function create(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   const src = inp.appraisal as Partial<Appraisal> | undefined;
   if (!src || typeof src !== 'object' || !str(src.id) || !ID_RE.test(src.id) || !str(src.uid) || !ID_RE.test(src.uid)) throw new ApiError('bad_request');
   if (!str(src.cycleName) || !src.cycleName.trim() || src.cycleName.length > 100) throw new ApiError('bad_request');
-  if (!Array.isArray(src.kpis) || !src.kpis.length || src.kpis.length > 100) throw new ApiError('bad_request');
-  const kpis = src.kpis.map((r) => {
+  if (!Array.isArray(src.kpis) || src.kpis.length > 100) throw new ApiError('bad_request');
+  // No key results given: last quarter's goals, drafted by the line manager, fill section 2.
+  let given = src.kpis;
+  if (!given.length) {
+    const past = Object.values((await store.get<Record<string, Appraisal>>(`appraisals/${src.uid}`)) ?? {})
+      .filter((x) => Array.isArray(x?.nextGoals) && x.nextGoals.length).sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
+    given = past[0]?.nextGoals ?? [];
+    if (!given.length) throw new ApiError('bad_request');
+  }
+  const kpis = given.map((r) => {
     if (!r || !str(r.kra) || !str(r.kpi) || !str(r.target) || r.kra.length > 1000 || r.kpi.length > 1000 || r.target.length > 1000) throw new ApiError('bad_request');
     return { kra: r.kra, kpi: r.kpi, target: r.target };
   });
@@ -70,6 +84,10 @@ async function create(store: Store, caller: Caller, inp: Extract<AppraisalInput,
   const path = `appraisals/${doc.uid}/${doc.id}`;
   const tx = await store.transaction<Appraisal>(path, (cur) => (cur === null ? doc : undefined));
   if (!tx.committed) throw new ApiError('conflict');
+  // A quarter record holds the due dates and formula; one is made with the defaults if HR didn't start it first.
+  const today = businessDate(store.now());
+  await store.transaction<AppraisalCycle>(`appraisalCycles/${doc.id}`, (cur) => (cur === null
+    ? { name: doc.cycleName, period: doc.period, due: defaultDue(today), formula: null, startedAt: today, startedBy: caller.uid } : undefined));
   await store.update({
     ...(pmUid ? { [`appraisalIndex/${pmUid}/${doc.uid}`]: doc.id } : {}),
     ...auditUpdate(store, caller.uid, 'appraisal.created', { uid: doc.uid, cycle: doc.id }),
@@ -103,6 +121,58 @@ function actingRole(
   if (f.hr) return { role: 'hr' };
   const cover = hrCoverRole(cur, actor, () => assigneeActive);
   return cover ? { role: cover, coveredFor: cover } : null;
+}
+
+/** Two weeks a stage from the start, the default when HR doesn't set dates. */
+export function defaultDue(start: string): AppraisalCycle['due'] {
+  return { employee: addDays(start, 14), pm: addDays(start, 28), manager: addDays(start, 42), hr: addDays(start, 56) };
+}
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const stripFormula = (f: (AppraisalFormula & { setAt?: string; setBy?: string }) | null | undefined): AppraisalFormula | null =>
+  (f && Array.isArray(f.weights) && f.weights.length ? { weights: f.weights } : null);
+
+/** HR starts a quarter: its name, period and due dates, and a copy of today's formula. Once per quarter. */
+async function startCycle(store: Store, caller: Caller, c0: unknown): Promise<OtherResult> {
+  if (!isHR(caller.roles)) throw new ApiError('forbidden');
+  const c = (c0 ?? {}) as Record<string, unknown>, due = (c.due ?? {}) as Record<string, unknown>;
+  const today = businessDate(store.now());
+  if (!str(c.id) || !ID_RE.test(c.id) || !str(c.name) || !c.name.trim() || c.name.length > 100) throw new ApiError('bad_request');
+  const order = ['employee', 'pm', 'manager', 'hr'] as const;
+  const dates = order.map((k) => due[k]);
+  if (dates.some((d) => !str(d) || !DAY_RE.test(d) || d < today) || dates.some((d, i) => i > 0 && (d as string) < (dates[i - 1] as string))) throw new ApiError('bad_request');
+  const formula = stripFormula(await store.get(`appraisalFormula`));
+  const cycle: AppraisalCycle = {
+    name: c.name.trim(), period: str(c.period) ? c.period.trim().slice(0, 100) : '',
+    due: Object.fromEntries(order.map((k, i) => [k, dates[i]])) as AppraisalCycle['due'],
+    formula, startedAt: today, startedBy: caller.uid,
+  };
+  const tx = await store.transaction<AppraisalCycle>(`appraisalCycles/${c.id}`, (cur) => (cur === null ? cycle : undefined));
+  if (!tx.committed) throw new ApiError('conflict');
+  await store.update(auditUpdate(store, caller.uid, 'appraisal.cycle_started', { cycle: c.id, due: cycle.due, formula: !!formula }));
+  return { ok: true };
+}
+
+/**
+ * HR applies today's formula once to an open quarter. Unfinished appraisals are scored with it from
+ * now on; finished ones keep the result they were signed off with. Refused a second time.
+ */
+async function applyFormula(store: Store, caller: Caller, cycleId: unknown): Promise<OtherResult> {
+  if (!isHR(caller.roles)) throw new ApiError('forbidden');
+  if (!str(cycleId) || !ID_RE.test(cycleId)) throw new ApiError('bad_request');
+  const formula = stripFormula(await store.get(`appraisalFormula`));
+  if (!formula) throw new ApiError('bad_request');
+  const today = businessDate(store.now());
+  const tx = await store.transaction<AppraisalCycle>(`appraisalCycles/${cycleId}`, (cur) => {
+    if (cur === null) return null;
+    if (cur.formulaAppliedAt) return undefined;
+    return { ...cur, formula, formulaAppliedAt: today, formulaAppliedBy: caller.uid };
+  });
+  if (tx.committed && tx.value === null) throw new ApiError('not_found');
+  if (!tx.committed) throw new ApiError('conflict');
+  const all = (await store.get<Record<string, Record<string, Appraisal>>>('appraisals')) ?? {};
+  const unfinished = Object.values(all).filter((byId) => byId?.[cycleId] && byId[cycleId].stage !== 'complete').length;
+  await store.update(auditUpdate(store, caller.uid, 'appraisal.formula_applied', { cycle: cycleId, weights: formula.weights, unfinished }));
+  return { ok: true, unfinished };
 }
 
 /**
