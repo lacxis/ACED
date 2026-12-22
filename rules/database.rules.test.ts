@@ -41,6 +41,8 @@ async function seed() {
       earlyOut: { staff: { '2026-12-01': { status: 'pending', reason: 'x', requestedAt: 1 } } },
       appraisals: { staff: { p1: { uid: 'staff', stage: 'draft', pmUid: 'mate' } } },
       appraisalIndex: { mate: { staff: 'p1' } },
+      appraisalCycles: { q4: { name: 'Q4 2026', due: { employee: '2026-12-09', pm: '2026-12-16', manager: '2026-12-23', hr: '2027-01-08' } } },
+      appraisalFormula: { weights: [{ section: 'kpi', rater: 'manager', pct: 100 }], setBy: 'hrOnly' },
       invites: { i1: { emailLower: 'z@x.com' } },
       rateLimits: { k: { n: 1 } },
       settings: { attendance: { start: '09:00' } },
@@ -385,5 +387,30 @@ describe('push and nudges are server-only', () => {
         await assertFails(set(ref(as(who), path), { token: 'x', at: 1 }));
       }
     }
+  });
+});
+
+describe('phase 5 appraisal nodes', () => {
+  it('quarters and the formula: active staff read them; nobody writes them from a browser, HR included', async () => {
+    for (const who of ['staff', 'mgr', 'hrOnly', 'exec']) {
+      await assertSucceeds(get(ref(as(who), 'appraisalCycles')));
+      await assertSucceeds(get(ref(as(who), 'appraisalFormula')));
+    }
+    await assertFails(get(ref(env.unauthenticatedContext().database(), 'appraisalCycles')));
+    await assertFails(get(ref(as('noprofile'), 'appraisalFormula')));
+    for (const who of ['staff', 'mgr', 'hrOnly', 'cover', 'adminOnly', 'exec']) {
+      await assertFails(set(ref(as(who), 'appraisalCycles/q4/formula'), { weights: [] }));
+      await assertFails(set(ref(as(who), 'appraisalCycles/q5'), { name: 'x' }));
+      await assertFails(set(ref(as(who), 'appraisalFormula'), null));
+    }
+  });
+  it('the employee\'s answer and the talk live on the appraisal, which no browser writes', async () => {
+    await assertFails(set(ref(as('staff'), 'appraisals/staff/p1/response'), { answer: 'agree', at: '2026-12-21' }));
+    await assertFails(set(ref(as('mgr'), 'appraisals/staff/p1/talk'), { outcome: 'kept', reason: 'x', at: '2026-12-21' }));
+    await assertFails(set(ref(as('hrOnly'), 'appraisals/staff/p1/dueBy'), '2027-12-31'));
+  });
+  it('the deadline and nudge job records are server-only', async () => {
+    await assertFails(set(ref(as('hrOnly'), 'jobs/appraisal-nudge/2026-12-21/mgr'), 1));
+    await assertFails(get(ref(as('hrOnly'), 'jobs/appraisal-remind')));
   });
 });

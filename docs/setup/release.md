@@ -134,6 +134,20 @@ Do the same for the test project.
 Sign in as yourself and one employee. Clock in, request a day of leave, and approve it as
 the line manager and then HR. Open **Settings** and check the actions appear in the **Audit log**.
 
+## 9. Appraisals (phase 5)
+
+Nothing to run: the new appraisal steps arrive with the site and the rules. Do these in the app:
+
+1. Check that **appraisal-deadlines** is listed as scheduled (environments.md, step 5).
+2. As HR, open **Appraisals → Scoring formula**. Until HR saves its official weights,
+   results are marked **provisional** and every score counts equally. Saving weights affects
+   quarters started afterwards; **Quarters → Apply once** uses them for an open quarter.
+3. Appraisals started before this release keep working. Any that are with HR stay with HR.
+   Any still with an employee, project manager or line manager now go to the employee for a
+   reply after the line manager, before HR.
+4. Start the next quarter from **Appraisals → Quarters**, then start each person's appraisal.
+   The decisions behind phase 5 are listed in `phase5-decisions.md`.
+
 ## If something goes wrong (rollback)
 
 Roll back both halves together, rules first:
