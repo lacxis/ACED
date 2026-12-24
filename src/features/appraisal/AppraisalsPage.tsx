@@ -1,18 +1,23 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Badge, Button, EmptyState, SkeletonList, PageHeader, Modal } from '@/components/ui';
-import { IconAward } from '@/lib/icons';
-import { myReports, isAppraised, seesCompanyWide, isHR } from '@/domain/permissions';
+import { Button as OldButton, Modal } from '@/components/ui';
+import { Button, EmptyState, ListRow, LoadingState, Tabs } from '@/ui/components';
+import { StageBoard } from './StageBoard';
+import { ManagerScores } from './ManagerScores';
+import { QuarterTab } from './QuarterTab';
+import { FormulaTab } from './FormulaTab';
+import { myReports, isAppraised, seesPrivate, isHR } from '@/domain/permissions';
 import { businessDate } from '@/domain/time';
-import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow } from '@/domain/appraisal';
-import { parseAppraisalDocx } from '@/services/docx';
+import { qualitativeTemplate, STAGE_LABEL, canActOnAppraisalNow, hrCoverRole } from '@/domain/appraisal';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import {
-  useStaff, useMyAppraisals, useAllAppraisals, useManagerAppraisals, usePmAppraisals,
+  useStaff, useMyAppraisals, useAllAppraisals, useManagerAppraisals, usePmAppraisals, useAppraisalCycles,
 } from '@/services/hooks';
 import { useToast } from '@/context/ToastContext';
-import { AppraisalForm } from './AppraisalForm';
+import { AppraisalView } from './AppraisalView';
+import { carriedGoals } from '@/domain/appraisal-view';
+import './Appraisals.css';
 import type { Appraisal, Employee, KpiRow } from '@/types';
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || 'cycle';
@@ -26,97 +31,136 @@ const QUARTERS = [
 export function AppraisalsPage() {
   const { user } = useAuth();
   const { staff } = useStaff();
-  const canStartAppraisals = user ? isHR(user.roles) : false; // admin + HR only
-  const companyWide = user ? seesCompanyWide(user.roles) : false; // admin or executive
+  const cycles = useAppraisalCycles();
+  const canStartAppraisals = user ? isHR(user.roles) : false; // HR only
+  const companyWide = user ? seesPrivate(user.roles) : false; // HR or executive (admin never reads appraisals)
   const reportUids = useMemo(() => (user && !companyWide ? myReports(user.uid, staff).map((s) => s.uid) : []), [user, companyWide, staff]);
 
   const my = useMyAppraisals(user?.uid ?? '');
-  // Company-wide roles (admin/exec) read the whole collection; everyone else only
+  // Private-data roles (HR/exec) read the whole collection; everyone else only
   // their own PM assignments and their direct reports.
   const all = useAllAppraisals(companyWide);
   const pmItems = usePmAppraisals(user?.uid ?? '', !!user && !companyWide);
   const mgrItems = useManagerAppraisals(reportUids);
 
-  const [open, setOpen] = useState<Appraisal | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [preset, setPreset] = useState<{ uid: string; cycleName: string } | undefined>();
+  const [tab, setTab] = useState('mine');
+  const [quarter, setQuarter] = useState('');
   if (!user) return null;
 
-  const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
-  const appraiseeIsHr = (a: Appraisal) => { const s = staff.find((x) => x.uid === a.uid); return !!(s?.roles?.admin && s?.roles?.hr); };
+  const nameOf = (uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : 'Someone who left'; };
+  const appraiseeIsHr = (a: Appraisal) => { const s = staff.find((x) => x.uid === a.uid); return !!s?.roles?.hr; };
 
   // Pool of appraisals this person can see, de-duplicated.
   const seen = new Set<string>();
   const pool = (companyWide ? all.appraisals : [...pmItems, ...mgrItems]).filter((a) => {
     const k = `${a.uid}/${a.id}`; if (seen.has(k)) return false; seen.add(k); return true;
   });
+  const key = (a: Appraisal) => `${a.uid}/${a.id}`;
+  const open = openKey ? [...my.appraisals, ...pool].find((a) => key(a) === openKey) ?? null : null;
 
   // Can I act on this appraisal at its current stage? One gate (pure, tested), so a
   // multi-role person is only ever offered the stage that is actually theirs now.
   const actor = { uid: user.uid, isHr: isHR(user.roles), isExecutive: !!user.roles.executive };
-  const toScore = pool.filter((a) => canActOnAppraisalNow(a, actor, appraiseeIsHr(a)));
+  const isActive = (uid?: string) => staff.some((s) => s.uid === uid && !s.archived);
+  const talkCover = (a: Appraisal) => a.stage === 'talk' && actor.isHr && a.uid !== user.uid && !isActive(a.lineManagerUid);
+  const toScore = pool.filter((a) => a.uid !== user.uid && (canActOnAppraisalNow(a, actor, appraiseeIsHr(a)) || hrCoverRole(a, actor, isActive) !== null || talkCover(a)));
+
+  if (open) {
+    const history = (open.uid === user.uid ? my.appraisals : pool).filter((x) => x.uid === open.uid);
+    return <AppraisalView a={open} me={user} staff={staff} cycle={cycles?.[open.id]} history={history} onClose={() => setOpenKey(null)} />;
+  }
+
+  const ctaFor = (a: Appraisal) => (a.stage === 'hr' ? 'Sign off' : a.stage === 'talk' ? 'Record the talk' : 'Score');
+  const myCta = (a: Appraisal) => (a.stage === 'employee' ? 'Fill in' : a.stage === 'acknowledge' || a.stage === 'reply' ? 'Reply' : 'View');
+
+  const hrDesk = actor.isHr;
+  const tabs = hrDesk ? [{ id: 'mine', label: 'Appraisals' }, { id: 'board', label: 'Stage board' }, { id: 'sign', label: 'Sign-off' }, { id: 'fair', label: 'Managers' }, { id: 'rule', label: 'Scoring formula' }, { id: 'quarters', label: 'Quarters' }] : [];
+  const ids = [...new Set([...all.appraisals].sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1)).map((x) => x.id))];
+  const qid = ids.includes(quarter) ? quarter : ids[0] ?? '';
+  const inQuarter = all.appraisals.filter((x) => x.id === qid);
+  const sample = [...all.appraisals].filter((x) => x.stage === 'complete').sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1))[0];
+  const signable = toScore.filter((x) => x.stage === 'hr');
+  const quarterPick = ids.length > 1 ? (
+    <label className="apr-field apr-qpick">Quarter<select value={qid} onChange={(e) => setQuarter(e.target.value)}>{ids.map((i) => <option key={i} value={i}>{cycles?.[i]?.name ?? all.appraisals.find((x) => x.id === i)?.cycleName ?? i}</option>)}</select></label>
+  ) : null;
+
+  const head = (
+    <header className="apr__top">
+      <div><h1 className="apr-h1">Appraisals</h1><p>Quarterly performance review.</p></div>
+      {canStartAppraisals && <Button onClick={() => setAssigning(true)}>Start an appraisal</Button>}
+    </header>
+  );
+  if (hrDesk && tab !== 'mine') {
+    return (
+      <div className="apr ui-new">
+        {head}
+        <div className="apr-tabs"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
+        <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="apr-panel">
+          {tab === 'board' && <>{quarterPick}<StageBoard list={inQuarter} staff={staff} cycle={cycles?.[qid]} onOpen={(x) => setOpenKey(key(x))} onSignOff={() => setTab('sign')} /></>}
+          {tab === 'sign' && <Section title={`${signable.length} waiting for sign-off`}>{signable.length ? signable.map((x) => <Row key={key(x)} a={x} who={nameOf(x.uid)} onOpen={() => setOpenKey(key(x))} cta="Sign off" />) : <EmptyState title="Nothing to sign off" hint="Appraisals arrive here once the employee has replied." />}</Section>}
+          {tab === 'fair' && <>{quarterPick}<ManagerScores list={inQuarter} staff={staff} /></>}
+          {tab === 'rule' && <FormulaTab sample={sample ? { name: staff.find((p) => p.uid === sample.uid)?.firstName ?? 'a past appraisal', appraisal: sample } : undefined} />}
+          {tab === 'quarters' && <QuarterTab cycles={cycles ?? {}} list={all.appraisals} staff={staff} onAddForm={(uid, cycleName) => { setPreset({ uid, cycleName }); setAssigning(true); }} />}
+        </div>
+        {assigning && <AssignPanel me={user} staff={staff} history={all.appraisals} preset={preset} onClose={() => { setAssigning(false); setPreset(undefined); }} />}
+      </div>
+    );
+  }
 
   return (
-    <>
-      <PageHeader title="Appraisals" subtitle="Quarterly performance review."
-        action={canStartAppraisals ? <Button onClick={() => setAssigning(true)}>Start an appraisal</Button> : undefined} />
+    <div className="apr ui-new">
+      {head}
+      {hrDesk && <div className="apr-tabs"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>}
 
       {toScore.length > 0 && (
-        <Section title="Awaiting your input">
-          {toScore.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta={a.stage === 'hr' ? 'Sign off' : 'Score'} />)}
+        <Section title="Waiting for you">
+          {toScore.map((a) => <Row key={key(a)} a={a} who={nameOf(a.uid)} onOpen={() => setOpenKey(key(a))} cta={ctaFor(a)} />)}
         </Section>
       )}
 
       <Section title="My appraisals">
-        {my.loading ? <Card><SkeletonList rows={2} /></Card>
-          : my.appraisals.length === 0 ? <Card><EmptyState icon={IconAward} title="No appraisals yet" hint="When HR starts your quarterly review, it will appear here for you to fill in." /></Card>
-          : my.appraisals.map((a) => <Row key={a.id} a={a} who="You" onOpen={() => setOpen(a)} cta={a.stage === 'employee' ? 'Fill in' : 'View'} />)}
+        {my.loading ? <LoadingState label="Loading your appraisals…" />
+          : my.appraisals.length === 0 ? <EmptyState title="No appraisals yet" hint="When HR starts your quarterly review, it will appear here for you to fill in." />
+          : my.appraisals.map((a) => <Row key={a.id} a={a} who="You" onOpen={() => setOpenKey(key(a))} cta={myCta(a)} />)}
       </Section>
 
       {companyWide && (
         <Section title="All appraisals">
-          {all.loading ? <Card><SkeletonList rows={3} /></Card>
-            : all.appraisals.length === 0 ? <Card><EmptyState icon={IconAward} title="No appraisals started" hint="Use “Start an appraisal” to upload a form and send it to an employee." /></Card>
-            : all.appraisals.map((a) => <Row key={`${a.uid}/${a.id}`} a={a} who={nameOf(a.uid)} onOpen={() => setOpen(a)} cta="Open" />)}
+          {all.loading ? <LoadingState label="Loading appraisals…" />
+            : all.appraisals.length === 0 ? <EmptyState title="No appraisals started" hint="Use “Start an appraisal” to upload a form and send it to an employee." />
+            : all.appraisals.map((a) => <Row key={key(a)} a={a} who={nameOf(a.uid)} onOpen={() => setOpenKey(key(a))} cta="Open" />)}
+        </Section>
+      )}
+      {!companyWide && pool.some((a) => !toScore.includes(a)) && (
+        <Section title="Your team’s appraisals">
+          {pool.filter((a) => !toScore.includes(a) && a.uid !== user.uid).map((a) => <Row key={key(a)} a={a} who={nameOf(a.uid)} onOpen={() => setOpenKey(key(a))} cta="View" />)}
         </Section>
       )}
 
-      {open && <AppraisalForm a={open} me={user} staff={staff} onClose={() => setOpen(null)} />}
-      {assigning && <AssignPanel me={user} staff={staff} onClose={() => setAssigning(false)} />}
-    </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: '1.2rem' }}>
-      <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.6rem' }}>{title}</div>
-      <div style={{ display: 'grid', gap: '.5rem' }}>{children}</div>
+      {assigning && <AssignPanel me={user} staff={staff} history={all.appraisals} onClose={() => setAssigning(false)} />}
     </div>
   );
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="apr-list"><h2>{title}</h2><div className="apr-list__rows">{children}</div></section>;
+}
+
 function Row({ a, who, onOpen, cta }: { a: Appraisal; who: string; onOpen: () => void; cta: string }) {
   return (
-    <Card>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '.7rem' }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: '.86rem' }}>{who} · {a.cycleName}</div>
-          <div className="muted" style={{ fontSize: '.72rem' }}>{a.period || '—'}</div>
-        </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '.6rem' }}>
-          <Badge status={a.stage === 'complete' ? 'present' : 'late'} label={STAGE_LABEL[a.stage]} />
-          <button onClick={onOpen} style={{ background: 'var(--soft)', border: 0, borderRadius: 9, padding: '.4rem .8rem', fontWeight: 700, fontSize: '.74rem', color: 'var(--ink)', cursor: 'pointer' }}>{cta}</button>
-        </div>
-      </div>
-    </Card>
+    <ListRow title={`${who}, ${a.cycleName}`} meta={`${STAGE_LABEL[a.stage]}${a.period ? ` · ${a.period}` : ''}`} onClick={onOpen}
+      trailing={<span className="apr-cta">{cta}<span className="apr-sr">: {who}, {a.cycleName}</span></span>} />
   );
 }
 
-function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; onClose: () => void }) {
+function AssignPanel({ me, staff, history, preset, onClose }: { me: Employee; staff: Employee[]; history: Appraisal[]; preset?: { uid: string; cycleName: string }; onClose: () => void }) {
   const toast = useToast();
-  const [empUid, setEmpUid] = useState('');
-  const [cycleName, setCycleName] = useState('');
-  const [period, setPeriod] = useState('');
+  const [empUid, setEmpUid] = useState(preset?.uid ?? '');
+  const [cycleName, setCycleName] = useState(preset?.cycleName ?? '');
+  const [period, setPeriod] = useState(() => { const m = preset?.cycleName.match(/^Q([1-4])\s+(\d{4})$/i); return m ? `${QUARTERS[+m[1] - 1].range} ${m[2]}` : ''; });
   const [pmUid, setPmUid] = useState('');
   const [periodEdited, setPeriodEdited] = useState(false);
   const [kpis, setKpis] = useState<KpiRow[]>([]);
@@ -136,6 +180,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
   async function onFile(file: File) {
     setParsing(true); setError('');
     try {
+      const { parseAppraisalDocx } = await import('@/services/docx');
       const r = await parseAppraisalDocx(file);
       setKpis(r.kpis);
       setParsed({ position: r.position, qualification: r.qualification, yearsInPosition: r.yearsInPosition });
@@ -163,7 +208,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
     };
     try {
       await api.createAppraisal(a);
-      notifyApprovers([emp], 'appraisal', `${emp.firstName} ${emp.lastName}`, `Your ${a.cycleName} appraisal is ready to fill in.`);
+      notifyApprovers('appraisal', emp.uid, a.id);
       toast(`Appraisal sent to ${emp.firstName}`);
       onClose();
     } catch { setError('Could not start the appraisal. Ensure the rules are published and try again.'); setBusy(false); }
@@ -176,7 +221,7 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.6rem' }}>
-          <L label="Employee"><select value={empUid} onChange={(e) => setEmpUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => isAppraised(s.roles) && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
+          <L label="Employee"><select value={empUid} onChange={(e) => { const u = e.target.value; setEmpUid(u); const g = carriedGoals(history, u); if (g.length && !kpis.some((r) => r.kra || r.kpi || r.target)) setKpis(g.map((x) => ({ ...x }))); }} style={inp}><option value="">— Choose —</option>{staff.filter((s) => isAppraised(s.roles) && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
           <L label="Project manager"><select value={pmUid} onChange={(e) => setPmUid(e.target.value)} style={inp}><option value="">— Choose —</option>{staff.filter((s) => s.uid !== empUid && !s.archived).map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}</select></L>
           <L label="Cycle name">
             <input list="apprCycleOpts" value={cycleName} onChange={(e) => onCycle(e.target.value)} placeholder="Q4 2026" style={inp} />
@@ -216,8 +261,8 @@ function AssignPanel({ me, staff, onClose }: { me: Employee; staff: Employee[]; 
 
         {error && <div style={{ color: 'var(--red)', fontSize: '.78rem', marginTop: '.7rem' }}>{error}</div>}
         <div style={{ display: 'flex', gap: '.5rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={send} disabled={busy}>{busy ? 'Starting…' : 'Send to employee'}</Button>
+          <OldButton variant="ghost" onClick={onClose}>Cancel</OldButton>
+          <OldButton onClick={send} disabled={busy}>{busy ? 'Starting…' : 'Send to employee'}</OldButton>
         </div>
     </Modal>
   );

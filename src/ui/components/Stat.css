@@ -1,0 +1,3 @@
+.ui-stat__label { font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); margin-bottom: var(--s2); }
+.ui-stat__value { font-family: var(--fd); font-weight: var(--dispW); font-size: 2rem; letter-spacing: -.03em; line-height: 1; color: var(--ink); }
+.ui-stat__hint { font-size: .78rem; line-height: 1.45; color: var(--ink2); margin-top: var(--s1); }

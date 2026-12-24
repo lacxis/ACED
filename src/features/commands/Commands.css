@@ -1,0 +1,7 @@
+.cmds__muted { color: var(--ink2); font-size: .92rem; }
+.cmds__list { list-style: none; margin: var(--s3) 0 0; padding: 0; max-height: 40dvh; overflow: auto; border-top: 1px solid var(--line); }
+.cmds__list li { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.cmds__list small { display: block; color: var(--ink2); font-size: .86rem; }
+.cmds__list:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.cmds__today { margin-top: var(--s3); }
+.cmds__acts { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; margin-top: var(--s4); }

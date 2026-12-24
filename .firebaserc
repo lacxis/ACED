@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "aced-attendance",
+    "test": "aced-attendance-test"
+  }
+}

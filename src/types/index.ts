@@ -1,5 +1,7 @@
 export type Role = 'employee' | 'manager' | 'admin' | 'executive' | 'hr';
 export type RoleSet = Partial<Record<Role, boolean>>;
+/** Temporary role cover: roleGrants/$uid/<role>/until (ms epoch). Counts while until > now. */
+export type RoleGrants = Partial<Record<Role, { until: number }>>;
 export type WorkLocation = 'office' | 'home' | 'client_site';
 export type AttendanceStatus =
   | 'not_started' | 'clocked_in' | 'present' | 'late'
@@ -18,6 +20,8 @@ export interface Employee extends UserPublic {
   uid: string; roles: RoleSet; reportingManager?: string;
   /** Soft-deleted: hidden from active lists, blocked from using the app, data preserved. */
   archived?: boolean;
+  /** When they were archived (ms). Missing for people archived before this was kept. */
+  archivedAt?: number;
 }
 
 export interface ClientRef { clientId: string; projectRef?: string; siteLabel?: string; }
@@ -34,7 +38,21 @@ export interface AttendanceRecord {
   source: 'self' | 'correction' | 'import';
   locationInferred?: boolean;
   createdAt?: string;
+  /** Who stamped the time: the server clock, or a trusted offline device stamp. */
+  stampedBy?: 'server' | 'device';
+  /** Set when an offline stamp could not be trusted, or was trusted but reached the server late; HR can look at it. */
+  review?: { reason: 'offline_unverified' | 'offline_late'; at: number };
+  /** What the server knew about an offline clock-in or clock-out: when it was tapped, when it arrived, and the phone's last sync. */
+  offlineIn?: OfflineEvidence;
+  offlineOut?: OfflineEvidence;
+  deviceId?: string;
 }
+
+/** ms epoch. `tapAt` is the phone's time corrected by its last sync when that could be trusted, else the phone's own claim. */
+export interface OfflineEvidence { tapAt: number; arrivedAt: number; lastSyncAt?: number; trusted: boolean }
+
+/** HR's watchlist thresholds. Missing values use WATCH_DEFAULTS in domain/watchlist. */
+export interface WatchlistSettings { lateSyncMin?: number; sameDeviceMin?: number; lateWeekdays?: number; longDayHours?: number; longDays?: number }
 
 export type LeaveStatus = 'pending' | 'manager_approved' | 'approved' | 'rejected' | 'cancelled';
 export interface LeaveRequest {
@@ -51,13 +69,26 @@ export interface LeaveRequest {
 
 export interface Holiday { date: string; name: string }
 
+/** The working week from a date on. Earlier days keep the rules they had. */
+export interface WeekVersion {
+  from: string;
+  workStart: string; workEnd: string; lateThreshold: string;
+  onsiteDays: number[]; wfhDays: number[]; workingDays: number[];
+}
 export interface AttendanceSettings {
   workStart: string; workEnd: string; lateThreshold: string;
   onsiteDays: number[]; wfhDays: number[]; workingDays: number[]; timezone: string;
   /** Public holidays — non-working days that don't count as absent or consume leave. */
   holidays?: Holiday[];
+  /** Later changes to the week, oldest first. The fields above are the rules before the first one: read them with `rulesOn`. */
+  versions?: WeekVersion[];
+  /** Late days a month that don't end someone's on-time run. Default 2. */
+  graceDays?: number;
+  /** Share of a team that should be available each day, in percent. Below it the day is flagged. Default 75. */
+  minAvailablePct?: number;
   /** Optional geofence for office clock-in. When enabled, office clock-in is only allowed on site. */
   geofence?: { enabled: boolean; lat: number; lng: number; radiusM: number; label?: string };
+  watchlist?: WatchlistSettings;
 }
 
 export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }
@@ -73,6 +104,10 @@ export interface CorrectionRequest {
   status: LeaveStatus;          // reuses pending|approved|rejected|cancelled
   decidedBy?: string;
   createdAt: string;
+  /** Server-only: approved but the record update has not finished yet (retry approve to finish). */
+  applying?: boolean;
+  /** Why HR said no, if they gave a reason. */
+  note?: string;
 }
 
 export type EarlyOutStatus = 'pending' | 'approved' | 'rejected';
@@ -82,12 +117,36 @@ export interface EarlyOut {
   uid: string; date: string;
   status: EarlyOutStatus; reason: string; requestedAt: string;
   decidedBy?: string; decidedByName?: string; decidedAt?: string;
+  /** Why it was declined, if a reason was given. */
+  note?: string;
 }
 
 // ---------- Appraisals (quarterly performance review) ----------
 
-/** Who still has the form. employee → pm → manager → hr → complete. */
-export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'hr' | 'complete';
+/** What is fixed when HR starts a quarter: appraisalCycles/{cycleId}, written only by the server. */
+export interface AppraisalCycle {
+  name: string; period: string;
+  /** Due date of each stage. The reply and the talk run on working days from when they open. */
+  due: { employee: string; pm: string; manager: string; hr: string };
+  /** HR's formula as it was when the quarter started (or when applied once); null = provisional. */
+  formula: { weights: { section: 'kpi' | 'qual'; rater: 'staff' | 'pm' | 'manager'; pct: number }[] } | null;
+  startedAt?: string; startedBy?: string;
+  formulaAppliedAt?: string; formulaAppliedBy?: string;
+}
+
+/** Who still has the form. employee → pm → manager → acknowledge (→ talk → reply) → hr → complete. */
+export type AppraisalStage = 'employee' | 'pm' | 'manager' | 'acknowledge' | 'talk' | 'reply' | 'hr' | 'complete';
+
+/** The employee's answer to the result. `none` = no answer in time (moved on automatically). */
+export interface AppraisalResponse { answer: 'agree' | 'discuss' | 'disagree' | 'none'; items?: string[]; note?: string; at: string; auto?: boolean }
+/** What the line manager recorded after the talk, or that it didn't happen. */
+export interface AppraisalTalk { outcome?: 'changed' | 'kept'; reason?: string; changes?: { ref: string; from: number | null; to: number }[]; missed?: boolean; at: string }
+export interface AppraisalReply { answer: 'agree' | 'disagree' | 'none'; note?: string; at: string; auto?: boolean }
+export interface AppraisalEvent {
+  kind: 'sendBack' | 'extend' | 'auto' | 'formula'; from: AppraisalStage; to: AppraisalStage; by: string; at: string; note?: string;
+  /** What a send-back cleared, kept for the record. */
+  cleared?: { response?: AppraisalResponse; reply?: AppraisalReply };
+}
 
 /** A Section-2 key-result row, scored 0–5 by staff, project manager and line manager. */
 export interface KpiRow { kra: string; kpi: string; target: string; staff?: number; pm?: number; manager?: number; }
@@ -115,6 +174,16 @@ export interface Appraisal {
   employeeComment?: string;
   lineManagerRecommendation?: string;
   hrSignOff?: string;
+  /** Next quarter's key results, drafted by the line manager; they pre-fill the next quarter. */
+  nextGoals?: { kra: string; kpi: string; target: string }[];
+  // phase 5: the employee's answer, the talk, and what happened on the way
+  response?: AppraisalResponse; talk?: AppraisalTalk; reply?: AppraisalReply;
+  history?: AppraisalEvent[];
+  /** When the current stage opened, and its deadline for the reply, talk and second reply. */
+  stageAt?: string; dueBy?: string; extended?: boolean;
+  /** At sign-off: what the scores worked out to, and HR's reasons where needed. */
+  calculated?: { percent: number; provisional: boolean };
+  overrideReason?: string; disagreeReason?: string;
   // outcome
   finalScore?: number; finalGrade?: string;
   createdAt: string;

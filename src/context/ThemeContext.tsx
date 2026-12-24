@@ -1,3 +1,5 @@
+import { loadThemeFonts } from '../ui/fonts';
+import { themeForScheme } from '../ui/themes';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 type Theme = 'light' | 'dark';
@@ -24,6 +26,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem(KEY, theme); } catch { /* ignore */ }
+    // Fonts for the active theme only; the other theme's fonts load when it is switched on.
+    loadThemeFonts(themeForScheme(theme)).catch(() => { /* offline: system fonts */ });
   }, [theme]);
 
   const setTheme = (t: Theme) => setThemeState(t);

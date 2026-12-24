@@ -4,8 +4,31 @@
   publish = "dist"
   functions = "netlify/functions"
 
-# SPA routing — every path serves index.html
+[functions]
+  node_bundler = "esbuild"
+  directory = "netlify/functions"
+
+# A missing build asset (an old shell asking for a chunk from an earlier deploy) is a real 404,
+# never index.html: the app then sees a chunk-load error and the service worker caches nothing.
+# Not forced, so files that exist are served as usual.
+[[redirects]]
+  from = "/assets/*"
+  to = "/404.html"
+  status = 404
+
+# SPA routing — every other path serves index.html
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
+
+# The worker and manifest must always revalidate so a new deploy is noticed.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache"

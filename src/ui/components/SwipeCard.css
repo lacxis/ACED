@@ -1,0 +1,7 @@
+.ui-swipe { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.ui-swipe__surface { padding: var(--s4); touch-action: pan-y; user-select: none; -webkit-user-select: none; transform: translateX(var(--swipe-x, 0px)); transition: transform var(--t-slow) var(--ease); }
+.ui-swipe--drag { transition: none; }
+.ui-swipe__title { margin: 0; font-family: var(--fd); font-weight: var(--dispW); font-size: var(--fs-3); }
+.ui-swipe__meta { margin: var(--s1) 0 0; color: var(--ink2); font-size: var(--fs-2); }
+.ui-swipe__actions { display: flex; gap: var(--s2); padding: 0 var(--s4) var(--s4); }
+.ui-swipe__actions > * { flex: 1; }

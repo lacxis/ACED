@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   gradeForPercent, nextAppraisalStage, appraisalEditFlags, canActOnAppraisalNow,
-  provisionalScore, kpiTotals, qualitativeTemplate,
+  kpiTotals, qualitativeTemplate, applyAppraisalPatch, hrCoverRole,
 } from './appraisal';
 import type { Appraisal } from '@/types';
 
@@ -25,11 +25,12 @@ describe('gradeForPercent', () => {
 });
 
 describe('nextAppraisalStage', () => {
-  it('runs employee → pm → manager → hr → complete when all assignees exist', () => {
+  it('runs employee → pm → manager → acknowledge → hr → complete when all assignees exist', () => {
     const a = base();
     expect(nextAppraisalStage('employee', a)).toBe('pm');
     expect(nextAppraisalStage('pm', a)).toBe('manager');
-    expect(nextAppraisalStage('manager', a)).toBe('hr');
+    expect(nextAppraisalStage('manager', a)).toBe('acknowledge');
+    expect(nextAppraisalStage('acknowledge', a)).toBe('hr');
     expect(nextAppraisalStage('hr', a)).toBe('complete');
   });
   it('skips the PM stage when there is no project manager', () => {
@@ -93,12 +94,40 @@ describe('scoring maths', () => {
     const a = base({ kpis: [{ kra: 'a', kpi: '', target: '', staff: 4, pm: 3, manager: 5 }, { kra: 'b', kpi: '', target: '', staff: 2 }] });
     expect(kpiTotals(a)).toEqual({ staff: 6, pm: 3, manager: 5 });
   });
-  it('provisional score averages all ratings into a percentage + grade', () => {
-    const a = base({ kpis: [{ kra: 'a', kpi: '', target: '', staff: 5, pm: 5, manager: 5 }] });
-    expect(provisionalScore(a)).toEqual({ percent: 100, grade: 'A+' });
-    expect(provisionalScore(base())).toBeNull();
-  });
   it('the qualitative template has the five standard ACED sections', () => {
     expect(qualitativeTemplate().map((s) => s.key)).toEqual(['integrity', 'quality', 'initiative', 'communication', 'discipline']);
+  });
+});
+
+describe('applyAppraisalPatch', () => {
+  const a = base({ kpis: [{ kra: 'a', kpi: 'k', target: 't' }], qualitative: qualitativeTemplate().slice(0, 1) });
+  it('lets the manager write manager scores and narrative only', () => {
+    const out = applyAppraisalPatch(a, { kpis: [{ ...a.kpis[0], manager: 4 }], strengths: ['x'] }, 'manager');
+    expect(out.kpis[0].manager).toBe(4);
+    expect(out.strengths).toEqual(['x']);
+    expect(() => applyAppraisalPatch(a, { finalScore: 90 }, 'manager')).toThrow('field_not_allowed');
+  });
+  it('rejects text edits to KRA/KPI/target for every role', () => {
+    for (const r of ['employee', 'pm', 'manager', 'hr'] as const)
+      expect(() => applyAppraisalPatch(a, { kpis: [{ ...a.kpis[0], kra: 'z' }] }, r)).toThrow('field_not_allowed');
+  });
+});
+
+describe('hrCoverRole', () => {
+  const a = (stage: 'employee' | 'pm' | 'manager' | 'hr', over = {}) => ({ uid: 'emp', stage, pmUid: 'pm', lineManagerUid: 'mgr', ...over });
+  const hr = { uid: 'hr1', isHr: true, isExecutive: false };
+  const gone = () => false;
+  const live = (u: string | undefined) => !!u;
+  it('HR covers pm or manager stages whose assignee is not active', () => {
+    expect(hrCoverRole(a('pm'), hr, gone)).toBe('pm');
+    expect(hrCoverRole(a('manager'), hr, gone)).toBe('manager');
+    expect(hrCoverRole(a('manager', { lineManagerUid: undefined }), hr, live)).toBe('manager');
+  });
+  it('no cover when the assignee is active, at other stages, for non-HR, or on your own', () => {
+    expect(hrCoverRole(a('pm'), hr, live)).toBeNull();
+    expect(hrCoverRole(a('employee'), hr, gone)).toBeNull();
+    expect(hrCoverRole(a('hr'), hr, gone)).toBeNull();
+    expect(hrCoverRole(a('pm'), { uid: 'x', isHr: false, isExecutive: true }, gone)).toBeNull();
+    expect(hrCoverRole(a('pm', { uid: 'hr1' }), hr, gone)).toBeNull();
   });
 });

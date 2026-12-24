@@ -1,0 +1,8 @@
+.ui-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: var(--s3) 0; border-bottom: 1px solid var(--line); width: 100%; color: var(--ink); text-align: left; background: none; border-left: 0; border-right: 0; border-top: 0; font: inherit; }
+.ui-row--click { cursor: pointer; }
+.ui-row--click:hover { background: var(--panel2); }
+.ui-row--click:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.ui-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-row__title { font-weight: 700; font-size: .9rem; }
+.ui-row__meta { font-size: .78rem; color: var(--ink2); }
+.ui-row__trailing { flex: none; }

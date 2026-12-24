@@ -1,0 +1,5 @@
+.gallery { min-height: 100dvh; padding: var(--s4); display: grid; gap: var(--s4); grid-template-columns: 1fr; background: var(--bg); color: var(--ink); }
+@media (min-width: 900px) { .gallery { grid-template-columns: 1fr 1fr; } }
+.gallery__pane { min-width: 0; background: var(--bg); color: var(--ink); font-family: var(--fb); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); display: flex; flex-direction: column; gap: var(--s3); }
+.gallery__title { font-family: var(--fd); font-weight: var(--dispW); margin: 0; }
+.gallery__row { display: flex; gap: var(--s2); flex-wrap: wrap; }

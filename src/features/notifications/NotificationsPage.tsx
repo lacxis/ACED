@@ -3,14 +3,13 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { Card, Button, Badge, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
 import { IconBell } from '@/lib/icons';
-import { managesPeople, seesCompanyWide, canConfigure, myReports } from '@/domain/permissions';
+import { canConfigure } from '@/domain/permissions';
+import { useApprovals } from '@/features/team/useApprovals';
 import { businessDate } from '@/domain/time';
-import {
-  useStaff, useAnnouncements, useMyLeaves, useMyCorrections,
-  useAllLeaves, useLeavesFor, useAllCorrections, useAllEarlyOut, useEarlyOutFor,
-} from '@/services/hooks';
+import { useStaff, useAnnouncements, useMyLeaves, useMyCorrections } from '@/services/hooks';
 import * as api from '@/services/db';
-import type { LeaveRequest } from '@/types';
+import type { Employee } from '@/types';
+import { PushCard } from './PushCard';
 
 const fmtWhen = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
 const statusBadge = (s: string) => s === 'approved' ? 'present' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late';
@@ -18,24 +17,14 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function NotificationsPage() {
   const { user } = useAuth();
+  return user ? <Notifications user={user} /> : null;
+}
+
+function Notifications({ user }: { user: Employee }) {
   const { staff } = useStaff();
-  if (!user) return null;
+  const { items } = useApprovals(user, staff);
 
-  const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
-  const companyWide = seesCompanyWide(user.roles);
   const isAdmin = canConfigure(user.roles);
-  const reportUids = myReports(user.uid, staff).map((s) => s.uid);
-
-  // Approvals awaiting this person
-  const allLeaves = useAllLeaves(companyWide);
-  const scopedLeaves = useLeavesFor(companyWide ? [] : reportUids);
-  const teamLeaves: LeaveRequest[] = companyWide ? allLeaves.leaves : scopedLeaves.leaves;
-  const pendingLeave = teamLeaves.filter((l) => l.status === 'pending').length;
-  const corr = useAllCorrections(isAdmin);
-  const pendingCorr = corr.corrections.filter((c) => c.status === 'pending').length;
-  const earlyAll = useAllEarlyOut(companyWide);
-  const earlyScoped = useEarlyOutFor(companyWide ? [] : reportUids);
-  const pendingEarly = (companyWide ? earlyAll : earlyScoped).filter((e) => e.status === 'pending').length;
 
   // This person's own recent decisions
   const { leaves } = useMyLeaves(user.uid);
@@ -49,14 +38,11 @@ export function NotificationsPage() {
     <>
       <PageHeader title="Notifications" subtitle="Approvals, updates and company announcements." />
 
-      {(manages || isAdmin) && (pendingLeave > 0 || pendingCorr > 0 || pendingEarly > 0) && (
+      <div style={{ marginBottom: '1.05rem' }}><PushCard /></div>
+
+      {items.length > 0 && (
         <Card style={{ marginBottom: '1.05rem' }}>
-          <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.7rem' }}>Needs your attention</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
-            {pendingLeave > 0 && <Link to="/leave" style={attn}><span><b>{pendingLeave}</b> leave request{pendingLeave > 1 ? 's' : ''} awaiting approval</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
-            {pendingEarly > 0 && <Link to="/attendance" style={attn}><span><b>{pendingEarly}</b> early clock-out request{pendingEarly > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
-            {isAdmin && pendingCorr > 0 && <Link to="/attendance" style={attn}><span><b>{pendingCorr}</b> correction{pendingCorr > 1 ? 's' : ''} to review</span><span style={{ color: 'var(--orange)', fontWeight: 700 }}>Review →</span></Link>}
-          </div>
+          <Link to="/attendance?view=approvals" style={attn}><span><b>{items.length}</b> {items.length === 1 ? 'request is' : 'requests are'} waiting for you</span><span style={{ fontWeight: 700 }}>Review</span></Link>
         </Card>
       )}
 

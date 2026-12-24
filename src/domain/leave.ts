@@ -19,16 +19,18 @@ export const DEFAULT_LEAVE_TYPES: LeaveType[] = [
 
 /**
  * Who can act on a leave request now, and to what status.
- * - Single-stage types (sick): a line manager OR ANY admin approves in one step → 'final'.
+ * - Nobody acts on their own request (isOwner → null).
+ * - Single-stage types (sick): the line manager OR HR approves in one step → 'final'.
  * - Two-stage types: line manager → 'manager' (manager_approved); the FINAL approval needs
- *   HR (an admin who also holds HR). With no line manager, HR finalizes in one step.
+ *   HR. With no line manager, HR finalizes in one step. Admin alone has no approval power.
  */
 export function leaveApprovalAction(
   r: { status: LeaveStatus; singleStage?: boolean },
-  a: { isAdmin: boolean; isHR: boolean; isLineManager: boolean; hasLineManager: boolean },
+  a: { isHR: boolean; isLineManager: boolean; hasLineManager: boolean; isOwner: boolean },
 ): 'final' | 'manager' | null {
+  if (a.isOwner) return null;
   if (r.status === 'pending') {
-    if (r.singleStage && (a.isLineManager || a.isAdmin)) return 'final';
+    if (r.singleStage && (a.isLineManager || a.isHR)) return 'final';
     if (a.isLineManager) return 'manager';
     if (a.isHR && !a.hasLineManager) return 'final';
     return null;
@@ -67,16 +69,6 @@ export function workingDaysBetween(
     cur.setUTCDate(cur.getUTCDate() + 1);
   }
   return count;
-}
-
-/** Remaining balance for a type = entitlement minus days used by approved leave. */
-export function remainingBalance(
-  entitlement: number, requests: LeaveRequest[], typeId: string,
-): number {
-  const used = requests
-    .filter((r) => r.type.toLowerCase() === typeId.toLowerCase() && r.status === 'approved')
-    .reduce((sum, r) => sum + r.days, 0);
-  return Math.max(0, entitlement - used);
 }
 
 /** Does a new request overlap any existing non-rejected leave for the same person? */

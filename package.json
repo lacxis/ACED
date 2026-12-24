@@ -8,10 +8,16 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "test": "vitest run",
+    "test:rules": "firebase emulators:exec --only database --project aced-rules-test \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@fontsource/manrope": "^5.3.2",
+    "@fontsource/unbounded": "^5.3.1",
     "fflate": "^0.8.4",
     "firebase": "^10.12.0",
     "firebase-admin": "^12.7.0",
@@ -20,11 +26,25 @@
     "react-router-dom": "^6.24.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "axe-core": "^4.14.1",
+    "fake-indexeddb": "^6.2.9",
+    "firebase-tools": "^13.35.1",
+    "jsdom": "^25.0.1",
     "typescript": "^5.5.3",
     "vite": "^5.3.3",
-    "vitest": "^2.0.2"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^2.0.2",
+    "workbox-expiration": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1",
+    "workbox-strategies": "^7.4.1"
   }
 }

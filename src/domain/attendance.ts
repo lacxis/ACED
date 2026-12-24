@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSettings, AttendanceStatus } from '@/types';
-import { isWorkingDay } from './schedule';
+import { isWorkingDay, rulesOn } from './schedule';
 
 /**
  * Attendance status is DERIVED, never stored — a pure function of the record,
@@ -21,7 +21,7 @@ export function deriveStatus(
   if (!rec || !rec.clockIn) return opts.dayEnded ? 'absent' : 'not_started';
   // Lateness is decided at arrival, so it shows immediately — a manager sees
   // a late arrival on the live register without waiting for the clock-out.
-  const late = rec.clockIn > settings.lateThreshold;
+  const late = rec.clockIn > rulesOn(dateStr, settings).lateThreshold;
   if (!rec.clockOut) {
     if (opts.dayEnded) return 'incomplete';
     return late ? 'late' : 'clocked_in';

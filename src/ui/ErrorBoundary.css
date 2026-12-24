@@ -1,0 +1,1 @@
+.ui-boundary { display: grid; place-items: center; min-height: 60dvh; padding: var(--s4); background: var(--bg); }

@@ -1,5 +1,5 @@
-import type { AttendanceSettings, WorkLocation } from '@/types';
-import { weekday } from './time';
+import type { AttendanceSettings, WeekVersion, WorkLocation } from '@/types';
+import { weekday } from './time.ts'; // .ts: scripts load this file with plain node
 
 /** Nigeria fixed-date public holidays (movable ones — Eid, Easter — are admin-added). */
 export const DEFAULT_HOLIDAYS = [
@@ -23,6 +23,24 @@ export const DEFAULT_SETTINGS: AttendanceSettings = {
   timezone: 'Africa/Lagos', holidays: DEFAULT_HOLIDAYS,
 };
 
+type Raw = Partial<Omit<AttendanceSettings, 'versions'>> & { versions?: WeekVersion[] | Record<string, WeekVersion> };
+/** Settings as stored → complete settings. The database drops empty lists, so a missing day list on a saved week means "none". */
+export function normalizeSettings(raw: Raw | null | undefined): AttendanceSettings {
+  if (!raw) return DEFAULT_SETTINGS;
+  const days = raw.workingDays ? { onsiteDays: raw.onsiteDays ?? [], wfhDays: raw.wfhDays ?? [] } : {};
+  const { versions, ...rest } = raw;
+  const list = Object.values(versions ?? {}).map((v) => ({ ...v, onsiteDays: v.onsiteDays ?? [], wfhDays: v.wfhDays ?? [], workingDays: v.workingDays ?? [] }))
+    .sort((a, b) => (a.from < b.from ? -1 : 1));
+  return { ...DEFAULT_SETTINGS, ...rest, ...days, ...(list.length ? { versions: list } : {}) };
+}
+
+/** The settings as they stood on a day: past days are always judged by the rules of that day. */
+export function rulesOn(dateStr: string, s: AttendanceSettings): AttendanceSettings {
+  let v: WeekVersion | undefined;
+  for (const x of s.versions ?? []) if (x.from <= dateStr && (!v || x.from >= v.from)) v = x;
+  return v ? { ...s, ...v } : s;
+}
+
 export function isHoliday(dateStr: string, s: AttendanceSettings): boolean {
   return !!s.holidays?.some((h) => h.date === dateStr);
 }
@@ -32,13 +50,13 @@ export function holidayName(dateStr: string, s: AttendanceSettings): string | un
 
 export function isWorkingDay(dateStr: string, s: AttendanceSettings, holidays: string[] = []): boolean {
   if (holidays.includes(dateStr) || isHoliday(dateStr, s)) return false;
-  return s.workingDays.includes(weekday(dateStr));
+  return rulesOn(dateStr, s).workingDays.includes(weekday(dateStr));
 }
 export function isOnsiteDay(dateStr: string, s: AttendanceSettings): boolean {
-  return s.onsiteDays.includes(weekday(dateStr));
+  return rulesOn(dateStr, s).onsiteDays.includes(weekday(dateStr));
 }
 export function isWfhDay(dateStr: string, s: AttendanceSettings): boolean {
-  return s.wfhDays.includes(weekday(dateStr));
+  return rulesOn(dateStr, s).wfhDays.includes(weekday(dateStr));
 }
 /** The location the schedule proposes for a day — the employee may override to client_site. */
 export function scheduledLocation(dateStr: string, s: AttendanceSettings): WorkLocation {

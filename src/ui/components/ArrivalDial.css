@@ -1,0 +1,15 @@
+.ui-dial { display: block; width: 100%; max-width: 340px; margin: var(--s2) auto; }
+.ui-dial .ui-floor__v { font-size: 30px; }
+.ui-dial .ui-floor__c { font-size: 12px; }
+.ui-dial__h { font: 700 13px var(--fb); fill: var(--ink2); }
+.ui-dial__now { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.ui-dial__d { stroke-width: 1.5; }
+.ui-dial__d:is(.is-home, .is-client) { stroke-width: 2.5; }
+.ui-dial__d.is-in { fill: var(--good); stroke: var(--good); }
+.ui-dial__d.is-late { fill: var(--warn); stroke: var(--warn); }
+.ui-dial__d.is-home { fill: var(--bg); stroke: var(--home); }
+.ui-dial__d.is-client { fill: var(--bg); stroke: var(--client); }
+.ui-dial__d.is-out { fill: none; stroke: var(--bad); stroke-width: 2; stroke-dasharray: 2.6 2; }
+.ui-dial__key { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1) var(--s4); font-size: .88rem; }
+.ui-dial__key li { display: flex; align-items: center; gap: 6px; }
+.ui-dial__key svg { width: 16px; height: 16px; }

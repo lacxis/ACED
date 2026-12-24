@@ -1,0 +1,12 @@
+.ui-connection {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+  padding: var(--s3) var(--s4); text-align: center; font-size: .85rem; font-weight: 600;
+  background: var(--bg2); color: var(--ink); border-top: 2px solid var(--warn);
+  animation: ui-connection-in 200ms ease-out;
+}
+@keyframes ui-connection-in { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ui-connection { animation: none; } }
+/* Phones: sit above the bottom navigation (same offset as the old .toast-wrap). */
+@media (max-width: 879.98px) {
+  .ui-connection { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}

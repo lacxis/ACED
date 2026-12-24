@@ -1,5 +1,8 @@
 import { useEffect, type ReactNode, type CSSProperties, type ComponentType } from 'react';
-import logoUrl from '@/assets/aced-logo.png';
+import logoUrl from '@/assets/aced-logo.webp';
+
+/** aced-logo.webp is 199×120: three times the largest height it is shown at (40 px). */
+const LOGO_RATIO = 199 / 120;
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const ini = name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
@@ -17,7 +20,7 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
 export function Logo({ height = 30, pad = 7 }: { height?: number; pad?: number }) {
   return (
     <span style={{ display: 'inline-flex', background: '#fff', borderRadius: 10, padding: `${pad}px ${pad + 2}px`, boxShadow: 'var(--sh-sm)' }}>
-      <img src={logoUrl} alt="ACED Business Solutions Consulting" style={{ height, width: 'auto', display: 'block' }} />
+      <img src={logoUrl} alt="ACED Business Solutions Consulting" width={Math.round(height * LOGO_RATIO)} height={height} style={{ height, width: 'auto', display: 'block' }} />
     </span>
   );
 }

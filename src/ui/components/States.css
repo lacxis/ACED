@@ -1,0 +1,7 @@
+.ui-state { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s6) var(--s4); text-align: center; color: var(--ink2); }
+.ui-state__title { font-weight: 700; color: var(--ink); }
+.ui-state__hint { font-size: .8rem; }
+.ui-state--error { border: 1px solid var(--bad); border-radius: var(--r); }
+.ui-spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--acc); animation: ui-spin 800ms linear infinite; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ui-spinner { animation: none; } }

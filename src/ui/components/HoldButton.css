@@ -1,0 +1,9 @@
+.ui-hold { display: flex; flex-direction: column; gap: var(--s2); }
+.ui-hold__btn { min-height: 56px; min-width: 44px; padding: 16px 24px; border: 0; border-radius: calc(var(--r2) + 2px); background: var(--acc); color: var(--accInk); font: inherit; font-weight: 800; font-size: 1rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform var(--t-fast) var(--ease); }
+.ui-hold__btn:active:not(:disabled) { transform: scale(.98); }
+.ui-hold__btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.ui-hold__btn:disabled { opacity: .45; cursor: not-allowed; }
+.ui-hold__bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.ui-hold__svg { display: block; }
+.ui-hold__fill { fill: var(--good); }
+.ui-hold__fill--animated { transition: width var(--t-fast) linear; }

@@ -1,175 +1,253 @@
 import { useMemo, useState, type CSSProperties } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import type { AttendanceSettings, CorrectionRequest, Employee, LeaveRequest } from '@/types';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Tile, Button, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
-import { IconChart } from '@/lib/icons';
-import { clocksIn, seesCompanyWide, myReports } from '@/domain/permissions';
-import { businessDate } from '@/domain/time';
-import { workingDates, approvedLeaveDates, monthStats, type MonthStats } from '@/domain/reports';
-import { useStaff, useSettings, useMonthRecords, useAllLeaves, useLeavesFor } from '@/services/hooks';
-import type { LeaveRequest } from '@/types';
+import { useToday } from '@/data/useToday';
+import { addMonths, fmtDay } from '@/domain/dates';
+import { managesPeople, myReports, seesCompanyWide, seesPrivate } from '@/domain/permissions';
+import { isLive } from '@/domain/planner';
+import { DAY_WORDS, isWorked, type DayCell, type PersonRecords } from '@/domain/register';
+import { dayRow, finishedDays, monthEnd, monthRow, onTimePct, reportPeople, type MonthRow } from '@/domain/report';
+import { workingDates } from '@/domain/reports';
+import { rulesOn } from '@/domain/schedule';
+import { reasonFor } from '@/services/api';
+import type { exportReport } from '@/services/db';
+import { downloadReport } from './download';
+import { useAllCorrections, useAllLeaves, useLeavesFor, useRangeRecords, useSettings, useStaff, useTodayFor } from '@/services/hooks';
+import { Button, Card, LoadingState, useToast } from '@/ui/components';
+import './ReportsPage.css';
 
-const monthLabel = (m: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(`${m}-15T12:00:00Z`));
-const lastDayOf = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
+const MONTHS = 24;
+const monthName = (m: string, year = true) => fmtDay(`${m}-15`, { month: 'long', ...(year ? { year: 'numeric' } : {}) });
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const isMonth = (m: string | null): m is string => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 
 export function ReportsPage() {
   const { user } = useAuth();
-  const { staff } = useStaff();
-  const settings = useSettings();
-  const [month, setMonth] = useState(businessDate().slice(0, 7));
-
-  const companyWide = user ? seesCompanyWide(user.roles) : false;
-  const scope = useMemo(
-    () => (!user ? [] : (companyWide ? staff.filter((s) => clocksIn(s.roles)) : myReports(user.uid, staff).filter((s) => clocksIn(s.roles)))),
-    [user, companyWide, staff],
-  );
-  const scopeUids = scope.map((s) => s.uid);
-
-  const { data: records, loading } = useMonthRecords(scopeUids, month);
-  const all = useAllLeaves(companyWide);
-  const scoped = useLeavesFor(companyWide ? [] : scopeUids);
-  const leaves: LeaveRequest[] = companyWide ? all.leaves : scoped.leaves;
-
-  const from = `${month}-01`;
-  const today = businessDate();
-  const monthEnd = `${month}-${String(lastDayOf(month)).padStart(2, '0')}`;
-  const to = monthEnd < today ? monthEnd : today;
-  const days = useMemo(() => (from > today ? [] : workingDates(from, to, settings)), [from, to, settings, today]);
-
-  const rows = useMemo(() => scope.map((s) => {
-    const leaveSet = approvedLeaveDates(leaves.filter((l) => l.uid === s.uid), from, to, settings);
-    return { s, stats: monthStats(records[s.uid] ?? {}, days, settings, leaveSet) };
-  }), [scope, leaves, records, days, from, to, settings]);
-
-  const totals = rows.reduce<MonthStats>((a, r) => ({
-    present: a.present + r.stats.present, late: a.late + r.stats.late, office: a.office + r.stats.office,
-    wfh: a.wfh + r.stats.wfh, client: a.client + r.stats.client, absent: a.absent + r.stats.absent,
-    leaveDays: a.leaveDays + r.stats.leaveDays, workingDays: a.workingDays + r.stats.workingDays,
-  }), { present: 0, late: 0, office: 0, wfh: 0, client: 0, absent: 0, leaveDays: 0, workingDays: 0 });
-  const rate = (p: number, ab: number) => { const t = p + ab; return t ? Math.round((p / t) * 100) : 100; };
-
-  function exportCsv() {
-    const header = ['Employee', 'Present', 'Late', 'Office', 'WFH', 'Client', 'Absent', 'Leave', 'Attendance %'];
-    const lines = rows.map((r) => [
-      `${r.s.firstName} ${r.s.lastName}`, r.stats.present, r.stats.late, r.stats.office, r.stats.wfh,
-      r.stats.client, r.stats.absent, r.stats.leaveDays, rate(r.stats.present, r.stats.absent),
-    ].join(','));
-    const csv = [header.join(','), ...lines].join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = `aced-attendance-${month}.csv`; a.click();
-    URL.revokeObjectURL(url);
-  }
-
+  const { staff, loading } = useStaff();
   if (!user) return null;
+  if (loading) return <LoadingState label="Loading reports…" />;
+  if (!managesPeople(user, staff.map((s) => s.reportingManager))) return <Navigate to="/" replace />;
+  return <Reports me={user} staff={staff} />;
+}
+
+function Reports({ me, staff }: { me: Employee; staff: Employee[] }) {
+  const today = useToday();
+  const settings = useSettings();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('month');
+  const month = isMonth(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7);
+  const team = params.get('team') ?? 'all';
+  const wide = seesCompanyWide(me.roles);
+  const set = (p: Record<string, string>) => setParams((cur) => { const n = new URLSearchParams(cur); for (const [k, v] of Object.entries(p)) if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+
+  const before = addMonths(month, -1); const from = `${before}-01`; const to = monthEnd(month);
+  const all = useMemo(() => {
+    const seen = wide ? staff : myReports(me.uid, staff);
+    const active = new Set(staff.filter((s) => !s.archived).map((s) => s.uid));
+    return reportPeople(seen.filter((p) => !wide || team === 'all' || (team === 'none' ? !p.reportingManager || !active.has(p.reportingManager) : p.reportingManager === team)), from);
+  }, [wide, staff, me.uid, team, from]);
+  const uids = useMemo(() => all.map((p) => p.uid), [all]);
+  const { data, loading, failed } = useRangeRecords(uids, from, to);
+  const company = useAllLeaves(wide); const scoped = useLeavesFor(useMemo(() => (wide ? [] : uids), [wide, uids]));
+  const leaves = wide ? company.leaves : scoped.leaves;
+  const people = useMemo(() => reportPeople(all, `${month}-01`), [all, month]);
+
+  const days = useMemo(() => workingDates(`${month}-01`, to, settings), [month, to, settings]);
+  const open = days.filter((d) => d <= today);
+  const askedDay = params.get('day') ?? '';
+  const tab = params.get('view') === 'day' ? 'day' : 'month';
+  const day = open.includes(askedDay) ? askedDay : open[open.length - 1];
+  const goDay = (d: string) => set({ view: 'day', day: d });
+
+  const tabs = (
+    <div className="rep__seg" role="group" aria-label="Report">
+      {([['month', 'Month'], ['day', 'Day']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => set({ view: k === 'day' ? 'day' : '' })}>{l}</button>)}
+    </div>
+  );
+  const teams = wide && <TeamSelect staff={staff} value={team} onChange={(t) => set({ team: t === 'all' ? '' : t })} />;
+  const months = (
+    <select aria-label="Month" value={month} onChange={(e) => set({ month: e.target.value, day: '' })}>
+      {Array.from({ length: MONTHS }, (_, i) => addMonths(today.slice(0, 7), -i)).concat(month < addMonths(today.slice(0, 7), 1 - MONTHS) ? [month] : []).map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+    </select>
+  );
+  const shared = { people, data, leaves, settings, today, tabs, teams, team: wide && team !== 'all' ? team : undefined };
 
   return (
-    <>
-      <PageHeader title="Reports" subtitle={`${companyWide ? 'Company attendance' : 'Your team'} · ${monthLabel(month)}`}
-        action={
-          <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <input type="month" value={month} max={today.slice(0, 7)} onChange={(e) => setMonth(e.target.value)} style={inp} />
-            <Button variant="ghost" onClick={() => window.print()}>Print / PDF</Button>
-            <Button variant="ghost" onClick={exportCsv}>Export CSV</Button>
-          </div>
-        } />
-
-      <div className="printable">
-      <div className="print-only" style={{ marginBottom: '1rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '1.2rem' }}>ACED Attendance — {companyWide ? 'Company' : 'Team'} report</div>
-        <div style={{ color: 'var(--ink-2)', fontSize: '.85rem' }}>{monthLabel(month)}</div>
-      </div>
-      <div className="grid-4" style={{ marginBottom: '1.05rem' }}>
-        <Tile label="Attendance" value={`${rate(totals.present, totals.absent)}%`} sub="present vs absent" tint="var(--green)" />
-        <Tile label="Late arrivals" value={String(totals.late)} sub={`after ${settings.lateThreshold}`} tint="var(--amber)" />
-        <Tile label="Remote days" value={String(totals.wfh + totals.client)} sub="WFH + client" tint="var(--blue)" />
-        <Tile label="Leave days" value={String(totals.leaveDays)} sub="approved" tint="var(--purple)" />
-      </div>
-
-      {!loading && rows.length > 0 && (totals.office + totals.wfh + totals.client + totals.leaveDays + totals.absent) > 0 && (
-        <Card style={{ marginBottom: '1.05rem' }}>
-          <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Where the month went</div>
-          <StackedBar segments={[
-            { label: 'Office', value: totals.office, color: 'var(--green)' },
-            { label: 'WFH', value: totals.wfh, color: 'var(--blue)' },
-            { label: 'Client', value: totals.client, color: 'var(--teal)' },
-            { label: 'Leave', value: totals.leaveDays, color: 'var(--purple)' },
-            { label: 'Absent', value: totals.absent, color: 'var(--red)' },
-          ]} />
-        </Card>
-      )}
-
-      {!loading && rows.length > 0 && (
-        <Card style={{ marginBottom: '1.05rem' }}>
-          <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Attendance by person</div>
-          <div style={{ display: 'grid', gap: '.6rem' }}>
-            {[...rows].sort((a, b) => rate(b.stats.present, b.stats.absent) - rate(a.stats.present, a.stats.absent)).map(({ s, stats }) => {
-              const r = rate(stats.present, stats.absent);
-              const c = r >= 90 ? 'var(--green)' : r >= 75 ? 'var(--amber)' : 'var(--red)';
-              return (
-                <div key={s.uid} style={{ display: 'flex', alignItems: 'center', gap: '.7rem' }}>
-                  <div style={{ width: 120, flexShrink: 0, fontSize: '.78rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.firstName} {s.lastName}</div>
-                  <div style={{ flex: 1, height: 10, borderRadius: 20, background: 'var(--soft)', overflow: 'hidden' }}>
-                    <div style={{ width: `${r}%`, height: '100%', background: c, borderRadius: 20, transition: 'width .6s ease' }} />
-                  </div>
-                  <div className="tnum" style={{ width: 40, textAlign: 'right', fontSize: '.78rem', fontWeight: 700 }}>{r}%</div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      <Card>
-        <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.9rem' }}>Per employee</div>
-        {loading ? <SkeletonList rows={4} />
-          : rows.length === 0 ? <EmptyState icon={IconChart} title="Nothing to report" hint="No one is in scope for this report yet." />
-          : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={table}>
-              <thead><tr><Th>Employee</Th><Th>Present</Th><Th>Late</Th><Th>Office</Th><Th>WFH</Th><Th>Client</Th><Th>Absent</Th><Th>Leave</Th><Th>Rate</Th></tr></thead>
-              <tbody>
-                {rows.map(({ s, stats }) => (
-                  <tr key={s.uid}>
-                    <Td><b style={{ fontSize: '.8rem' }}>{s.firstName} {s.lastName}</b></Td>
-                    <Td>{stats.present}</Td><Td>{stats.late}</Td><Td>{stats.office}</Td><Td>{stats.wfh}</Td>
-                    <Td>{stats.client}</Td><Td>{stats.absent}</Td><Td>{stats.leaveDays}</Td>
-                    <Td><b>{rate(stats.present, stats.absent)}%</b></Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div className="muted" style={{ fontSize: '.72rem', marginTop: '.8rem' }}>
-          Counts cover working days from the 1st to {to === today ? 'today' : 'month end'}. Days on approved leave are excluded from present/absent.
-        </div>
-      </Card>
-      </div>
-    </>
+    <div className="rep ui-new">
+      {loading || (wide ? company.loading : scoped.loading) ? <><header className="rep__top"><div><h1>{wide ? 'Attendance' : 'Your team'}</h1></div>{months}{tabs}</header><LoadingState label="Adding up the days…" /></>
+        : failed ? <><header className="rep__top"><div><h1>{wide ? 'Attendance' : 'Your team'}</h1></div>{months}{tabs}</header><p role="alert">We couldn’t load these days. Check your signal, then reload.</p></>
+          : tab === 'day' ? <DayView {...shared} day={day} open={open} goDay={goDay} months={months} />
+            : <MonthView {...shared} title={wide ? 'Attendance' : 'Your team'} me={me} month={month} before={before} days={days} all={all} goDay={goDay} months={months} staff={staff} />}
+    </div>
   );
 }
 
-function StackedBar({ segments }: { segments: { label: string; value: number; color: string }[] }) {
-  const total = segments.reduce((a, s) => a + s.value, 0) || 1;
+interface Shared { people: Employee[]; data: Record<string, PersonRecords>; leaves: LeaveRequest[]; settings: AttendanceSettings; today: string; tabs: React.ReactNode; teams: React.ReactNode; months: React.ReactNode; team?: string; goDay: (d: string) => void }
+
+function TeamSelect({ staff, value, onChange }: { staff: Employee[]; value: string; onChange: (v: string) => void }) {
+  const managers = staff.filter((m) => !m.archived && staff.some((p) => p.reportingManager === m.uid));
   return (
-    <>
-      <div style={{ display: 'flex', height: 18, borderRadius: 20, overflow: 'hidden', background: 'var(--soft)' }}>
-        {segments.filter((s) => s.value > 0).map((s) => (
-          <div key={s.label} style={{ width: `${(s.value / total) * 100}%`, background: s.color, transition: 'width .6s ease' }} title={`${s.label}: ${s.value}`} />
-        ))}
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem 1rem', marginTop: '.8rem' }}>
-        {segments.map((s) => (
-          <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '.4rem', fontSize: '.74rem', fontWeight: 600, color: 'var(--ink-2)' }}>
-            <span style={{ width: 9, height: 9, borderRadius: 3, background: s.color }} />{s.label} <b style={{ color: 'var(--ink)' }}>{s.value}</b>
-          </span>
-        ))}
-      </div>
-    </>
+    <select aria-label="Team" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="all">All teams</option>{managers.map((m) => <option key={m.uid} value={m.uid}>{m.firstName} {m.lastName}’s team</option>)}<option value="none">No line manager</option>
+    </select>
   );
 }
 
-const inp: CSSProperties = { padding: '.5rem .65rem', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)', fontFamily: 'inherit', fontSize: '.82rem', color: 'var(--ink)', minWidth: 168, colorScheme: 'inherit' };
-const table: CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: '.8rem', minWidth: 520 };
-function Th({ children }: { children?: React.ReactNode }) { return <th style={{ textAlign: 'left', fontSize: '.64rem', textTransform: 'uppercase', letterSpacing: '.06em', color: 'var(--ink-3)', fontWeight: 800, padding: '.5rem .55rem' }}>{children}</th>; }
-function Td({ children }: { children?: React.ReactNode }) { return <td style={{ padding: '.6rem .55rem', borderTop: '1px solid var(--line-2)', color: 'var(--ink)' }}>{children}</td>; }
+function ExportButton({ label, input, disabled }: { label: string; input: Parameters<typeof exportReport>[0]; disabled: boolean }) {
+  const { show } = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const name = await downloadReport(input);
+      show(`${name} is in your downloads.`);
+    } catch (e) { show(reasonFor(e, 'The file couldn’t be made. Try again.'), 'error'); } finally { setBusy(false); }
+  };
+  return <Button variant="ghost" busy={busy} disabled={disabled} onClick={() => void run()}>{label}</Button>;
+}
+
+// ---------- month ----------
+/** Shapes: a full bar is a day worked, a low bar late, an outline absent, a thin line leave, a half bar no clock-out. */
+const SHAPE: Record<DayCell['code'], string> = { P: 'P', H: 'P', C: 'P', L: 'L', M: 'M', A: 'A', V: 'V', S: 'V', N: 'F', '-': 'F' };
+const KEY: [string, string][] = [['P', 'On time'], ['L', 'Late'], ['V', 'On leave'], ['A', 'Absent'], ['M', 'No clock-out']];
+type Sort = 'name' | 'late' | 'absent';
+
+function MonthView({ people, data, leaves, settings, today, tabs, teams, team, months, title, me, month, before, days, all, goDay, staff }: Shared & {
+  title: string; me: Employee; month: string; before: string; days: string[]; all: Employee[]; staff: Employee[];
+}) {
+  const [sort, setSort] = useState<Sort>('name');
+  const [open, setOpen] = useState('');
+  const [read, setRead] = useState('');
+  const done = finishedDays(month, today, settings);
+  const rows = useMemo(() => people.map((p): [Employee, MonthRow] => [p, monthRow(p, days, data[p.uid], leaves, settings, today)]), [people, days, data, leaves, settings, today]);
+  const was = useMemo(() => { const d = finishedDays(before, today, settings); return onTimePct(reportPeople(all, `${before}-01`).map((p) => monthRow(p, d, data[p.uid], leaves, settings, today))); }, [all, before, data, leaves, settings, today]);
+  const sorted = sort === 'name' ? rows : [...rows].sort((a, b) => b[1].t[sort] - a[1].t[sort]);
+  const sum = (f: (r: MonthRow) => number) => rows.reduce((n, [, r]) => n + f(r), 0);
+  const pct = onTimePct(rows.map(([, r]) => r));
+  const annual = sum((r) => r.t.leave); const sick = sum((r) => r.t.sick);
+  const lines = [...new Set(done.map((d) => rulesOn(d, settings).lateThreshold))];
+  const current = month === today.slice(0, 7);
+
+  const where = { office: 0, home: 0, client_site: 0 };
+  rows.forEach(([p, r]) => r.cells.forEach((c, i) => { if (days[i] < today && isWorked(c.code)) where[data[p.uid]?.recs[days[i]]?.workLocation ?? 'office'] += 1; }));
+  const most = Math.max(1, where.office + where.home + where.client_site);
+  const grid = { '--n': days.length } as CSSProperties;
+  const monday = (d: string, i: number) => (i > 0 && fmtDay(d, { weekday: 'short' }) === 'Mon' ? ' is-mon' : '');
+
+  return (
+    <>
+      <header className="rep__top">
+        <div><h1>{title}</h1><p>{monthName(month, false)}, {plural(done.length, 'working day')}{current && done.length ? ` so far, to ${fmtDay(done[done.length - 1])}` : ''}, {plural(people.length, 'person', 'people')}</p></div>
+        {months}{tabs}
+      </header>
+      <dl className="rep__nums">
+        <div><dd>{pct === null ? '–' : `${pct}%`}</dd><dt>on time<small>{was === null ? 'of days worked' : `${monthName(before, false)}: ${was}%`}</small></dt></div>
+        <div><dd>{sum((r) => r.t.late)}</dd><dt>late arrivals<small>{lines.length === 1 ? `after ${lines[0]}` : 'the late time changed this month'}</small></dt></div>
+        <div><dd>{sum((r) => r.t.absent)}</dd><dt>unexplained absences<small>no leave, no clock-in</small></dt></div>
+        <div><dd>{annual + sick}</dd><dt>leave days<small>{sick} sick, {annual} other</small></dt></div>
+      </dl>
+      <div className="rep__ctl">
+        <h2>Every day, by person</h2>{teams}
+        <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="name">By name</option><option value="late">Most late first</option><option value="absent">Most absent first</option></select>
+        <ExportButton label="Export" input={{ kind: 'month', month, team }} disabled={!people.length || !done.length} />
+      </div>
+      {!people.length ? <p>Nobody here for this month.</p> : (
+        <>
+          <ul className="rep__key">{KEY.map(([c, t]) => <li key={c}><i className={`rep__c is-${c}`} />{t}</li>)}</ul>
+          <p className="rep__read">{read || <small>Choose a person for details<span className="rep__wide">, or a date for that day’s register</span>.</small>}</p>
+          <div className="rep__g rep__dh"><span /><div className="rep__days" style={grid}>
+            {days.map((d, i) => <button key={d} type="button" className={monday(d, i)} disabled={d > today} aria-label={`Open ${fmtDay(d)}`} onClick={() => goDay(d)}>{fmtDay(d, { weekday: 'narrow' })}<br />{Number(d.slice(8))}</button>)}
+          </div><small>Late</small><small>Absent</small></div>
+          <ul className="rep__rows" onPointerLeave={() => setRead('')}>
+            {sorted.map(([p, r]) => (
+              <li key={p.uid}>
+                <button type="button" className="rep__g rep__row" aria-expanded={open === p.uid} onClick={() => setOpen(open === p.uid ? '' : p.uid)}>
+                  <b>{p.firstName} {p.lastName}</b>
+                  <span className="rep__days" style={grid} aria-hidden="true">{r.cells.map((c, i) => <i key={days[i]} className={`rep__c is-${days[i] < today ? SHAPE[c.code] : 'F'}${monday(days[i], i)}`} onPointerEnter={() => setRead(`${p.firstName} ${p.lastName}, ${fmtDay(days[i])}: ${words(c, days[i], today)}`)} />)}</span>
+                  <span className={`rep__num${r.t.late ? '' : ' is-0'}`}>{r.t.late}<span> late</span></span><span className={`rep__num${r.t.absent ? '' : ' is-0'}`}>{r.t.absent}<span> absent</span></span>
+                </button>
+                {open === p.uid && <Detail p={p} r={r} days={days} data={data[p.uid]} leaves={leaves} today={today} boss={staff.find((s) => s.uid === p.reportingManager)} seesFixes={seesPrivate(me.roles)} goDay={goDay} />}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {most > 1 && <Card as="section"><h2>Where people worked</h2>
+        <ul className="rep__where">{([['Office', where.office], ['Home', where.home], ['Client site', where.client_site]] as const).map(([k, v]) => <li key={k}><span>{k}</span><i style={{ width: `${Math.max(0.5, (v / most) * 100)}%` }} /><span><b>{v}</b> {v === 1 ? 'day' : 'days'}</span></li>)}</ul>
+      </Card>}
+    </>
+  );
+}
+function words(c: DayCell, d: string, today: string): string {
+  if (d >= today) return d === today ? 'today, not counted yet' : 'still to come';
+  if (c.code === '-') return 'not counted';
+  if (c.code === 'M' && c.late) return 'late, no clock-out';
+  return c.code === 'H' ? 'worked from home' : c.code === 'C' ? 'at a client site' : DAY_WORDS[c.code].toLowerCase();
+}
+
+function Detail({ p, r, days, data, leaves, today, boss, seesFixes, goDay }: { p: Employee; r: MonthRow; days: string[]; data?: PersonRecords; leaves: LeaveRequest[]; today: string; boss?: Employee; seesFixes: boolean; goDay: (d: string) => void }) {
+  const { corrections } = useAllCorrections(seesFixes);
+  const waiting = (d: string): string => {
+    if (corrections.some((c: CorrectionRequest) => c.uid === p.uid && c.date === d && c.status === 'pending')) return 'Time fix waiting for HR';
+    const l = leaves.find((x) => x.uid === p.uid && x.status !== 'approved' && isLive(x) && x.startDate <= d && x.endDate >= d);
+    if (l) return `${l.type} leave waiting for approval`;
+    return data?.recs[d]?.review ? 'Offline time to check' : '';
+  };
+  const list = days.map((d, i) => ({ d, c: r.cells[i], rec: data?.recs[d], wait: waiting(d) })).filter(({ d, c, wait }) => d < today && ('LMAVS'.includes(c.code) || wait));
+  return (
+    <div className="rep__det">
+      {list.length ? <ul>{list.map(({ d, c, rec, wait }) => <li key={d}><button type="button" className="rep__link" onClick={() => goDay(d)}>{fmtDay(d)}</button><span>{sentence(c, d, p.uid, leaves)}{(c.late || c.code === 'M') && rec?.clockIn ? `, in at ${rec.clockIn}` : ''}{wait && <> <i className="rep__chip is-warn">{wait}</i></>}</span></li>)}</ul> : <p>{r.t.worked ? 'On time every day.' : 'Nothing to show for this month.'}</p>}
+      <small>{r.t.worked} of {plural(r.days, 'day')} worked.{boss ? ` Reports to ${boss.firstName} ${boss.lastName}.` : ''}{p.archived ? ' No longer with the company.' : ''}</small>
+    </div>
+  );
+}
+function sentence(c: DayCell, d: string, uid: string, leaves: LeaveRequest[]): string {
+  if (c.code === 'V' || c.code === 'S') return `${leaves.find((l) => l.uid === uid && l.status === 'approved' && l.startDate <= d && l.endDate >= d)?.type ?? ''} leave`.trim();
+  return c.code === 'A' ? 'Absent, no reason given' : c.code === 'M' ? (c.late ? 'Late, no clock-out' : 'No clock-out') : DAY_WORDS[c.code];
+}
+
+// ---------- day ----------
+const TONE: Partial<Record<DayCell['code'], string>> = { P: 'is-good', H: 'is-good', C: 'is-good', L: 'is-warn', M: 'is-warn', A: 'is-bad' };
+type Show = 'all' | 'late' | 'out';
+
+function DayView({ people, data, leaves, settings, today, tabs, teams, team, months, day, open, goDay }: Shared & { day?: string; open: string[] }) {
+  const [only, setOnly] = useState<Show>('all');
+  const uids = useMemo(() => people.map((p) => p.uid), [people]);
+  const live = day === today;
+  const { map, loading } = useTodayFor(live ? uids : NOBODY, today);
+  if (!day) return <><header className="rep__top"><div><h1>Day register</h1></div>{months}{tabs}</header><p>No working days yet this month. Choose an earlier month.</p></>;
+  // Today is listened to, so people appear as they clock in.
+  const list = people.map((p) => ({ p, x: dayRow(p, day, live && map[p.uid] ? { first: data[p.uid]?.first, recs: { [day]: map[p.uid]! } } : data[p.uid], leaves, settings, today) })).filter(({ x }) => x.cell.code !== '-');
+  const n = (s: string) => list.filter(({ x }) => s.includes(x.cell.code)).length;
+  const rows = list.filter(({ x }) => (only === 'late' ? x.cell.late : only === 'out' ? 'NAVS'.includes(x.cell.code) : true));
+  const i = open.indexOf(day);
+  return (
+    <>
+      <header className="rep__top">
+        <div><h1>{fmtDay(day)}{live ? ', live' : ''}</h1><p>{n('PLHCM')} in, {list.filter(({ x }) => x.cell.late).length} late, {n('VS')} on leave, {live ? `${n('N')} not in yet` : `${n('A')} absent`}</p></div>
+        <div className="rep__nav">
+          <Button variant="ghost" disabled={i < 1} onClick={() => goDay(open[i - 1])}><span aria-hidden="true">‹</span><span className="rep__sr">Day before</span></Button>
+          <select aria-label="Day" value={day} onChange={(e) => goDay(e.target.value)}>{[...open].reverse().map((d) => <option key={d} value={d}>{fmtDay(d)}</option>)}</select>
+          <Button variant="ghost" disabled={i >= open.length - 1} onClick={() => goDay(open[i + 1])}><span aria-hidden="true">›</span><span className="rep__sr">Day after</span></Button>
+        </div>{tabs}
+      </header>
+      <div className="rep__ctl">
+        <div className="rep__seg" role="group" aria-label="Show">{([['all', 'Everyone'], ['late', 'Late'], ['out', 'Not in']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
+        <span className="rep__sp" />{months}{teams}<ExportButton label="Export this day" input={{ kind: 'day', date: day, team }} disabled={!people.length} />
+      </div>
+      {live && loading ? <LoadingState label="Loading today…" /> : (
+        <table className="rep__reg">
+          <thead><tr><th scope="col">Name</th><th scope="col">Place</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">Status</th></tr></thead>
+          <tbody>{rows.map(({ p, x }) => (
+            <tr key={p.uid}><th scope="row">{p.firstName} {p.lastName}</th><td>{x.place || '–'}</td><td>{x.clockIn || '–'}</td><td>{x.clockOut || '–'}</td>
+              <td><i className={`rep__chip ${x.review ? 'is-warn' : TONE[x.cell.code] ?? ''}`}>{x.review ? 'Offline time to check' : x.status}</i></td></tr>
+          ))}</tbody>
+        </table>
+      )}
+      {!rows.length && !(live && loading) && <p>{only === 'all' ? 'Nobody here for this day.' : 'Nobody. That’s good news.'}</p>}
+      <p className="rep__muted">On home and client days people confirm once, so there’s no clock-out time.</p>
+    </>
+  );
+}
+const NOBODY: string[] = [];
