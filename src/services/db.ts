@@ -61,12 +61,16 @@ export function subscribeMe(uid: string, cb: (me: Employee | null) => void, onEr
   let pub: PublicRow | null = null;
   let roles: RoleSet = {};
   let havePub = false;
+  let haveRoles = false;
+  // Wait for both: a profile shown before its roles reads as plain staff, and screens that
+  // check roles (Overview sends non-HR back to Today) would act on that wrong first answer.
   const emit = () => {
-    if (!havePub) return;
+    if (!havePub || !haveRoles) return;
     cb(pub ? toEmployee(uid, pub, roles) : null);
   };
   const u1 = onValue(ref(database, P.userPublic(uid)), (s) => { pub = s.val(); havePub = true; emit(); }, (e) => onError?.(e));
-  const u2 = onValue(ref(database, P.roleOf(uid)), (s) => { roles = s.val() ?? {}; emit(); }, (e) => onError?.(e));
+  // A failed roles read counts as no roles, so the app does not wait for ever.
+  const u2 = onValue(ref(database, P.roleOf(uid)), (s) => { roles = s.val() ?? {}; haveRoles = true; emit(); }, (e) => { onError?.(e); haveRoles = true; emit(); });
   return () => { u1(); u2(); };
 }
 

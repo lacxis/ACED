@@ -39,8 +39,11 @@
 .over__first { margin-bottom: var(--s4); }
 .over__first + .over__nums { margin-bottom: var(--s5); }
 @media (max-width: 599px) {
-  .over__nums { grid-template-columns: minmax(0, 1fr); }
-  .over__nums > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; }
+  /* One figure column shared by every row, as wide as the widest figure in this theme's font
+     (Aurora's Unbounded sets "100%" far wider than Linen's Fraunces). 84px is the fallback
+     for browsers without subgrid. */
+  .over__nums { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s4); }
+  .over__nums > div { grid-column: 1 / -1; display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-columns: subgrid; align-items: center; }
   .over__bars { gap: var(--s1); font-size: .75rem; }
   .over__bars span { max-width: 3ch; min-height: 2.9em; }
   .over__tiles > :first-child { grid-column: 1 / -1; }
