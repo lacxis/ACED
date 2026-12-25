@@ -14,7 +14,7 @@ import { notifyApprovers } from '@/services/notify';
 import { useNowMinute } from '@/data/useNowMinute';
 import { useToday } from '@/data/useToday';
 import { clearAtWork, showAtWork } from '@/data/push';
-import { Button, Card, ClockRing, LoadingState, useToast } from '@/ui/components';
+import { Button, Card, ClockRing, LoadingState, Sheet, useToast } from '@/ui/components';
 import { hmAp, todayView, type HoldAction } from './view';
 import { useClock } from './useClock';
 import { EarlySheet, PlaceSheet } from './sheets';
@@ -22,6 +22,8 @@ import { heldDays, noteHeld, stampFor, TEACH_DAYS, type Stamp } from './stamp';
 import { addDays, fmtDay, fmtRange } from '@/domain/dates';
 import { isLive } from '@/domain/planner';
 import { onceToday } from '@/ui/motion';
+import { OfficeWeek } from '@/features/profile/OfficeWeek';
+import { TodayFirst, TodayLight } from './Extras';
 import './TodayPage.css';
 
 const PLAIN: Record<HoldAction, string> = { in: 'Clock in', out: 'Clock out', wfh: 'Confirm home day', early: 'Ask to leave early' };
@@ -67,7 +69,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   // Where they say they are, if it isn't what the schedule says. Belongs to one day only.
   const [pick, setPick] = useState<{ day: string; place: 'office' | 'home' } | null>(null);
   const place = pick?.day === today ? pick.place : scheduledLocation(today, settings) === 'home' ? 'home' : 'office';
-  const [sheet, setSheet] = useState<'early' | 'place' | null>(null);
+  const [sheet, setSheet] = useState<'early' | 'place' | 'plan' | null>(null);
   const [short, setShort] = useState(false);
 
   const leaveDays = useMemo(() => approvedLeaveDates(leaves, addDays(today, -366), today, settings), [leaves, settings, today]);
@@ -177,6 +179,8 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
         </section>
 
         <div className="today__side">
+          <TodayFirst me={me} today={today} />
+          <TodayLight me={me} staff={staff} today={today} />
           <Card as="section">
             <div className="today__ct"><h2>On-time run</h2><span>{run.graceLeft} grace {run.graceLeft === 1 ? 'day' : 'days'} left</span></div>
             <div className="today__run"><b>{run.run}</b><p>{run.run === 1 ? 'working day' : 'working days'} in a row. A late day uses a grace day, so your run carries on.</p></div>
@@ -199,7 +203,10 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
               ].sort((a, b) => (a.at < b.at ? -1 : 1)).map((x) => <li key={x.k}><b>{x.b}</b><span>{x.t}</span></li>)}
             </ul>
             {!homeDays.length && !myLeave.length && !holidays.length && <p className="today__note">Office days as usual for the next three weeks.</p>}
-            {holidays.length > 0 && <Link className="today__link" to="/leave">Plan leave around the holiday</Link>}
+            <div className="today__acts">
+              <button type="button" className="today__link" onClick={() => setSheet('plan')}>Plan your office days</button>
+              {holidays.length > 0 && <Link className="today__link" to="/leave">Plan leave around the holiday</Link>}
+            </div>
           </Card>
         </div>
       </div>
@@ -213,6 +220,9 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           toast(`Sent to ${manager}.`);
         }}
       />
+      <Sheet open={sheet === 'plan'} onClose={() => setSheet(null)} title="Office days ahead">
+        <OfficeWeek me={me} bare />
+      </Sheet>
       <PlaceSheet
         open={sheet === 'place'} onClose={() => setSheet(null)} today={today} settings={settings} online={clock.online}
         onPlace={(p) => { setPick({ day: today, place: p }); setSheet(null); }}

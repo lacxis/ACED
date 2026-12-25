@@ -35,6 +35,8 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
   const firstShown = `${month}-01`; const lastShown = addDays(`${addMonths(month, 2)}-01`, -1);
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [reason, setReason] = useState('');
+  const [cover, setCover] = useState('');
+  const [handover, setHandover] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<HTMLElement>(null);
@@ -45,6 +47,7 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
   const awayTo = range && range.end > lastShown ? range.end : lastShown;
   const awayFrom = range && range.start < firstShown ? range.start : firstShown;
   const away = useTeamAway(me.reportingManager, awayFrom, awayTo);
+  const mates = staff.filter((s) => s.uid !== me.uid && !s.archived).sort((a, b) => a.firstName.localeCompare(b.firstName));
   const nameOf = (uid: string) => staff.find((s) => s.uid === uid)?.firstName ?? 'A teammate';
 
   const live = useMemo(() => leaves.filter(isLive), [leaves]);
@@ -90,16 +93,17 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
     setError(''); setRange({ start, end }); setMonth(start.slice(0, 7));
     requestAnimationFrame(() => request.current?.scrollIntoView?.({ block: 'nearest' }));
   };
-  const clear = () => { setRange(null); setReason(''); setError(''); };
+  const clear = () => { setRange(null); setReason(''); setCover(''); setHandover(''); setError(''); };
 
   const send = async () => {
     if (!chosen || !type || !range) return;
     setBusy(true); setError('');
     try {
-      const id = await api.applyLeave(me.uid, {
+      const draft = {
         type: name, singleStage: !!type.singleStage, startDate: chosen.start, endDate: chosen.end, days: chosen.days.length,
-        reason: reason.trim(), status: 'pending', createdAt: today,
-      });
+        reason: reason.trim(), status: 'pending' as const, createdAt: today,
+      };
+      const id = await (cover ? api.applyLeave(me.uid, draft, { cover, handover }) : api.applyLeave(me.uid, draft));
       notifyApprovers('leave', me.uid, id);
       clear();
       toast(`Sent to ${manager ?? 'HR'}.`);
@@ -166,6 +170,13 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
                   <label>Last day<input type="date" min={range.start} value={range.end} onChange={(e) => { const v = e.target.value; if (v >= range.start) setRange({ ...range, end: v }); }} /></label>
                 </div>
                 <label>Reason, if you want to give one<input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /><small>Only {manager ? `${manager} and HR` : 'HR'} can read it.</small></label>
+                <label>Who covers for you, if anyone
+                  <select value={cover} onChange={(e) => setCover(e.target.value)}>
+                    <option value="">Nobody in particular</option>
+                    {mates.map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}
+                  </select>
+                </label>
+                {cover && <label>Handover note<textarea rows={3} value={handover} maxLength={1000} placeholder="Open tickets, client contacts, where the files are" onChange={(e) => setHandover(e.target.value)} /><small>Only {mates.find((s) => s.uid === cover)?.firstName} sees it, on Today, while you’re away.</small></label>}
                 {(error || problem) && <p className="plan__err" role="alert">{error || problem}</p>}
                 <div className="plan__acts">
                   <Button onClick={() => void send()} busy={busy} disabled={!!problem || !online}>{online ? `Send to ${manager ?? 'HR'}` : 'Connect to send'}</Button>

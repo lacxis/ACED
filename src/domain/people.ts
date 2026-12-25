@@ -6,7 +6,7 @@ export const ONBOARDING = [
   { id: 'email', label: 'Company email working' },
   { id: 'sap', label: 'SAP system access' },
   { id: 'policies', label: 'Policies read and accepted' },
-  { id: 'manager', label: 'Met their line manager' },
+  { id: 'manager', label: 'Met the line manager' },
   { id: 'app', label: 'ACED installed, notifications on' },
 ] as const;
 

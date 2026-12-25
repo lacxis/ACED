@@ -153,3 +153,9 @@
 .apr-steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--track); }
 .apr-steps .is-done { background: var(--good); }
 .apr-steps .is-now { background: var(--acc); }
+
+/* Wins and shown thanks beside the appraisal */
+.apr-wins { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; }
+.apr-wins li { display: grid; gap: 2px; padding: var(--s2) 0; }
+.apr-wins li + li { border-top: 1px solid var(--line); }
+.apr-wins small { color: var(--ink2); }

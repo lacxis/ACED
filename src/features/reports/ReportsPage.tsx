@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import type { AttendanceSettings, CorrectionRequest, Employee, LeaveRequest } from '@/types';
@@ -128,6 +129,14 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
   const annual = sum((r) => r.t.leave); const sick = sum((r) => r.t.sick);
   const lines = [...new Set(done.map((d) => rulesOn(d, settings).lateThreshold))];
   const current = month === today.slice(0, 7);
+  // The one-page summary exists only while the print dialog is open, so the screen never holds a second copy.
+  const [printing, setPrinting] = useState(false);
+  const printOne = () => {
+    flushSync(() => setPrinting(true));
+    const end = () => { setPrinting(false); window.removeEventListener('afterprint', end); };
+    window.addEventListener('afterprint', end);
+    window.print();
+  };
 
   const where = { office: 0, home: 0, client_site: 0 };
   rows.forEach(([p, r]) => r.cells.forEach((c, i) => { if (days[i] < today && isWorked(c.code)) where[data[p.uid]?.recs[days[i]]?.workLocation ?? 'office'] += 1; }));
@@ -151,7 +160,10 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
         <h2>Every day, by person</h2>{teams}
         <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="name">By name</option><option value="late">Most late first</option><option value="absent">Most days with no record first</option></select>
         <ExportButton label="Export" input={{ kind: 'month', month, team }} disabled={!people.length || !done.length} />
+        <Button variant="ghost" disabled={!people.length || !done.length} onClick={printOne}>One-page PDF</Button>
       </div>
+      {printing && <OnePage title={title} month={month} done={done.length} current={current} rows={rows} pct={pct} was={was} before={before}
+        late={sum((r) => r.t.late)} absent={sum((r) => r.t.absent)} annual={annual} sick={sick} where={where} />}
       {!people.length ? <p>Nobody here for this month.</p> : (
         <>
           <ul className="rep__key">{KEY.map(([c, t]) => <li key={c}><i className={`rep__c is-${c}`} />{t}</li>)}</ul>
@@ -251,3 +263,28 @@ function DayView({ people, data, leaves, settings, today, tabs, teams, team, mon
   );
 }
 const NOBODY: string[] = [];
+
+/** The month on one printed page: numbers only, no names of days or reasons. Saved as a PDF from the print dialog. */
+function OnePage({ title, month, done, current, rows, pct, was, before, late, absent, annual, sick, where }: {
+  title: string; month: string; done: number; current: boolean; rows: [Employee, MonthRow][]; pct: number | null; was: number | null; before: string;
+  late: number; absent: number; annual: number; sick: number; where: { office: number; home: number; client_site: number };
+}) {
+  return (
+    <section className="print-only printable rep-one" aria-hidden="true">
+      <header><b>ACED Consulting</b><h1>{title}, {monthName(month)}</h1><p>{plural(done, 'working day')}{current ? ' so far' : ''}, {plural(rows.length, 'person', 'people')}. Printed {fmtDay(new Date().toISOString().slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.</p></header>
+      <dl>
+        <div><dd>{pct === null ? '–' : `${pct}%`}</dd><dt>on time{was === null ? '' : ` (${monthName(before, false)}: ${was}%)`}</dt></div>
+        <div><dd>{late}</dd><dt>late arrivals</dt></div>
+        <div><dd>{absent}</dd><dt>days with no record</dt></div>
+        <div><dd>{annual + sick}</dd><dt>leave days ({sick} sick)</dt></div>
+        <div><dd>{where.office}</dd><dt>office days</dt></div>
+        <div><dd>{where.home}</dd><dt>home days</dt></div>
+        <div><dd>{where.client_site}</dd><dt>client-site days</dt></div>
+      </dl>
+      <table>
+        <thead><tr><th scope="col">Person</th><th scope="col">Worked</th><th scope="col">Late</th><th scope="col">No record</th><th scope="col">Leave</th><th scope="col">Sick</th></tr></thead>
+        <tbody>{rows.map(([p, r]) => <tr key={p.uid}><th scope="row">{p.firstName} {p.lastName}</th><td>{r.t.worked}</td><td>{r.t.late}</td><td>{r.t.absent}</td><td>{r.t.leave}</td><td>{r.t.sick}</td></tr>)}</tbody>
+      </table>
+    </section>
+  );
+}

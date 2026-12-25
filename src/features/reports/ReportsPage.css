@@ -93,3 +93,20 @@
   .rep__where li { grid-template-columns: 110px minmax(0, 1fr) 110px; }
 }
 @media (min-width: 1000px) { .rep h1 { font-size: 1.75rem; } }
+
+/* One-page month summary (print only) */
+.rep-one { color: #111; font: 11pt/1.4 var(--fb), system-ui, sans-serif; }
+.rep-one header { border-bottom: 2px solid #111; padding-bottom: 8pt; margin-bottom: 12pt; }
+.rep-one header b { font-size: 9pt; letter-spacing: .1em; text-transform: uppercase; color: #c4540a; }
+.rep-one h1 { font: 700 18pt/1.15 var(--fd), Georgia, serif; margin: 2pt 0; }
+.rep-one header p { font-size: 9.5pt; color: #444; }
+.rep-one dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8pt; margin: 0 0 14pt; }
+.rep-one dl div { border: 1px solid #ccc; padding: 6pt 8pt; break-inside: avoid; }
+.rep-one dd { margin: 0; font: 700 18pt/1 var(--fd), Georgia, serif; }
+.rep-one dt { font-size: 8.5pt; color: #444; }
+.rep-one table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+.rep-one :is(th, td) { padding: 3pt 6pt; border-bottom: 1px solid #ddd; text-align: right; }
+.rep-one :is(thead th, tbody th) { text-align: left; }
+.rep-one thead th { border-bottom: 1.5px solid #111; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; }
+.rep-one thead th:not(:first-child) { text-align: right; }
+.rep-one tr { break-inside: avoid; }

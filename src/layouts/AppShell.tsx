@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Logo } from '@/components/ui';
-import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon, IconInbox, IconMore } from '@/lib/icons';
+import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon, IconInbox, IconMore, IconUser, IconTv } from '@/lib/icons';
 import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, isHR } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 import { useApprovals } from '@/features/team/useApprovals';
@@ -25,6 +25,9 @@ export function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean):
   if (manages || seesCompanyWide(roles)) {
     items.push({ to: '/reports', icon: IconChart, label: 'Reports' }, canConfigure(roles) ? { to: '/directory', icon: IconCog, label: 'Admin' } : { to: '/directory', icon: IconUsers, label: 'People' });
   }
+  items.push({ to: '/profile', icon: IconUser, label: 'Profile' });
+  // The arrivals board, for a screen in reception: people who see everyone's day.
+  if (seesCompanyWide(roles)) items.push({ to: '/board', icon: IconTv, label: 'Arrivals board' });
   items.push({ to: '/notifications', icon: IconBell, label: 'Notifications' });
   return items;
 }

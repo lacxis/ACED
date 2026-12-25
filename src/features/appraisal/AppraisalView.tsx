@@ -11,6 +11,7 @@ import { Scoring } from './Scoring';
 import { ResultReply, SecondReply, TalkCard, type Names } from './ReplySteps';
 import { ExtendOnce, HrSignOff, RecordTalk, SendBack } from './ManagerSteps';
 import { AttendanceEvidence, Comments, GradeTrend, NextGoals, WorthDiscussing } from './Insights';
+import { ThanksBeside, WinsBeside } from './Beside';
 import './Appraisals.css';
 
 /* One appraisal, as the person looking at it should see it now (approved mockup, phase 5). */
@@ -90,6 +91,8 @@ export function AppraisalView({ a, me, staff, cycle, history, onClose }: {
       {rater && dueText && <p className="apr-centre"><small>Due {dueText}</small></p>}
       {back && (rater || f.talk) && <div className="apr-note" role="note"><b>{first(back.by, 'Someone')} sent this back</b><br />{back.note}</div>}
       {body}
+      {rater === 'staff' && <WinsBeside uid={a.uid} />}
+      {(own || rater === 'manager' || f.hr || a.lineManagerUid === me.uid) && <ThanksBeside uid={a.uid} first={own ? 'You' : empFirst} />}
       {actor.isHr && !own && ['acknowledge', 'talk', 'reply'].includes(a.stage) && <ExtendOnce a={a} />}
       {(own || a.lineManagerUid === me.uid || actor.isHr || actor.isExecutive) && <GradeTrend list={history} first={empFirst} manager={first(a.lineManagerUid, 'their line manager')} />}
       {a.stage === 'complete' && <div className="apr__acts no-print"><Button variant="ghost" onClick={() => window.print()}>Print or save as PDF</Button></div>}

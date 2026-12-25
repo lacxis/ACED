@@ -180,11 +180,12 @@ export function subscribeLeavesFor(uids: string[], cb: (reqs: LeaveRequest[]) =>
 }
 
 /** Apply for leave. The server computes days/stages and keeps the reason private (leaveReasons). */
-export async function applyLeave(uid: string, draft: Omit<LeaveRequest, 'id' | 'uid'>): Promise<string> {
+export async function applyLeave(uid: string, draft: Omit<LeaveRequest, 'id' | 'uid'>, hand?: { cover: string; handover: string }): Promise<string> {
   void uid;
   const r = await callServer<{ id: string }>('leave', {
     action: 'apply', typeId: draft.type, startDate: draft.startDate, endDate: draft.endDate,
     ...(draft.reason ? { reason: draft.reason } : {}),
+    ...(hand?.cover ? { cover: hand.cover, handover: hand.handover.trim() } : {}),
   });
   return r.id;
 }
