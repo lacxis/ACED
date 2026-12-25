@@ -18,6 +18,9 @@ import { NudgeButton, useNudge } from './Nudge';
 import { useApprovals } from './useApprovals';
 import './TeamPage.css';
 
+/** Right now, the people to look at first: not in, then late, then in, away, done and off. */
+const RIGHT_NOW: Presence[] = ['missing', 'unconfirmed', 'due', 'late', 'in', 'client', 'home', 'done', 'leave', 'off'];
+
 const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 export function TeamPage() {
@@ -93,11 +96,13 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
           <div className="team__grid">
             <Card as="section">
               <h2>Right now</h2>
+              {rows.every((r) => r.st === 'off') ? <p className="team__muted">Everyone is off today.</p> : (
               <ul className="team__mates">
-                {rows.map(({ p, rec, st }) => (
+                {[...rows].sort((x, y) => RIGHT_NOW.indexOf(x.st) - RIGHT_NOW.indexOf(y.st)).map(({ p, rec, st }) => (
                   <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small>{PRESENCE_LABEL[st]}{rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}</small></li>
                 ))}
               </ul>
+              )}
             </Card>
             <div className="team__side">
               {missing.length > 0 && (

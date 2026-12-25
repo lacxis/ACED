@@ -81,7 +81,7 @@ function Month({ me }: { me: Employee }) {
       </header>
       {loading ? <LoadingState label="Loading your month…" /> : (
         <div className="month__grid">
-          <Story key={month} month={month} isNow={isNow} facts={facts} run={run} left={bal.left} tip={tip} />
+          <Story key={month} month={month} isNow={isNow} facts={facts} run={run} left={bal.left} tip={tip} days={days} />
           <div className="month__side">
             <Card as="section">
               <h2>Day by day</h2>

@@ -14,7 +14,7 @@
 .team__mates li { --c: var(--track); display: flex; flex-direction: column; align-items: center; text-align: center; font-size: .88rem; min-width: 0; }
 .team__mates b { max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
 .team__mates small { font-size: .8rem; color: var(--ink2); }
-.team__av { width: 46px; height: 46px; margin: 6px 0 10px; border-radius: 50%; display: grid; place-items: center; background: #0b1b4d; color: #fff; font-weight: 800; font-size: .84rem; outline: 3px solid var(--c); outline-offset: 3px; }
+.team__av { width: 46px; height: 46px; margin: 6px 0 10px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 45%, #0b1b4d); color: #fff; font-weight: 800; font-size: .84rem; outline: 3px solid var(--c); outline-offset: 3px; }
 .team__mates .is-in { --c: var(--good); } .team__mates .is-late { --c: var(--warn); } .team__mates .is-home { --c: var(--home); }
 .team__mates .is-client { --c: var(--client); } .team__mates .is-leave { --c: var(--leave); }
 /* Nothing recorded: a broken ring, so it stands out without its colour. */
@@ -54,3 +54,5 @@
   .team h1 { font-size: 1.75rem; }
   .team__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.team__mates .is-off .team__av, .team__mates .is-done .team__av { opacity: .55; }
