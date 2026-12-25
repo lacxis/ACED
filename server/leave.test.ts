@@ -145,3 +145,23 @@ describe('leave', () => {
     expect((await leave(s, HR, { action: 'approve', ownerUid: 'u1', id })).status).toBe('approved');
   });
 });
+
+describe('leave handover', () => {
+  it('the person covering gets the note; withdrawing or declining takes it back', async () => {
+    const s = mk();
+    const { id } = await leave(s, U, { ...ap, cover: 'solo', handover: ' MTN go-live: call Tunde ' });
+    const d = () => s.dump() as any;
+    expect(d().leaves.u1[id].cover).toBe('solo');
+    expect(d().handovers.solo[id]).toMatchObject({ from: 'u1', fromName: 'U One', note: 'MTN go-live: call Tunde', startDate: '2026-12-21' });
+    await leave(s, U, { action: 'withdraw', id });
+    expect(d().handovers).toBeUndefined();
+    const { id: id2 } = await leave(s, U, { ...ap, cover: 'solo' });
+    await leave(s, M, { action: 'reject', ownerUid: 'u1', id: id2 });
+    expect(d().handovers).toBeUndefined();
+  });
+  it('cannot hand over to yourself, someone unknown, or with a very long note', async () => {
+    expect(await code(leave(mk(), U, { ...ap, cover: 'u1' }))).toBe('bad_request');
+    expect(await code(leave(mk(), U, { ...ap, cover: 'nobody' }))).toBe('bad_request');
+    expect(await code(leave(mk(), U, { ...ap, cover: 'solo', handover: 'x'.repeat(1001) }))).toBe('bad_request');
+  });
+});
