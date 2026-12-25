@@ -54,3 +54,10 @@
   .plan__grid > * { grid-column: 2; }
   .plan__grid > .plan__main { grid-column: 1; grid-row: 1 / span 2; }
 }
+
+/* Kind of leave as chips under the balance: most people only ever pick Annual. */
+.plan__kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s3); }
+.plan__kinds button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); font: 700 .86rem var(--fb); cursor: pointer; transition: background var(--t-fast) var(--ease), transform 160ms var(--ease); }
+.plan__kinds button:active { transform: scale(.97); }
+.plan__kinds button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.plan__kinds button:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }

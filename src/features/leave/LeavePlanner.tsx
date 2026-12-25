@@ -118,10 +118,12 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
           <div className="plan__side">
             <Card as="section">
               <h2 className="plan__sr">Balance</h2>
-              <label className="plan__type">Kind of leave
-                <select value={type?.id ?? ''} onChange={(e) => setTypeId(e.target.value)}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-              </label>
-              <p className="plan__bal"><b>{bal.left}</b><span>{bal.left === 1 ? 'day' : 'days'} left of {total} in {year}<br />{bal.used} used{bal.waiting ? `, ${bal.waiting} waiting for approval` : ''}</span></p>
+              <p className="plan__bal"><b>{bal.left}</b><span>{type?.name ?? ''} {bal.left === 1 ? 'day' : 'days'} left of {total} in {year}<br />{bal.used} used{bal.waiting ? `, ${bal.waiting} waiting for approval` : ''}</span></p>
+              {types.length > 1 && (
+                <div className="plan__kinds" role="radiogroup" aria-label="Kind of leave">
+                  {types.map((t) => <button key={t.id} type="button" role="radio" aria-checked={t.id === type?.id} onClick={() => setTypeId(t.id)}>{t.name}</button>)}
+                </div>
+              )}
             </Card>
 
             {picks.length > 0 && (

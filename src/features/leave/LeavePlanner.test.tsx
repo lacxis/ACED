@@ -72,7 +72,7 @@ describe('LeavePlanner', () => {
   it('sick leave can go past the allowance: it is a warning, not a stop', async () => {
     h.leaves = [leave({ type: 'Sick', startDate: '2026-03-02', endDate: '2026-03-17', days: 12, status: 'approved' })];
     render(<LeavePlanner me={me} staff={staff} />);
-    await userEvent.selectOptions(screen.getByLabelText('Kind of leave'), 'sick');
+    await userEvent.click(screen.getByRole('radio', { name: /^Sick/ }));
     await userEvent.click(day(/^Friday 18 December 2026/));
     expect(card().getByText(/already passed/)).toBeTruthy();
     expect(card().getByText(/You can still ask/)).toBeTruthy();

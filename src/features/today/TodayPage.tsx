@@ -19,7 +19,8 @@ import { hmAp, todayView, type HoldAction } from './view';
 import { useClock } from './useClock';
 import { EarlySheet, PlaceSheet } from './sheets';
 import { heldDays, noteHeld, stampFor, TEACH_DAYS, type Stamp } from './stamp';
-import { addDays, fmtDay } from '@/domain/dates';
+import { addDays, fmtDay, fmtRange } from '@/domain/dates';
+import { isLive } from '@/domain/planner';
 import './TodayPage.css';
 
 const PLAIN: Record<HoldAction, string> = { in: 'Clock in', out: 'Clock out', wfh: 'Confirm home day', early: 'Ask to leave early' };
@@ -114,7 +115,9 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const sub = isHoliday(today, settings) ? 'public holiday' : kind === null ? 'rest day' : `${kind.toLowerCase()} day`;
   const canMove = !rec && queued.in === undefined && (view.kicker === 'Office day' || view.kicker === 'Home day');
   const greet = nowMin < 720 ? 'morning' : nowMin < 1020 ? 'afternoon' : 'evening';
-  const next = workingDates(addDays(today, 1), addDays(today, 7), settings).slice(0, 2);
+  // Only what differs from an ordinary office day: home days this week, your leave, and holidays.
+  const homeDays = workingDates(addDays(today, 1), addDays(today, 7), settings).filter((d) => dayKind(d, settings) === 'Home').slice(0, 2);
+  const myLeave = leaves.filter((l) => isLive(l) && l.endDate > today && l.startDate <= addDays(today, 21)).sort((a, b) => (a.startDate < b.startDate ? -1 : 1));
   const holidays = (settings.holidays ?? []).filter((h) => h.date > today && h.date <= addDays(today, 21) && isWorkingDay(h.date, { ...settings, holidays: [] })).sort((a, b) => (a.date < b.date ? -1 : 1));
   const missedDay = missed ? businessDate(new Date(missed.deviceTime)) : '';
 
@@ -187,9 +190,13 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           <Card as="section">
             <div className="today__ct"><h2>Coming up</h2></div>
             <ul className="today__next">
-              {next.map((d) => <li key={d}><b>{fmtDay(d, SHORT_DAY)}</b><span>{dayKind(d, settings)}</span></li>)}
-              {holidays.map((h) => <li key={h.date}><b>{fmtDay(h.date, SHORT_DAY)}</b><span>{h.name}, day off</span></li>)}
+              {[
+                ...homeDays.map((d) => ({ at: d, k: d, b: fmtDay(d, SHORT_DAY), t: 'Home day' })),
+                ...myLeave.map((l) => ({ at: l.startDate, k: l.id, b: fmtRange(l.startDate, l.endDate), t: `Your ${l.type.toLowerCase()} leave${l.status === 'approved' ? '' : ', waiting'}` })),
+                ...holidays.map((h) => ({ at: h.date, k: h.date, b: fmtDay(h.date, SHORT_DAY), t: `${h.name}, day off` })),
+              ].sort((a, b) => (a.at < b.at ? -1 : 1)).map((x) => <li key={x.k}><b>{x.b}</b><span>{x.t}</span></li>)}
             </ul>
+            {!homeDays.length && !myLeave.length && !holidays.length && <p className="today__note">Office days as usual for the next three weeks.</p>}
             {holidays.length > 0 && <Link className="today__link" to="/leave">Plan leave around the holiday</Link>}
           </Card>
         </div>
