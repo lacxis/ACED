@@ -110,7 +110,7 @@ export async function people(store: Store, caller: Caller, input: PeopleInput, o
       const key = store.newId();
       const note: Thanks = { from: caller.uid, fromName: caller.name, text: words, at: now.getTime() };
       await store.update({ [`thanks/${to}/${key}`]: note, ...auditUpdate(store, caller.uid, 'thanks.sent', { to }) });
-      await pushTo(store, to, { title: `${caller.name.split(' ')[0] || 'A colleague'} said thank you`, body: words.slice(0, 120), path: '/me' }, opts);
+      await pushTo(store, to, { title: `${caller.name.split(' ')[0] || 'A colleague'} said thank you`, body: words.slice(0, 120), path: '/profile' }, opts);
       return { id: key };
     }
     case 'thanks.show': {
@@ -191,7 +191,7 @@ export async function certReminders(store: Store, opts: PushOpts = {}): Promise<
         const tx = await store.transaction<number>(`jobs/cert-remind/${uid}/${key}-${days}`, (cur) => (cur ? undefined : now.getTime()));
         if (!tx.committed) continue;
         const when = days === 90 ? 'in three months' : 'in a month';
-        if (await pushTo(store, uid, { title: `${cert.name} runs out ${when}`, body: 'Book the renewal, then update the date on My month.', path: '/me' }, opts)) sent++;
+        if (await pushTo(store, uid, { title: `${cert.name} runs out ${when}`, body: 'Book the renewal, then update the date on your Profile.', path: '/profile' }, opts)) sent++;
       }
     }
   }
