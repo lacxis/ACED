@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AttendanceSettings, Employee } from '@/types';
 import { businessDate, businessTime, hmToMinutes } from '@/domain/time';
@@ -18,6 +18,7 @@ import { Button, Card, ClockRing, LoadingState, useToast } from '@/ui/components
 import { hmAp, todayView, type HoldAction } from './view';
 import { useClock } from './useClock';
 import { EarlySheet, PlaceSheet } from './sheets';
+import { heldDays, noteHeld, stampFor, TEACH_DAYS, type Stamp } from './stamp';
 import { addDays, fmtDay } from '@/domain/dates';
 import './TodayPage.css';
 
@@ -84,8 +85,26 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const atWork = rec?.clockIn && !rec.clockOut && !rec.declared ? rec.clockIn : '';
   useEffect(() => { void (atWork ? showAtWork(hmAp(hmToMinutes(atWork))) : clearAtWork()).catch(() => {}); }, [atWork]);
 
+  // The centre pulses until they have held it on three different days.
+  const [taught, setTaught] = useState(() => heldDays(me.uid).length >= TEACH_DAYS);
+  // The stamp lands only when the server's record arrives after a hold on this screen, never on load.
+  const asked = useRef<'in' | 'out' | null>(null);
+  const [stamp, setStamp] = useState<Stamp | null>(null);
+  const seen = useRef({ in: rec?.clockIn, out: rec?.clockOut });
+  useEffect(() => {
+    const was = seen.current; seen.current = { in: rec?.clockIn, out: rec?.clockOut };
+    if (asked.current === 'in' && rec?.clockIn && !was.in) setStamp(stampFor('in', rec.clockIn, { late: rules.lateThreshold }));
+    else if (asked.current === 'out' && rec?.clockOut && !was.out) setStamp(stampFor('out', rec.clockOut, { late: rules.lateThreshold, from: rec.clockIn ?? undefined }));
+    else return;
+    asked.current = null;
+    const t = setTimeout(() => setStamp(null), 2400);
+    return () => clearTimeout(t);
+  }, [rec?.clockIn, rec?.clockOut, rules.lateThreshold]);
+
   const act = (a: HoldAction) => {
     setShort(false);
+    if (!taught) setTaught(noteHeld(me.uid, today).length >= TEACH_DAYS);
+    if (a === 'in' || a === 'out') asked.current = a;
     if (a === 'in') void clock.clockIn();
     else if (a === 'out') void clock.clockOut();
     else if (a === 'wfh') void clock.confirmHome();
@@ -117,6 +136,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
                 nowMin={nowMin} start={hmToMinutes(rules.workStart)} end={hmToMinutes(rules.workEnd)} late={hmToMinutes(rules.lateThreshold)}
                 fill={view.fill} kicker={view.kicker} value={view.value} hint={view.hint} busy={clock.busy}
                 onHold={action ? () => act(action) : undefined} onShort={() => setShort(true)}
+                teach={!taught} stamp={stamp}
               />
               {/* One message, always right under the ring, so it is never below the fold on a small phone. */}
               <div className={`today__msg is-${clock.error ? 'bad' : view.tone}`} role="status">

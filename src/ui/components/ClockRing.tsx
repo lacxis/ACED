@@ -34,10 +34,19 @@ export interface ClockRingProps {
   /** Let go too early: the caller offers a plain button instead. */
   onShort?: () => void;
   busy?: boolean;
+  /** The first few days: the centre pulses so a new starter sees it is the button. */
+  teach?: boolean;
+  /** Pressed onto the ring once the server has the time: "In 8:05 On time". */
+  stamp?: { top: string; value: string; bottom: string } | null;
+}
+
+/** A short buzz where the phone supports it. Never throws. */
+export function buzz(pattern: number | number[]) {
+  try { navigator.vibrate?.(pattern); } catch { /* not supported */ }
 }
 
 /** The Today dial. Hold the centre (finger, mouse, Space or Enter) for 0.8 s to act. */
-export function ClockRing({ nowMin, start, end, late, fill, kicker, value, hint, onHold, onShort, busy = false }: ClockRingProps) {
+export function ClockRing({ nowMin, start, end, late, fill, kicker, value, hint, onHold, onShort, busy = false, teach = false, stamp = null }: ClockRingProps) {
   const [holding, setHolding] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cb = useRef({ onHold, onShort });
@@ -51,7 +60,8 @@ export function ClockRing({ nowMin, start, end, late, fill, kicker, value, hint,
   const begin = () => {
     if (busy || timer.current !== null) return;
     setHolding(true);
-    timer.current = setTimeout(() => { timer.current = null; setHolding(false); cb.current.onHold?.(); }, HOLD_MS);
+    buzz(8);
+    timer.current = setTimeout(() => { timer.current = null; setHolding(false); buzz([14, 40, 22]); cb.current.onHold?.(); }, HOLD_MS);
   };
   const release = () => { if (stop()) cb.current.onShort?.(); };
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
@@ -69,7 +79,7 @@ export function ClockRing({ nowMin, start, end, late, fill, kicker, value, hint,
     </>
   );
   return (
-    <div className={`ui-ring ui-clock${holding ? ' is-holding' : ''}`}>
+    <div className={`ui-ring ui-clock${holding ? ' is-holding' : ''}${onHold ? ' is-live' : ''}${teach && onHold && !holding ? ' is-teach' : ''}`}>
       <svg viewBox="0 0 300 300" aria-hidden="true">
         <defs>
           <linearGradient id="clock-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff8a2a" /><stop offset="1" stopColor="#ffd08a" /></linearGradient>
@@ -96,6 +106,11 @@ export function ClockRing({ nowMin, start, end, late, fill, kicker, value, hint,
           onBlur={stop} onClick={onClick} onContextMenu={(e) => e.preventDefault()}
         >{text}</button>
       ) : <div className="ui-clock__mid">{text}</div>}
+      {stamp && (
+        <div className="ui-clock__stamp" role="status">
+          <span>{stamp.top}</span><b>{stamp.value}</b><span>{stamp.bottom}</span>
+        </div>
+      )}
     </div>
   );
 }
