@@ -8,7 +8,7 @@ export type Presence = 'in' | 'late' | 'home' | 'client' | 'done' | 'leave' | 'd
 export const WORKING: Presence[] = ['in', 'late', 'home', 'client', 'done'];
 export const PRESENCE_LABEL: Record<Presence, string> = {
   in: 'In', late: 'Late', home: 'Home', client: 'Client', done: 'Gone home', leave: 'On leave',
-  due: 'Due', missing: 'Not in', unconfirmed: 'Not confirmed', off: 'Day off',
+  due: 'Due', missing: 'Not in yet', unconfirmed: 'Not confirmed', off: 'Day off',
 };
 
 /** What someone is doing right now. "Missing" is an office day past the late line with nothing recorded and no leave. */

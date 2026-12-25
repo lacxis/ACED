@@ -8,9 +8,10 @@ import { Access } from './Access';
 import { Activity } from './Activity';
 import { People } from './People';
 import { SettingsTab } from './SettingsTab';
+import { Policies } from './Policies';
 import './AdminPage.css';
 
-const TABS = [{ id: 'people', label: 'People' }, { id: 'access', label: 'Access' }, { id: 'settings', label: 'Settings' }, { id: 'activity', label: 'Activity' }];
+const TABS = [{ id: 'people', label: 'People' }, { id: 'access', label: 'Access' }, { id: 'policies', label: 'Policies' }, { id: 'settings', label: 'Settings' }, { id: 'activity', label: 'Activity' }];
 
 /** Admins run people, access, settings and the log from here. Everyone else with a team or a company view gets the list only. */
 export function AdminPage() {
@@ -25,7 +26,7 @@ export function AdminPage() {
     <div className="adm ui-new">
       <div className="adm__tabs"><Tabs tabs={TABS} value={tab} onChange={(id) => setParams(id === 'people' ? {} : { tab: id }, { replace: true })} /></div>
       <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'people' ? <People me={user} staff={staff} /> : tab === 'access' ? <Access me={user} staff={staff} /> : tab === 'settings' ? <SettingsTab /> : <Activity staff={staff} />}
+        {tab === 'people' ? <People me={user} staff={staff} /> : tab === 'access' ? <Access me={user} staff={staff} /> : tab === 'policies' ? <Policies staff={staff} /> : tab === 'settings' ? <SettingsTab /> : <Activity staff={staff} />}
       </div>
     </div>
   );

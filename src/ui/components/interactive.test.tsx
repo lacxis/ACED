@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { useState } from 'react';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Ring, HoldButton, SwipeCard, Sheet, Calendar, CommandBar, useCommandShortcut } from './index';
 
@@ -97,13 +97,14 @@ describe('SwipeCard', () => {
     fireEvent.pointerUp(el, { clientX: 100 + dx, pointerId: 1 });
   };
 
-  it('swipe past threshold approves', () => {
+  it('swipe past threshold approves, once the card has flown off', async () => {
     setWidth(300);
     const a = vi.fn(); const d = vi.fn();
     render(<SwipeCard title="Leave request" onApprove={a} onDecline={d} />);
     const card = screen.getByTestId('swipe-surface');
     swipe(card, 120);
-    expect(a).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('article').className).toContain('ui-swipe--gone');
+    await waitFor(() => expect(a).toHaveBeenCalledTimes(1));
     expect(d).not.toHaveBeenCalled();
     swipe(card, -120);
     expect(d).toHaveBeenCalledTimes(1);
@@ -136,9 +137,9 @@ describe('SwipeCard', () => {
     const user = userEvent.setup();
     const a = vi.fn(); const d = vi.fn();
     render(<SwipeCard title="Leave request" meta="3 days" onApprove={a} onDecline={d} />);
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
     await user.click(screen.getByRole('button', { name: 'Decline' }));
-    expect(a).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(a).toHaveBeenCalledTimes(1));
     expect(d).toHaveBeenCalledTimes(1);
   });
 });

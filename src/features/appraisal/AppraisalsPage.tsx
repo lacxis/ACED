@@ -17,6 +17,8 @@ import {
 import { useToast } from '@/context/ToastContext';
 import { AppraisalView } from './AppraisalView';
 import { carriedGoals } from '@/domain/appraisal-view';
+import { dueOf, dueText, stepOf, STEPS } from './rowDue';
+import { useToday } from '@/data/useToday';
 import './Appraisals.css';
 import type { Appraisal, Employee, KpiRow } from '@/types';
 
@@ -150,8 +152,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Row({ a, who, onOpen, cta }: { a: Appraisal; who: string; onOpen: () => void; cta: string }) {
+  const cycles = useAppraisalCycles();
+  const today = useToday();
+  const left = dueText(dueOf(a, cycles?.[a.id]), today);
+  const at = stepOf(a.stage);
+  const meta = (
+    <>
+      {STAGE_LABEL[a.stage]}{left ? <> · <b className={left.endsWith('late') ? 'apr-late' : undefined}>{left}</b></> : a.period ? ` · ${a.period}` : ''}
+      <span className="apr-steps" aria-label={a.stage === 'complete' ? 'All steps done' : `Step ${at + 1} of ${STEPS.length}: ${STEPS[at]}`}>
+        {STEPS.map((s, n) => <i key={s} className={n < at ? 'is-done' : n === at ? 'is-now' : ''} />)}
+      </span>
+    </>
+  );
   return (
-    <ListRow title={`${who}, ${a.cycleName}`} meta={`${STAGE_LABEL[a.stage]}${a.period ? ` · ${a.period}` : ''}`} onClick={onOpen}
+    <ListRow title={`${who}, ${a.cycleName}`} meta={meta} onClick={onOpen}
       trailing={<span className="apr-cta">{cta}<span className="apr-sr">: {who}, {a.cycleName}</span></span>} />
   );
 }

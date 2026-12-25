@@ -54,7 +54,7 @@ export function Commands({ me, staff, onClose }: { me: Employee; staff: Employee
   const items: CommandItem[] = [];
   if (hr) {
     if (left.length) items.push({ id: 'all', group: 'Do', label: 'Approve everything waiting', hint: `${left.length} to review`, run: () => setConfirm('approve') });
-    for (const a of left) items.push({ id: `a-${a.key}`, group: 'Do', label: `Approve ${nameOf(a.uid)}: ${titleOf(a)}`, run: () => { void go(a, true); onClose(); } });
+    for (const a of left) items.push({ id: `a-${a.key}`, group: 'Do', label: `Approve ${nameOf(a.uid)}: ${titleOf(a)}`, run: () => { void go(a, true, '', false); onClose(); } });
     if (notIn.length) items.push({ id: 'nudge', group: 'Do', label: 'Nudge everyone not in', hint: `${notIn.length} ${notIn.length === 1 ? 'person' : 'people'}`, run: () => setConfirm('nudge') });
     items.push({ id: 'export', group: 'Do', label: `Export ${fmtDay(`${month}-01`, { month: 'long' })} attendance`, run: () => { onClose(); void downloadReport({ kind: 'month', month }).then((n) => show(`${n} is in your downloads.`), (e) => show(reasonFor(e, 'The file couldn’t be made. Try again.'), 'error')); } });
   }
@@ -76,7 +76,7 @@ export function Commands({ me, staff, onClose }: { me: Employee; staff: Employee
 
   const approveAll = async () => {
     setBusy(true);
-    for (const a of left) await go(a, true);
+    for (const a of left) await go(a, true, '', false);
     setBusy(false); onClose();
   };
   const sendNudges = async () => {

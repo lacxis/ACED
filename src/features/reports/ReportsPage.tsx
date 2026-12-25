@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import type { AttendanceSettings, CorrectionRequest, Employee, LeaveRequest } from '@/types';
@@ -110,7 +111,7 @@ function ExportButton({ label, input, disabled }: { label: string; input: Parame
 // ---------- month ----------
 /** Shapes: a full bar is a day worked, a low bar late, an outline absent, a thin line leave, a half bar no clock-out. */
 const SHAPE: Record<DayCell['code'], string> = { P: 'P', H: 'P', C: 'P', L: 'L', M: 'M', A: 'A', V: 'V', S: 'V', N: 'F', '-': 'F' };
-const KEY: [string, string][] = [['P', 'On time'], ['L', 'Late'], ['V', 'On leave'], ['A', 'Absent'], ['M', 'No clock-out']];
+const KEY: [string, string][] = [['P', 'On time'], ['L', 'Late'], ['V', 'On leave'], ['A', 'No record'], ['M', 'No clock-out']];
 type Sort = 'name' | 'late' | 'absent';
 
 function MonthView({ people, data, leaves, settings, today, tabs, teams, team, months, title, me, month, before, days, all, goDay, staff }: Shared & {
@@ -128,6 +129,14 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
   const annual = sum((r) => r.t.leave); const sick = sum((r) => r.t.sick);
   const lines = [...new Set(done.map((d) => rulesOn(d, settings).lateThreshold))];
   const current = month === today.slice(0, 7);
+  // The one-page summary exists only while the print dialog is open, so the screen never holds a second copy.
+  const [printing, setPrinting] = useState(false);
+  const printOne = () => {
+    flushSync(() => setPrinting(true));
+    const end = () => { setPrinting(false); window.removeEventListener('afterprint', end); };
+    window.addEventListener('afterprint', end);
+    window.print();
+  };
 
   const where = { office: 0, home: 0, client_site: 0 };
   rows.forEach(([p, r]) => r.cells.forEach((c, i) => { if (days[i] < today && isWorked(c.code)) where[data[p.uid]?.recs[days[i]]?.workLocation ?? 'office'] += 1; }));
@@ -144,28 +153,31 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
       <dl className="rep__nums">
         <div><dd>{pct === null ? '–' : `${pct}%`}</dd><dt>on time<small>{was === null ? 'of days worked' : `${monthName(before, false)}: ${was}%`}</small></dt></div>
         <div><dd>{sum((r) => r.t.late)}</dd><dt>late arrivals<small>{lines.length === 1 ? `after ${lines[0]}` : 'the late time changed this month'}</small></dt></div>
-        <div><dd>{sum((r) => r.t.absent)}</dd><dt>unexplained absences<small>no leave, no clock-in</small></dt></div>
+        <div><dd>{sum((r) => r.t.absent)}</dd><dt>days with no record<small>no leave, no clock-in</small></dt></div>
         <div><dd>{annual + sick}</dd><dt>leave days<small>{sick} sick, {annual} other</small></dt></div>
       </dl>
       <div className="rep__ctl">
         <h2>Every day, by person</h2>{teams}
-        <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="name">By name</option><option value="late">Most late first</option><option value="absent">Most absent first</option></select>
+        <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="name">By name</option><option value="late">Most late first</option><option value="absent">Most days with no record first</option></select>
         <ExportButton label="Export" input={{ kind: 'month', month, team }} disabled={!people.length || !done.length} />
+        <Button variant="ghost" disabled={!people.length || !done.length} onClick={printOne}>One-page PDF</Button>
       </div>
+      {printing && <OnePage title={title} month={month} done={done.length} current={current} rows={rows} pct={pct} was={was} before={before}
+        late={sum((r) => r.t.late)} absent={sum((r) => r.t.absent)} annual={annual} sick={sick} where={where} />}
       {!people.length ? <p>Nobody here for this month.</p> : (
         <>
           <ul className="rep__key">{KEY.map(([c, t]) => <li key={c}><i className={`rep__c is-${c}`} />{t}</li>)}</ul>
           <p className="rep__read">{read || <small>Choose a person for details<span className="rep__wide">, or a date for that day’s register</span>.</small>}</p>
           <div className="rep__g rep__dh"><span /><div className="rep__days" style={grid}>
             {days.map((d, i) => <button key={d} type="button" className={monday(d, i)} disabled={d > today} aria-label={`Open ${fmtDay(d)}`} onClick={() => goDay(d)}>{fmtDay(d, { weekday: 'narrow' })}<br />{Number(d.slice(8))}</button>)}
-          </div><small>Late</small><small>Absent</small></div>
+          </div><small>Late</small><small>No record</small></div>
           <ul className="rep__rows" onPointerLeave={() => setRead('')}>
             {sorted.map(([p, r]) => (
               <li key={p.uid}>
                 <button type="button" className="rep__g rep__row" aria-expanded={open === p.uid} onClick={() => setOpen(open === p.uid ? '' : p.uid)}>
                   <b>{p.firstName} {p.lastName}</b>
                   <span className="rep__days" style={grid} aria-hidden="true">{r.cells.map((c, i) => <i key={days[i]} className={`rep__c is-${days[i] < today ? SHAPE[c.code] : 'F'}${monday(days[i], i)}`} onPointerEnter={() => setRead(`${p.firstName} ${p.lastName}, ${fmtDay(days[i])}: ${words(c, days[i], today)}`)} />)}</span>
-                  <span className={`rep__num${r.t.late ? '' : ' is-0'}`}>{r.t.late}<span> late</span></span><span className={`rep__num${r.t.absent ? '' : ' is-0'}`}>{r.t.absent}<span> absent</span></span>
+                  <span className={`rep__num${r.t.late ? '' : ' is-0'}`}>{r.t.late}<span> late</span></span><span className={`rep__num${r.t.absent ? '' : ' is-0'}`}>{r.t.absent}<span> no record</span></span>
                 </button>
                 {open === p.uid && <Detail p={p} r={r} days={days} data={data[p.uid]} leaves={leaves} today={today} boss={staff.find((s) => s.uid === p.reportingManager)} seesFixes={seesPrivate(me.roles)} goDay={goDay} />}
               </li>
@@ -233,7 +245,7 @@ function DayView({ people, data, leaves, settings, today, tabs, teams, team, mon
         </div>{tabs}
       </header>
       <div className="rep__ctl">
-        <div className="rep__seg" role="group" aria-label="Show">{([['all', 'Everyone'], ['late', 'Late'], ['out', 'Not in']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
+        <div className="rep__seg" role="group" aria-label="Show">{([['all', 'Everyone'], ['late', 'Late'], ['out', 'Not in yet']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
         <span className="rep__sp" />{months}{teams}<ExportButton label="Export this day" input={{ kind: 'day', date: day, team }} disabled={!people.length} />
       </div>
       {live && loading ? <LoadingState label="Loading today…" /> : (
@@ -251,3 +263,28 @@ function DayView({ people, data, leaves, settings, today, tabs, teams, team, mon
   );
 }
 const NOBODY: string[] = [];
+
+/** The month on one printed page: numbers only, no names of days or reasons. Saved as a PDF from the print dialog. */
+function OnePage({ title, month, done, current, rows, pct, was, before, late, absent, annual, sick, where }: {
+  title: string; month: string; done: number; current: boolean; rows: [Employee, MonthRow][]; pct: number | null; was: number | null; before: string;
+  late: number; absent: number; annual: number; sick: number; where: { office: number; home: number; client_site: number };
+}) {
+  return (
+    <section className="print-only printable rep-one" aria-hidden="true">
+      <header><b>ACED Consulting</b><h1>{title}, {monthName(month)}</h1><p>{plural(done, 'working day')}{current ? ' so far' : ''}, {plural(rows.length, 'person', 'people')}. Printed {fmtDay(new Date().toISOString().slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.</p></header>
+      <dl>
+        <div><dd>{pct === null ? '–' : `${pct}%`}</dd><dt>on time{was === null ? '' : ` (${monthName(before, false)}: ${was}%)`}</dt></div>
+        <div><dd>{late}</dd><dt>late arrivals</dt></div>
+        <div><dd>{absent}</dd><dt>days with no record</dt></div>
+        <div><dd>{annual + sick}</dd><dt>leave days ({sick} sick)</dt></div>
+        <div><dd>{where.office}</dd><dt>office days</dt></div>
+        <div><dd>{where.home}</dd><dt>home days</dt></div>
+        <div><dd>{where.client_site}</dd><dt>client-site days</dt></div>
+      </dl>
+      <table>
+        <thead><tr><th scope="col">Person</th><th scope="col">Worked</th><th scope="col">Late</th><th scope="col">No record</th><th scope="col">Leave</th><th scope="col">Sick</th></tr></thead>
+        <tbody>{rows.map(([p, r]) => <tr key={p.uid}><th scope="row">{p.firstName} {p.lastName}</th><td>{r.t.worked}</td><td>{r.t.late}</td><td>{r.t.absent}</td><td>{r.t.leave}</td><td>{r.t.sick}</td></tr>)}</tbody>
+      </table>
+    </section>
+  );
+}

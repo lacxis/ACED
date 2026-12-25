@@ -58,3 +58,7 @@
 .over__more { border: 0; background: none; padding: 0; font-family: var(--fb); cursor: pointer; }
 .over__anchor { display: contents; }
 .over__anchor:target > * { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+.over__closed { margin-bottom: var(--s4); }
+.over__closed h2 { font-size: 1.35rem; }
+.over__closed p { margin-top: var(--s2); }

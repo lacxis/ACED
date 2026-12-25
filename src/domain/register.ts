@@ -10,7 +10,7 @@ import { addDays } from './dates';
 export type DayCode = 'P' | 'L' | 'H' | 'C' | 'M' | 'V' | 'S' | 'A' | 'N' | '-';
 export interface DayCell { code: DayCode; /** Arrived after the late line, whatever the code. */ late: boolean }
 export const DAY_WORDS: Record<DayCode, string> = {
-  P: 'On time', L: 'Late', H: 'Home', C: 'Client', M: 'No clock-out', V: 'On leave', S: 'Sick leave', A: 'Absent', N: 'Not in yet', '-': '',
+  P: 'On time', L: 'Late', H: 'Home', C: 'Client', M: 'No clock-out', V: 'On leave', S: 'Sick leave', A: 'No record', N: 'Not in yet', '-': '',
 };
 const WORKED: DayCode[] = ['P', 'L', 'H', 'C', 'M'];
 export const isWorked = (c: DayCode) => WORKED.includes(c);

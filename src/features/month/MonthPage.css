@@ -33,8 +33,21 @@
 .story.is-2 { background: linear-gradient(160deg, #0c6a60, #0b1b4d); }
 .story.is-3 { background: linear-gradient(160deg, #1b1340, #b84c06); }
 .story__bars { display: flex; gap: 4px; }
-.story__bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .35); }
+.story__bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .35); overflow: hidden; }
 .story__bars .on { background: #fff; }
+.story__bars i b { display: block; height: 100%; width: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
+.story__bars .on b { transform: none; }
+.story__bars .is-playing b { animation: story-bar linear forwards; animation-duration: inherit; }
+@keyframes story-bar { to { transform: scaleX(1); } }
+/* The month's days, stamped across the top: the empty half of the card now says something at a glance. */
+.story__days { list-style: none; padding: 0; margin: var(--s5) 0 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; max-width: 320px; }
+.story__days li { aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 800; border: 2px solid rgba(255, 255, 255, .28); color: rgba(255, 255, 255, .75); transform: rotate(-8deg); animation: story-stamp .36s cubic-bezier(.23, 1, .32, 1) backwards; }
+.story__days .is-on, .story__days .is-today { border-color: #7ef0ae; color: #fff; }
+.story__days .is-late, .story__days .is-open { border-color: #ffd27a; color: #fff; }
+.story__days .is-home, .story__days .is-client { border-color: #a9c4ff; color: #fff; }
+.story__days .is-leave, .story__days .is-holiday { border-style: dashed; }
+.story__days .is-missed, .story__days .is-unconfirmed { border-color: rgba(255, 255, 255, .18); transform: none; }
+@keyframes story-stamp { from { opacity: 0; transform: rotate(-20deg) scale(1.5); } }
 .story__body { margin-top: auto; }
 .month .story h2 { font: 700 .95rem var(--fb); }
 .story__v { font-family: var(--fd); font-weight: var(--dispW); font-size: clamp(3rem, 15vw, 4.4rem); line-height: 1; letter-spacing: -.04em; margin: var(--s2) 0; animation: story-in .6s var(--ease); }
@@ -46,7 +59,7 @@
 .story__acts button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .story__acts span { margin-left: auto; font-size: .84rem; font-weight: 700; }
 @keyframes story-in { from { opacity: 0; transform: translateY(14px); } }
-@media (prefers-reduced-motion: reduce) { .story__v { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .story__v, .story__days li { animation: none; } }
 /* Linen: paper and ink instead of colour. */
 :root[data-theme="light"] .story { color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
 :root[data-theme="light"] .story__bars i { background: var(--line); }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AttendanceSettings, Employee } from '@/types';
 import { businessDate, businessTime, hmToMinutes } from '@/domain/time';
@@ -14,11 +14,16 @@ import { notifyApprovers } from '@/services/notify';
 import { useNowMinute } from '@/data/useNowMinute';
 import { useToday } from '@/data/useToday';
 import { clearAtWork, showAtWork } from '@/data/push';
-import { Button, Card, ClockRing, LoadingState, useToast } from '@/ui/components';
+import { Button, Card, ClockRing, LoadingState, Sheet, useToast } from '@/ui/components';
 import { hmAp, todayView, type HoldAction } from './view';
 import { useClock } from './useClock';
 import { EarlySheet, PlaceSheet } from './sheets';
-import { addDays, fmtDay } from '@/domain/dates';
+import { heldDays, noteHeld, stampFor, TEACH_DAYS, type Stamp } from './stamp';
+import { addDays, fmtDay, fmtRange } from '@/domain/dates';
+import { isLive } from '@/domain/planner';
+import { onceToday } from '@/ui/motion';
+import { OfficeWeek } from '@/features/profile/OfficeWeek';
+import { TodayFirst, TodayLight } from './Extras';
 import './TodayPage.css';
 
 const PLAIN: Record<HoldAction, string> = { in: 'Clock in', out: 'Clock out', wfh: 'Confirm home day', early: 'Ask to leave early' };
@@ -59,11 +64,12 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const { history } = useHistory(me.uid);
 
   const nowMin = useNowMinute();
+  const [popRun] = useState(() => onceToday(`run:${me.uid}`, today));
 
   // Where they say they are, if it isn't what the schedule says. Belongs to one day only.
   const [pick, setPick] = useState<{ day: string; place: 'office' | 'home' } | null>(null);
   const place = pick?.day === today ? pick.place : scheduledLocation(today, settings) === 'home' ? 'home' : 'office';
-  const [sheet, setSheet] = useState<'early' | 'place' | null>(null);
+  const [sheet, setSheet] = useState<'early' | 'place' | 'plan' | null>(null);
   const [short, setShort] = useState(false);
 
   const leaveDays = useMemo(() => approvedLeaveDates(leaves, addDays(today, -366), today, settings), [leaves, settings, today]);
@@ -84,8 +90,26 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const atWork = rec?.clockIn && !rec.clockOut && !rec.declared ? rec.clockIn : '';
   useEffect(() => { void (atWork ? showAtWork(hmAp(hmToMinutes(atWork))) : clearAtWork()).catch(() => {}); }, [atWork]);
 
+  // The centre pulses until they have held it on three different days.
+  const [taught, setTaught] = useState(() => heldDays(me.uid).length >= TEACH_DAYS);
+  // The stamp lands only when the server's record arrives after a hold on this screen, never on load.
+  const asked = useRef<'in' | 'out' | null>(null);
+  const [stamp, setStamp] = useState<Stamp | null>(null);
+  const seen = useRef({ in: rec?.clockIn, out: rec?.clockOut });
+  useEffect(() => {
+    const was = seen.current; seen.current = { in: rec?.clockIn, out: rec?.clockOut };
+    if (asked.current === 'in' && rec?.clockIn && !was.in) setStamp(stampFor('in', rec.clockIn, { late: rules.lateThreshold }));
+    else if (asked.current === 'out' && rec?.clockOut && !was.out) setStamp(stampFor('out', rec.clockOut, { late: rules.lateThreshold, from: rec.clockIn ?? undefined }));
+    else return;
+    asked.current = null;
+    const t = setTimeout(() => setStamp(null), 2400);
+    return () => clearTimeout(t);
+  }, [rec?.clockIn, rec?.clockOut, rules.lateThreshold]);
+
   const act = (a: HoldAction) => {
     setShort(false);
+    if (!taught) setTaught(noteHeld(me.uid, today).length >= TEACH_DAYS);
+    if (a === 'in' || a === 'out') asked.current = a;
     if (a === 'in') void clock.clockIn();
     else if (a === 'out') void clock.clockOut();
     else if (a === 'wfh') void clock.confirmHome();
@@ -95,7 +119,9 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const sub = isHoliday(today, settings) ? 'public holiday' : kind === null ? 'rest day' : `${kind.toLowerCase()} day`;
   const canMove = !rec && queued.in === undefined && (view.kicker === 'Office day' || view.kicker === 'Home day');
   const greet = nowMin < 720 ? 'morning' : nowMin < 1020 ? 'afternoon' : 'evening';
-  const next = workingDates(addDays(today, 1), addDays(today, 7), settings).slice(0, 2);
+  // Only what differs from an ordinary office day: home days this week, your leave, and holidays.
+  const homeDays = workingDates(addDays(today, 1), addDays(today, 7), settings).filter((d) => dayKind(d, settings) === 'Home').slice(0, 2);
+  const myLeave = leaves.filter((l) => isLive(l) && l.endDate > today && l.startDate <= addDays(today, 21)).sort((a, b) => (a.startDate < b.startDate ? -1 : 1));
   const holidays = (settings.holidays ?? []).filter((h) => h.date > today && h.date <= addDays(today, 21) && isWorkingDay(h.date, { ...settings, holidays: [] })).sort((a, b) => (a.date < b.date ? -1 : 1));
   const missedDay = missed ? businessDate(new Date(missed.deviceTime)) : '';
 
@@ -117,6 +143,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
                 nowMin={nowMin} start={hmToMinutes(rules.workStart)} end={hmToMinutes(rules.workEnd)} late={hmToMinutes(rules.lateThreshold)}
                 fill={view.fill} kicker={view.kicker} value={view.value} hint={view.hint} busy={clock.busy}
                 onHold={action ? () => act(action) : undefined} onShort={() => setShort(true)}
+                teach={!taught} stamp={stamp}
               />
               {/* One message, always right under the ring, so it is never below the fold on a small phone. */}
               <div className={`today__msg is-${clock.error ? 'bad' : view.tone}`} role="status">
@@ -152,14 +179,16 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
         </section>
 
         <div className="today__side">
+          <TodayFirst me={me} today={today} />
+          <TodayLight me={me} staff={staff} today={today} />
           <Card as="section">
             <div className="today__ct"><h2>On-time run</h2><span>{run.graceLeft} grace {run.graceLeft === 1 ? 'day' : 'days'} left</span></div>
             <div className="today__run"><b>{run.run}</b><p>{run.run === 1 ? 'working day' : 'working days'} in a row. A late day uses a grace day, so your run carries on.</p></div>
             {run.days.length > 0 && (
-              <ul className="today__dots" aria-label="Your last working days">
-                {run.days.slice(-14).map((d) => {
+              <ul className={`today__dots${popRun ? ' is-pop' : ''}`} aria-label="Your last working days">
+                {run.days.slice(-14).map((d, n) => {
                   const label = `${fmtDay(d.date, SHORT_DAY)}, ${KIND[d.kind]}`;
-                  return <li key={d.date} className={`is-${d.kind}`} title={label}><span className="today__sr">{label}</span></li>;
+                  return <li key={d.date} className={`is-${d.kind}`} title={label} style={{ animationDelay: `${n * 45}ms` }}><span className="today__sr">{label}</span></li>;
                 })}
               </ul>
             )}
@@ -167,10 +196,17 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           <Card as="section">
             <div className="today__ct"><h2>Coming up</h2></div>
             <ul className="today__next">
-              {next.map((d) => <li key={d}><b>{fmtDay(d, SHORT_DAY)}</b><span>{dayKind(d, settings)}</span></li>)}
-              {holidays.map((h) => <li key={h.date}><b>{fmtDay(h.date, SHORT_DAY)}</b><span>{h.name}, day off</span></li>)}
+              {[
+                ...homeDays.map((d) => ({ at: d, k: d, b: fmtDay(d, SHORT_DAY), t: 'Home day' })),
+                ...myLeave.map((l) => ({ at: l.startDate, k: l.id, b: fmtRange(l.startDate, l.endDate), t: `Your ${l.type.toLowerCase()} leave${l.status === 'approved' ? '' : ', waiting'}` })),
+                ...holidays.map((h) => ({ at: h.date, k: h.date, b: fmtDay(h.date, SHORT_DAY), t: `${h.name}, day off` })),
+              ].sort((a, b) => (a.at < b.at ? -1 : 1)).map((x) => <li key={x.k}><b>{x.b}</b><span>{x.t}</span></li>)}
             </ul>
-            {holidays.length > 0 && <Link className="today__link" to="/leave">Plan leave around the holiday</Link>}
+            {!homeDays.length && !myLeave.length && !holidays.length && <p className="today__note">Office days as usual for the next three weeks.</p>}
+            <div className="today__acts">
+              <button type="button" className="today__link" onClick={() => setSheet('plan')}>Plan your office days</button>
+              {holidays.length > 0 && <Link className="today__link" to="/leave">Plan leave around the holiday</Link>}
+            </div>
           </Card>
         </div>
       </div>
@@ -184,6 +220,9 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           toast(`Sent to ${manager}.`);
         }}
       />
+      <Sheet open={sheet === 'plan'} onClose={() => setSheet(null)} title="Office days ahead">
+        <OfficeWeek me={me} bare />
+      </Sheet>
       <PlaceSheet
         open={sheet === 'place'} onClose={() => setSheet(null)} today={today} settings={settings} online={clock.online}
         onPlace={(p) => { setPick({ day: today, place: p }); setSheet(null); }}

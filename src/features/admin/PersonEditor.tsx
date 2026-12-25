@@ -7,6 +7,7 @@ import { reasonFor } from '@/services/api';
 import { saveLeaveEntitlements, saveProfile, setArchived, setRoles } from '@/services/db';
 import { useLeaveEntitlements, useLeaveTypes } from '@/services/hooks';
 import { Button, useToast } from '@/ui/components';
+import { Onboard } from './Onboard';
 import { full, ManagerOptions, useAct } from './shared';
 
 const ROLES: [Role, string, string][] = [
@@ -91,6 +92,7 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
           })}
         </fieldset>
       </div>
+      <Onboard p={p} />
       <div className="adm__save"><p>{diff.length ? <><b>{p.firstName}</b> {diff.join(', ')}.</> : <span className="adm__muted">No changes yet.</span>}</p><Button disabled={!diff.length || !named || !!busy} busy={saving} onClick={() => void save()}>Save changes</Button></div>
       {self ? null : !confirm ? <button type="button" className="adm__link" onClick={() => setConfirm(true)}>Archive {p.firstName}</button> : (
         <div className="adm__note" role="group" aria-label={`Archive ${full(p)}`}>

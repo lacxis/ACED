@@ -78,7 +78,7 @@ export function AttendanceEvidence({ uid, cycleName }: { uid: string; cycleName:
     <div className="apr-ev">
       <div><b>{t.due ? `${Math.round((onTime / t.due) * 100)}%` : '–'}</b><span>on time</span></div>
       <div><b>{t.late}</b><span>late days</span></div>
-      <div><b>{t.absent}</b><span>unexplained absences</span></div>
+      <div><b>{t.absent}</b><span>days with no record</span></div>
       <small>{onTime} of {t.due} days, {fmtDay(range.from, { day: 'numeric', month: 'short' })} to {fmtDay(range.to, { day: 'numeric', month: 'short' })}. For information only: it doesn’t change the score.</small>
     </div>
   );

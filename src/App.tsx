@@ -25,6 +25,8 @@ const ReportsPage = lazyRoute(() => import('@/features/reports/ReportsPage').the
 const NotificationsPage = lazyRoute(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const AppraisalsPage = lazyRoute(() => import('@/features/appraisal/AppraisalsPage').then((m) => ({ default: m.AppraisalsPage })));
 const GalleryPage = lazyRoute(() => import('@/features/gallery/GalleryPage'));
+const ProfilePage = lazyRoute(() => import('@/features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const BoardPage = lazyRoute(() => import('@/features/board/BoardPage').then((m) => ({ default: m.BoardPage })));
 const JoinPage = lazyRoute(() => import('@/features/auth/JoinPage').then((m) => ({ default: m.JoinPage })));
 const SHOW_GALLERY = galleryEnabled({ dev: import.meta.env.DEV, context: __BUILD_CONTEXT__ });
 
@@ -43,6 +45,8 @@ function Shell() {
   if (status === 'signed_out') return <LoginPage />;
   if (status === 'no_profile' || !user) return <NotSetUp email={fbUser?.email} onBack={() => void signOut()} />;
   if (user.archived) return <Closed onBack={() => void signOut()} />;
+  // The arrivals board fills a screen of its own, with no menus.
+  if (pathname === '/board') return <ErrorBoundary><Suspense fallback={<Starting />}><BoardPage /></Suspense></ErrorBoundary>;
   return (
     <AppShell>
       {pathname !== '/' && <ConnectionBanner />}
@@ -58,6 +62,7 @@ function Shell() {
         <Route path="/appraisals" element={<AppraisalsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<Navigate to="/directory?tab=settings" replace />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AttendanceRecord, AttendanceSettings, Employee, LeaveRequest } from '@/types';
 import { fmtDay, fmtRange } from '@/domain/dates';
 import { balanceIn } from '@/domain/planner';
@@ -24,17 +24,40 @@ export interface ApprovalsProps {
 }
 
 /** Runs a decision, keeps the item out of sight until the live list drops it, and puts it back if the server refuses. */
+/** How long an approval can be undone before it is sent. Tests set 0 to send at once. */
+export const UNDO = { ms: 5000 };
+
 export function useDecide(items: Approval[], nameOf: (uid: string) => string) {
   const { show: toast } = useToast();
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [declining, setDeclining] = useState<Approval | null>(null);
-  const go = async (a: Approval, approve: boolean, note = '') => {
+  // Approvals waiting out their Undo. Leaving the screen or the app sends them straight away, so none is lost.
+  const waiting = useRef(new Map<string, () => void>());
+  useEffect(() => {
+    const flush = () => { for (const send of [...waiting.current.values()]) send(); };
+    window.addEventListener('pagehide', flush);
+    return () => { window.removeEventListener('pagehide', flush); flush(); };
+  }, []);
+  const unsend = (key: string) => setSent((s) => { const n = new Set(s); n.delete(key); return n; });
+  /** `undo: false` sends at once: the command bar closes straight away, and Approve all is confirmed first. */
+  const go = async (a: Approval, approve: boolean, note = '', undo = true) => {
     setSent((s) => new Set(s).add(a.key));
+    if (approve && undo && UNDO.ms > 0) {
+      let settled = false;
+      const send = () => { if (settled) return; settled = true; clearTimeout(t); waiting.current.delete(a.key); void commit(a, approve, note); };
+      const t = setTimeout(send, UNDO.ms);
+      waiting.current.set(a.key, send);
+      toast(`Approving ${nameOf(a.uid)}’s request…`, 'info', { label: 'Undo', onClick: () => { if (settled) return; settled = true; clearTimeout(t); waiting.current.delete(a.key); unsend(a.key); } }, UNDO.ms);
+      return;
+    }
+    await commit(a, approve, note);
+  };
+  const commit = async (a: Approval, approve: boolean, note: string) => {
     try {
       await decide(a, approve, note);
       toast(approve ? (a.kind === 'leave' && !a.final ? `Approved. ${nameOf(a.uid)}’s leave is now with HR.` : `Approved for ${nameOf(a.uid)}.`) : `Declined. ${nameOf(a.uid)} will see why.`);
     } catch (e) {
-      setSent((s) => { const n = new Set(s); n.delete(a.key); return n; });
+      unsend(a.key);
       toast(reasonFor(e, 'That didn’t go through. Try again.'), 'error');
     }
   };

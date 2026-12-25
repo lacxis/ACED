@@ -65,6 +65,8 @@ export interface LeaveRequest {
   managerApprovedBy?: string; managerApprovedAt?: string;
   approvedBy?: string; approvedAt?: string;       // final (HR)
   rejectedBy?: string; rejectedAt?: string;
+  /** The colleague covering while they are away; they get the handover note (handovers/{cover}/{id}). */
+  cover?: string;
 }
 
 export interface Holiday { date: string; name: string }
@@ -189,3 +191,20 @@ export interface Appraisal {
   createdAt: string;
   submittedEmployeeAt?: string; submittedPmAt?: string; submittedManagerAt?: string; completedAt?: string;
 }
+
+// ---------- People: the review's additions (25 Dec 2026) ----------
+
+/** handovers/{coverUid}/{leaveId}: what the person covering needs to know. Written by the server. */
+export interface Handover { from: string; fromName: string; startDate: string; endDate: string; note: string; at: number }
+/** certs/{uid}/{id}: a certificate someone holds, e.g. SAP S/4HANA Plant Maintenance. */
+export interface Certificate { name: string; issuer?: string; expires?: string; addedAt: number }
+/** wins/{uid}/{id}: a one-line note of something that went well, for the quarter's appraisal. Private to them. */
+export interface Win { text: string; date: string; at: number }
+/** thanks/{toUid}/{id}: a thank-you from a colleague. `shown` = they chose to show it in their appraisal. */
+export interface Thanks { from: string; fromName: string; text: string; at: number; shown?: boolean }
+/** celebrate/{uid}: only for people who opted in. Birthday as MM-DD (no year); the day they joined ACED. */
+export interface Celebrate { birthday?: string; joined?: string }
+/** policies/{id}: a policy everyone is asked to read and accept (acks in policyAcks/{id}/{uid}). */
+export interface Policy { title: string; body: string; postedAt: number; postedBy: string }
+/** onboarding/{uid}: a new starter's first-week steps, ticked by HR. */
+export interface Onboarding { startedAt: number; done?: Record<string, number> }

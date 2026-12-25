@@ -7,8 +7,9 @@
 .plan__grid, .plan__side, .plan__main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .plan label { display: grid; gap: 4px; min-width: 0; font-size: .88rem; font-weight: 700; }
 .plan label small { font-weight: 500; font-size: .84rem; color: var(--ink2); }
-.plan input, .plan select { width: 100%; min-width: 0; min-height: 46px; padding: 0 var(--s3); border: 1px solid var(--ink2); border-radius: var(--r2); background: var(--bg); color: var(--ink); font: 500 1rem var(--fb); }
-.plan :is(input, select, button, .plan__link):focus-visible { outline: 3px solid var(--acc); outline-offset: 1px; }
+.plan input, .plan select, .plan textarea { width: 100%; min-width: 0; min-height: 46px; padding: 0 var(--s3); border: 1px solid var(--ink2); border-radius: var(--r2); background: var(--bg); color: var(--ink); font: 500 1rem var(--fb); }
+.plan textarea { padding: var(--s3); resize: vertical; }
+.plan :is(input, select, textarea, button, .plan__link):focus-visible { outline: 3px solid var(--acc); outline-offset: 1px; }
 .plan__bal { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); font-size: .92rem; color: var(--ink2); }
 .plan__bal b { font-family: var(--fd); font-weight: var(--dispW); font-size: 2.6rem; line-height: 1; letter-spacing: -.03em; color: var(--ink); }
 .plan__picks { list-style: none; padding: 0; margin-top: var(--s3); display: grid; gap: var(--s2); }
@@ -54,3 +55,10 @@
   .plan__grid > * { grid-column: 2; }
   .plan__grid > .plan__main { grid-column: 1; grid-row: 1 / span 2; }
 }
+
+/* Kind of leave as chips under the balance: most people only ever pick Annual. */
+.plan__kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s3); }
+.plan__kinds button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); font: 700 .86rem var(--fb); cursor: pointer; transition: background var(--t-fast) var(--ease), transform 160ms var(--ease); }
+.plan__kinds button:active { transform: scale(.97); }
+.plan__kinds button[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.plan__kinds button:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }

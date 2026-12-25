@@ -5,3 +5,6 @@
 .ui-swipe__meta { margin: var(--s1) 0 0; color: var(--ink2); font-size: var(--fs-2); }
 .ui-swipe__actions { display: flex; gap: var(--s2); padding: 0 var(--s4) var(--s4); }
 .ui-swipe__actions > * { flex: 1; }
+
+.ui-swipe { transition: transform 260ms cubic-bezier(.23, 1, .32, 1), opacity 260ms ease, background 160ms ease; }
+.ui-swipe--gone { transform: translateX(110%) rotate(4deg); opacity: 0; background: color-mix(in srgb, var(--good) 35%, var(--panel)); pointer-events: none; }

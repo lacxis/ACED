@@ -414,3 +414,65 @@ describe('phase 5 appraisal nodes', () => {
     await assertFails(get(ref(as('hrOnly'), 'jobs/appraisal-remind')));
   });
 });
+
+describe('review additions (certificates, wins, thanks, plans, policies, new starters)', () => {
+  const seedMore = () => env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.database();
+    await update(ref(db), {
+      'certs/staff/c1': { name: 'SAP PM', addedAt: 1 },
+      'wins/staff/w1': { text: 'went live', date: '2026-12-01', at: 1 },
+      'thanks/staff/t1': { from: 'mate', fromName: 'M', text: 'ty', at: 1 },
+      'thanksShown/staff/t1': { from: 'mate', fromName: 'M', text: 'ty', at: 1 },
+      'handovers/mate/l1': { from: 'staff', fromName: 'S', startDate: '2026-12-01', endDate: '2026-12-02', note: 'x', at: 1 },
+      'officePlan/2026-12-07/staff': { '2026-12-07': true },
+      'celebrate/staff': { birthday: '05-17' },
+      'policies/p1': { title: 't', body: 'b', postedAt: 1, postedBy: 'H' },
+      'policyAcks/p1/staff': 1,
+      'onboarding/staff': { startedAt: 1 },
+    });
+  });
+  it('certificates: the person, their line manager, HR, admin and executives', async () => {
+    await seedMore();
+    for (const who of ['staff', 'mgr', 'hrOnly', 'cover', 'adminOnly', 'exec']) await assertSucceeds(get(ref(as(who), 'certs/staff')));
+    for (const who of ['mate', 'outsider', 'expired']) await assertFails(get(ref(as(who), 'certs/staff')));
+  });
+  it('wins, thanks and handovers are private to their owner', async () => {
+    await seedMore();
+    await assertSucceeds(get(ref(as('staff'), 'wins/staff')));
+    await assertSucceeds(get(ref(as('staff'), 'thanks/staff')));
+    await assertSucceeds(get(ref(as('mate'), 'handovers/mate')));
+    for (const who of ['mgr', 'hrOnly', 'adminOnly', 'exec', 'mate']) {
+      await assertFails(get(ref(as(who), 'wins/staff')));
+      await assertFails(get(ref(as(who), 'thanks/staff')));
+    }
+    await assertFails(get(ref(as('staff'), 'handovers/mate')));
+  });
+  it('shown thanks: the person, their line manager, HR and executives', async () => {
+    await seedMore();
+    for (const who of ['staff', 'mgr', 'hrOnly', 'exec']) await assertSucceeds(get(ref(as(who), 'thanksShown/staff')));
+    for (const who of ['mate', 'adminOnly']) await assertFails(get(ref(as(who), 'thanksShown/staff')));
+  });
+  it('office plans, celebrations and policies: any active member; acks: own or HR/admin', async () => {
+    await seedMore();
+    for (const p of ['officePlan', 'celebrate', 'policies']) {
+      await assertSucceeds(get(ref(as('mate'), p)));
+      await assertFails(get(ref(as('noprofile'), p)));
+    }
+    await assertSucceeds(get(ref(as('staff'), 'policyAcks/p1/staff')));
+    await assertFails(get(ref(as('mate'), 'policyAcks/p1/staff')));
+    await assertFails(get(ref(as('mate'), 'policyAcks')));
+    await assertSucceeds(get(ref(as('hrOnly'), 'policyAcks')));
+  });
+  it('a new starter\'s checklist: them, their line manager, HR and admin', async () => {
+    await seedMore();
+    for (const who of ['staff', 'mgr', 'hrOnly', 'adminOnly']) await assertSucceeds(get(ref(as(who), 'onboarding/staff')));
+    await assertFails(get(ref(as('mate'), 'onboarding/staff')));
+  });
+  it('no browser writes any of them', async () => {
+    for (const [who, path] of [['staff', 'certs/staff/c2'], ['staff', 'wins/staff/w2'], ['mate', 'thanks/staff/t2'], ['staff', 'thanksShown/staff/t2'],
+      ['staff', 'officePlan/2026-12-07/staff'], ['staff', 'celebrate/staff'], ['hrOnly', 'policies/p2'], ['staff', 'policyAcks/p1/staff'],
+      ['hrOnly', 'onboarding/staff'], ['staff', 'handovers/mate/l2']] as const) {
+      await assertFails(set(ref(as(who), path), { x: 1 }));
+    }
+  });
+});

@@ -16,7 +16,13 @@ import { Card, LoadingState, Tabs } from '@/ui/components';
 import { Approvals, Decided } from './Approvals';
 import { NudgeButton, useNudge } from './Nudge';
 import { useApprovals } from './useApprovals';
+import { Flip } from '@/ui/components/Flip';
+import { useOfficePlan } from '@/services/people';
+import { mondayOf } from '@/features/profile/OfficeWeek';
 import './TeamPage.css';
+
+/** Right now, the people to look at first: not in, then late, then in, away, done and off. */
+const RIGHT_NOW: Presence[] = ['missing', 'unconfirmed', 'due', 'late', 'in', 'client', 'home', 'done', 'leave', 'off'];
 
 const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
@@ -93,11 +99,13 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
           <div className="team__grid">
             <Card as="section">
               <h2>Right now</h2>
+              {rows.every((r) => r.st === 'off') ? <p className="team__muted">Everyone is off today.</p> : (
               <ul className="team__mates">
-                {rows.map(({ p, rec, st }) => (
-                  <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small>{PRESENCE_LABEL[st]}{rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}</small></li>
+                {[...rows].sort((x, y) => RIGHT_NOW.indexOf(x.st) - RIGHT_NOW.indexOf(y.st)).map(({ p, rec, st }) => (
+                  <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small><Flip text={st === 'client' && rec?.clientRef?.clientId ? `At ${rec.clientRef.clientId}` : `${PRESENCE_LABEL[st]}${rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}`} /></small></li>
                 ))}
               </ul>
+              )}
             </Card>
             <div className="team__side">
               {missing.length > 0 && (
@@ -106,6 +114,7 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
                   <ul className="team__list">{missing.map(({ p }) => <li key={p.uid}><div><b>{p.firstName} {p.lastName}</b><small>Office day, nothing recorded</small></div><NudgeButton uid={p.uid} name={p.firstName} nudge={nudge} /></li>)}</ul>
                 </Card>
               )}
+              <OfficeAhead people={people} today={today} />
               <Cover uids={uids} leaves={leaves} today={today} />
               <Away people={people} leaves={leaves} today={today} />
             </div>
@@ -113,6 +122,24 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
         </div>
       )}
     </div>
+  );
+}
+
+/** Office days ahead: who said they'll be in, day by day, for the rest of this week and next. */
+function OfficeAhead({ people, today }: { people: Employee[]; today: string }) {
+  const mon = mondayOf(today);
+  const a = useOfficePlan(mon); const b = useOfficePlan(addDays(mon, 7));
+  const days = [0, 1, 2, 3, 4, 7, 8, 9, 10, 11].map((n) => addDays(mon, n)).filter((d) => d > today);
+  const names = (d: string) => people.filter((p) => (d < addDays(mon, 7) ? a : b)?.[p.uid]?.[d]).map((p) => p.firstName);
+  const rows = days.map((d) => ({ d, who: names(d) })).filter((r) => r.who.length);
+  if (a === undefined || b === undefined || rows.length === 0) return null;
+  return (
+    <Card as="section">
+      <h2>Office days ahead</h2>
+      <ul className="team__list">
+        {rows.map(({ d, who }) => <li key={d}><div><b>{fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}</b><small>{and(who)}</small></div><span className="team__n">{who.length}</span></li>)}
+      </ul>
+    </Card>
   );
 }
 

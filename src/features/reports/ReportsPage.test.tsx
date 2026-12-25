@@ -49,7 +49,7 @@ describe('Month', () => {
   it('adds up finished days; a missing clock-out still counts as worked', async () => {
     show();
     expect(screen.getByText(/6 working days so far, to Tue 8 Dec, 5 people/)).toBeTruthy();
-    expect(stat(/^late arrivals/)).toBe('1'); expect(stat(/^unexplained absences/)).toBe('1'); expect(stat(/^leave days/)).toBe('1'); expect(stat(/^on time/)).toBe('90%');
+    expect(stat(/^late arrivals/)).toBe('1'); expect(stat(/^days with no record/)).toBe('1'); expect(stat(/^leave days/)).toBe('1'); expect(stat(/^on time/)).toBe('90%');
     await userEvent.click(row('Ade'));
     expect(screen.getByText('5 of 6 days worked. Reports to Bola X.')).toBeTruthy();
     expect(screen.getByText('Late, in at 09:10')).toBeTruthy(); expect(screen.getByText('Time fix waiting for HR')).toBeTruthy(); expect(screen.getByText('Annual leave waiting for approval')).toBeTruthy();

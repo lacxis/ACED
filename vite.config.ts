@@ -45,6 +45,12 @@ export default defineConfig(({ mode }) => {
             { src: 'maskable-icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
             { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
+          // Press and hold the installed icon (Android): straight to the most-used screens.
+          shortcuts: [
+            { name: 'Clock in', short_name: 'Clock in', url: '/?from=shortcut', icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }] },
+            { name: 'Plan leave', short_name: 'Leave', url: '/leave?from=shortcut', icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }] },
+            { name: 'My month', short_name: 'My month', url: '/month?from=shortcut', icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }] },
+          ],
         },
         // Shell only: index.html, the entry and its static vendor chunks, entry CSS, the logo, icons. Everything else
         // under /assets (lazy screens, fonts) is cached at runtime by src/sw.ts once it is used.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { AttendanceRecord, Employee, LeaveRequest, RoleSet } from '@/types';
@@ -16,6 +16,8 @@ const rec = (p: Partial<AttendanceRecord>) => ({ clockIn: '08:00', clockOut: nul
 const TODAY = { bola: rec({}), ade: rec({ clockIn: '09:05' }), ife: rec({ clockIn: null, declared: true, workLocation: 'home', createdAt: '2026-12-21T07:10:00Z' }) };
 
 vi.mock('@/firebase/config', () => ({ auth: {}, db: {} }));
+// The once-a-day count-up would show numbers on their way up; these tests read the final figures.
+vi.mock('@/ui/motion', async (orig) => ({ ...(await orig<typeof import('@/ui/motion')>()), onceToday: () => false }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: STAFF.find((s) => s.uid === h.me) }) }));
 vi.mock('@/data/useToday', () => ({ useToday: () => '2026-12-21' }));
 vi.mock('@/data/useNowMinute', () => ({ useNowMinute: () => 570 }));
@@ -29,6 +31,7 @@ vi.mock('@/services/hooks', () => ({
 vi.mock('@/services/db', () => ({ decideLeave: vi.fn(async () => {}), decideEarlyOut: vi.fn(async () => {}), decideCorrection: vi.fn(async () => {}), dismissWatch: vi.fn(async () => ({})) }));
 
 import { OverviewPage } from './OverviewPage';
+import { UNDO } from '@/features/team/Approvals';
 import { decideLeave, dismissWatch } from '@/services/db';
 
 const leave = (p: Partial<LeaveRequest>): LeaveRequest => ({ id: 'l1', uid: 'tobi', type: 'Annual', startDate: '2026-12-29', endDate: '2026-12-30', days: 2, status: 'manager_approved', managerApprovedBy: 'Bola X', createdAt: '2026-12-18', ...p });
@@ -37,6 +40,7 @@ const show = () => render(<MemoryRouter><OverviewPage /></MemoryRouter>);
 beforeEach(() => {
   Object.assign(h, { dismissed: {}, me: 'grace', leaves: [], appraisals: [], range: { data: {}, loading: false, failed: false } });
   vi.clearAllMocks();
+  UNDO.ms = 0;
 });
 afterEach(cleanup);
 
@@ -64,7 +68,7 @@ describe('Overview', () => {
     expect(row.getByText(/Bola X said yes/)).toBeTruthy();
     expect(card.queryByText('Ade X')).toBeNull(); // still with the line manager
     await userEvent.click(row.getByRole('button', { name: 'Approve Tobi' }));
-    expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, '');
+    await waitFor(() => expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, ''));
     expect(screen.getByText(/Nothing waiting/)).toBeTruthy();
   });
 

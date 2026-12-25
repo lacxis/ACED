@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { MonthFacts } from '@/domain/month';
+import type { MonthDay, MonthFacts } from '@/domain/month';
+import { useReducedMotion } from '@/ui/components/hooks';
 import type { OnTimeRun } from '@/domain/run';
 import type { SmartPick } from '@/domain/planner';
 import { fmtDay, fmtRange } from '@/domain/dates';
@@ -18,10 +19,17 @@ function lateText(f: MonthFacts, run: OnTimeRun, isNow: boolean): string {
   return `${which}${covered}${covered ? (isNow && run.run ? `, so your run of ${run.run} carried on.` : '.') : ''}`;
 }
 
-/** The month in four cards. Tap anywhere to go on; the buttons do the same for keyboards and screen readers. */
-export function Story({ month, isNow, facts: f, run, left, tip }: { month: string; isNow: boolean; facts: MonthFacts; run: OnTimeRun; left: number; tip?: SmartPick }) {
+export const STORY_MS = 7000;
+
+/** The month in four cards, with the month's days stamped across the top. Tap the right of the card to go on,
+ *  the left to go back; the buttons do the same for keyboards and screen readers. It plays through once by
+ *  itself until anything is touched, and never with reduced motion. */
+export function Story({ month, isNow, facts: f, run, left, tip, days = [] }: { month: string; isNow: boolean; facts: MonthFacts; run: OnTimeRun; left: number; tip?: SmartPick; days?: MonthDay[] }) {
   const nav = useNavigate();
+  const reduced = useReducedMotion();
   const [i, setI] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const playing = auto && !reduced;
   const name = fmtDay(`${month}-15`, { month: 'long' });
   const places = list([f.office && `${f.office} at the office`, f.home && `${f.home} at home`, f.client && `${f.client} with a client`].filter(Boolean) as string[]);
   const cards = [
@@ -31,10 +39,26 @@ export function Story({ month, isNow, facts: f, run, left, tip }: { month: strin
     { k: 'Before the year ends', v: `${left} ${left === 1 ? 'day' : 'days'}`, d: `of leave left.${tip ? ` Take ${fmtRange(tip.start, tip.end)} and you’re off ${tip.total} days in a row.` : ''}` },
   ];
   const c = cards[i];
-  const go = (n: number) => setI((n + cards.length) % cards.length);
+  const go = (n: number) => { setAuto(false); setI((n + cards.length) % cards.length); };
+  useEffect(() => {
+    if (!playing) return;
+    if (i >= cards.length - 1) { setAuto(false); return; }
+    const t = setTimeout(() => setI((n) => n + 1), STORY_MS);
+    return () => clearTimeout(t);
+  }, [playing, i, cards.length]);
+  const stamps = [...days].sort((a, b) => (a.date < b.date ? -1 : 1));
   return (
-    <section className={`story is-${i}`} aria-label={`${name} in four cards`} onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) go(i + 1); }}>
-      <div className="story__bars" aria-hidden="true">{cards.map((x, n) => <i key={x.k} className={n <= i ? 'on' : ''} />)}</div>
+    <section className={`story is-${i}`} aria-label={`${name} in four cards`} onClick={(e) => {
+      if ((e.target as HTMLElement).closest('button')) return;
+      const box = e.currentTarget.getBoundingClientRect();
+      go(e.clientX - box.left < box.width * 0.35 ? i - 1 : i + 1);
+    }}>
+      <div className="story__bars" aria-hidden="true">{cards.map((x, n) => <i key={x.k} className={n < i ? 'on' : n === i ? (playing ? 'is-now is-playing' : 'on') : ''} style={n === i && playing ? { animationDuration: `${STORY_MS}ms` } : undefined}><b /></i>)}</div>
+      {stamps.length > 0 && (
+        <ol className="story__days" aria-hidden="true">
+          {stamps.map((d, n) => <li key={d.date} className={`is-${d.kind}`} style={{ animationDelay: `${n * 28}ms` }}>{Number(d.date.slice(8))}</li>)}
+        </ol>
+      )}
       <div className="story__body" aria-live="polite">
         <h2>{c.k}</h2>
         <p key={i} className="story__v">{c.v}</p>

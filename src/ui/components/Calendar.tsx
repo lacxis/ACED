@@ -67,8 +67,9 @@ export function Calendar({ month, marks = {}, onSelect, notes = {}, selected, sp
 
   const [y, m] = month.split('-').map(Number);
   const rows = Array.from({ length: 6 }, (_, r) => cells.slice(r * 7, r * 7 + 7)).filter((row) => !onlyMonth || row.some((c) => c.inMonth));
+  const painted = [...new Set([...(selected ?? []), ...(span ?? [])])].sort();
   return (
-    <div className="ui-cal">
+    <div className="ui-cal">{/* painted: chosen days in date order, so they fill left to right */}
       <div className="ui-cal__title" id={titleId}>{MONTHS[m - 1]} {y}</div>
       <div role="grid" aria-labelledby={titleId} className="ui-cal__grid">
         <div role="row" className="ui-cal__row">
@@ -80,6 +81,7 @@ export function Calendar({ month, marks = {}, onSelect, notes = {}, selected, sp
               const mark = marks[c.date];
               if (onlyMonth && !c.inMonth) return <div role="gridcell" key={c.date} className="ui-cal__cell" />;
               const on = selected?.has(c.date);
+              const order = on || span?.has(c.date) ? painted.indexOf(c.date) : -1;
               const off = canSelect ? !canSelect(c.date) : false;
               return (
                 <div role="gridcell" key={c.date} className="ui-cal__cell">
@@ -87,6 +89,7 @@ export function Calendar({ month, marks = {}, onSelect, notes = {}, selected, sp
                     type="button" aria-label={fullLabel(c.date, notes[c.date] ?? mark)}
                     aria-current={c.date === today ? 'date' : undefined}
                     aria-pressed={selected ? !!on : undefined} aria-disabled={off || undefined} ref={(el) => { refs.current[c.date] = el; }} tabIndex={c.date === current ? 0 : -1}
+                    style={order >= 0 ? { animationDelay: `${Math.min(order, 20) * 40}ms` } : undefined}
                     className={`ui-cal__day${c.inMonth ? '' : ' ui-cal__day--out'}${mark ? ` ui-cal__day--${mark}` : ''}${off ? ' is-off' : ''}${today && c.date < today ? ' is-past' : ''}${c.date === today ? ' is-today' : ''}${on ? ' is-on' : span?.has(c.date) ? ' is-span' : ''}`}
                     onKeyDown={(e) => onKey(e, c.date)} onFocus={() => setFocused(c.date)} onClick={() => { if (!off) onSelect?.(c.date); }}
                   >
