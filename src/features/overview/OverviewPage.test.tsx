@@ -16,6 +16,8 @@ const rec = (p: Partial<AttendanceRecord>) => ({ clockIn: '08:00', clockOut: nul
 const TODAY = { bola: rec({}), ade: rec({ clockIn: '09:05' }), ife: rec({ clockIn: null, declared: true, workLocation: 'home', createdAt: '2026-12-21T07:10:00Z' }) };
 
 vi.mock('@/firebase/config', () => ({ auth: {}, db: {} }));
+// The once-a-day count-up would show numbers on their way up; these tests read the final figures.
+vi.mock('@/ui/motion', async (orig) => ({ ...(await orig<typeof import('@/ui/motion')>()), onceToday: () => false }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: STAFF.find((s) => s.uid === h.me) }) }));
 vi.mock('@/data/useToday', () => ({ useToday: () => '2026-12-21' }));
 vi.mock('@/data/useNowMinute', () => ({ useNowMinute: () => 570 }));
