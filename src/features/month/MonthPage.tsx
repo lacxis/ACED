@@ -23,7 +23,7 @@ import './MonthPage.css';
 const CHIP: Record<DayKind, { status: ChipStatus; label: string }> = {
   on: { status: 'in', label: 'On time' }, late: { status: 'late', label: 'Late' }, open: { status: 'late', label: 'No clock-out' },
   home: { status: 'home', label: 'Home' }, client: { status: 'client', label: 'Client' }, leave: { status: 'leave', label: 'On leave' },
-  holiday: { status: 'leave', label: 'Holiday' }, missed: { status: 'out', label: 'Nothing recorded' }, unconfirmed: { status: 'out', label: 'Not confirmed' },
+  holiday: { status: 'leave', label: 'Holiday' }, missed: { status: 'out', label: 'No record' }, unconfirmed: { status: 'out', label: 'Not confirmed' },
   today: { status: 'in', label: 'Today' },
 };
 const at = (hm?: string | null) => (hm ? hmAp(hmToMinutes(hm)) : '');

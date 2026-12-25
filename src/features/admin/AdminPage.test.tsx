@@ -49,9 +49,13 @@ describe('People', () => {
     show();
     expect(row('Bola').textContent).toContain('Manages 2');
     expect(row('Tobi').textContent).toContain('HR cover to');
-    expect(row('Uche').textContent).toContain('No line manager');
+    // One banner instead of a warning on every row; the row says it only in the No manager list.
+    expect(row('Uche').textContent).not.toContain('No line manager');
+    expect(screen.getByText(/1 person has no line manager/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Zara/ })).toBeNull();
-    await click('No manager 1');
+    await click('Assign');
+    expect(row('Uche').textContent).toContain('No line manager yet');
+    expect(screen.queryByText(/1 person has no line manager/)).toBeNull();
     expect(screen.queryByRole('button', { name: /^Ade X/ })).toBeNull();
     await click('Archived 1'); await userEvent.click(row('Zara')); await click('Restore');
     expect(db.setArchived).toHaveBeenCalledWith('zara', false);

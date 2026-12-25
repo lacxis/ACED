@@ -9,7 +9,8 @@ import { addDays, fmtDay } from '@/domain/dates';
 import { clocksIn, isHR, isReadOnly, seesCompanyWide, seesPrivate } from '@/domain/permissions';
 import { isLive } from '@/domain/planner';
 import { attendancePct, groupTally, mondayOf, type PersonRecords, type Tally } from '@/domain/register';
-import { isWorkingDay, rulesOn } from '@/domain/schedule';
+import { holidayName, isWorkingDay, rulesOn } from '@/domain/schedule';
+import { workingDates } from '@/domain/reports';
 import { presence, WORKING, type Presence } from '@/domain/team';
 import { businessDate, hmToMinutes, nowParts } from '@/domain/time';
 import { watchlist, type FlagKind } from '@/domain/watchlist';
@@ -27,7 +28,7 @@ const WEEKS = 7;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const FLOOR: Partial<Record<Presence, FloorKind>> = { in: 'in', done: 'in', late: 'late', home: 'away', client: 'away', due: 'out', missing: 'out', unconfirmed: 'out', leave: 'leave' };
 const OUT: Presence[] = ['due', 'missing', 'unconfirmed'];
-const DIAL_KEY: [ArrivalKind | 'out', string][] = [['in', 'In'], ['late', 'Late'], ['home', 'Home'], ['client', 'Client'], ['out', 'Not in']];
+const DIAL_KEY: [ArrivalKind | 'out', string][] = [['in', 'In'], ['late', 'Late'], ['home', 'Home'], ['client', 'Client'], ['out', 'Not in yet']];
 const ORDER: FloorKind[] = ['in', 'late', 'away', 'out', 'leave'];
 
 export function OverviewPage() {
@@ -82,12 +83,19 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
       </header>
       {loading ? <LoadingState label="Loading today…" /> : (
         <>
-          {isHR(me.roles) ? (
+          {/* Anything that needs them comes first. */}
+          {isHR(me.roles) && waiting > 0 && <div className="over__first"><SignOff me={me} staff={staff} /></div>}
+          {!open && !inn ? (
+            <>
+              <Closed today={today} people={people} leaves={leaves} settings={settings} />
+              {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} />}
+              {failed && <PastFailed />}
+            </>
+          ) : isHR(me.roles) ? (
             <>
               <div className="over__tiles">
                 <Card><Stat label="In today" value={`${inn}/${people.length}`} /></Card><Card><Stat label="Late" value={late} /></Card>
                 <Card><Stat label="Not in" value={out} /></Card><Card><Stat label="Home or client" value={remote} /></Card>
-                <Card><Stat label="Waiting for you" value={waiting} /></Card>
               </div>
               <div className="over__two over__first">
                 <Card as="section">
@@ -97,7 +105,7 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
                   <ul className="ui-dial__key">{DIAL_KEY.map(([k, t]) => <li key={k}><svg viewBox="0 0 16 16" aria-hidden="true"><circle className={`ui-dial__d is-${k}`} cx="8" cy="8" r="5.5" /></svg>{t}</li>)}</ul>
                   <Link className="over__link" to="/attendance?who=all">See everyone</Link>
                 </Card>
-                <SignOff me={me} staff={staff} />
+                {waiting === 0 && <SignOff me={me} staff={staff} />}
               </div>
               {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} />}
               {failed && <PastFailed />}
@@ -129,6 +137,20 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
   );
 }
 
+/** A day the office is shut: one line instead of a page of zeros, then who is away when it opens. */
+function Closed({ today, people, leaves, settings }: { today: string; people: Employee[]; leaves: LeaveRequest[]; settings: AttendanceSettings }) {
+  const name = holidayName(today, settings);
+  const back = workingDates(addDays(today, 1), addDays(today, 21), settings)[0];
+  const away = back ? people.filter((p) => leaves.some((l) => l.uid === p.uid && isLive(l) && l.startDate <= back && l.endDate >= back)) : [];
+  return (
+    <div className="over__closed"><Card as="section">
+      <h2>{name ? `Closed for ${name}` : 'Closed today'}</h2>
+      {back && <p>Back {fmtDay(back, { weekday: 'long', day: 'numeric', month: 'short' })}, {people.length - away.length} of {people.length} expected.</p>}
+      {away.length > 0 && <p className="over__muted">Away that day: {away.map((p) => p.firstName).join(', ')}.</p>}
+    </Card></div>
+  );
+}
+
 /** Clock-in time, or for a home or client day the moment it was declared. */
 function arrivedAt(rec?: AttendanceRecord | null): number | null {
   if (rec?.clockIn) return hmToMinutes(rec.clockIn);
@@ -146,18 +168,19 @@ function LastWeek({ now, before }: { now: Tally; before: Tally }) {
     <dl className="over__nums">
       <div><dd>{a === null ? '–' : `${a}%`}</dd><dt>attendance <small>last week{a !== null && b !== null ? `, ${a === b ? 'no change' : `${Math.abs(a - b)} points ${a > b ? 'up' : 'down'}`}` : ''}</small></dt></div>
       <div><dd>{now.late}</dd><dt>late arrivals <small>last week, {change(now.late, before.late)}</small></dt></div>
-      <div><dd>{now.absent}</dd><dt>unexplained absences <small>last week, {change(now.absent, before.absent)}</small></dt></div>
+      <div><dd>{now.absent}</dd><dt>days with no record <small>last week, {change(now.absent, before.absent)}</small></dt></div>
     </dl>
   );
 }
 
 function LateBars({ weeks }: { weeks: { mon: string; t: Tally }[] }) {
   const max = Math.max(1, ...weeks.map((w) => w.t.late));
+  const none = weeks.every((w) => w.t.late === 0);
   return (
     <Card as="section">
-      <h2>Late arrivals each week</h2>
+      <h2>{none ? `No late arrivals in ${weeks.length} weeks` : 'Late arrivals each week'}</h2>
       <p className="over__muted">Whole company, by week starting</p>
-      <ol className="over__bars">{weeks.map((w, i) => <li key={w.mon} className={i === weeks.length - 1 ? 'is-now' : ''}><b>{w.t.late}</b><i style={{ height: `${(w.t.late / max) * 90}px` }} /><span>{fmtDay(w.mon, { day: 'numeric', month: 'short' })}</span></li>)}</ol>
+      <ol className="over__bars">{weeks.map((w, i) => <li key={w.mon} className={i === weeks.length - 1 ? 'is-now' : ''}><b>{w.t.late}</b><i style={{ height: `${Math.max(2, (w.t.late / max) * 90)}px` }} /><span>{fmtDay(w.mon, { day: 'numeric', month: 'short' })}</span></li>)}</ol>
     </Card>
   );
 }
@@ -224,7 +247,7 @@ function SignOff({ me, staff }: { me: Employee; staff: Employee[] }) {
 }
 
 const ACTION: Record<FlagKind, string> = { out: '', offline: 'Mark checked', device: 'Looked at', late: 'Dismiss', long: 'Dismiss' };
-const TAG: Record<FlagKind, string> = { out: 'Not in', offline: 'No signal', device: 'One phone', late: 'Often late', long: 'Long days' };
+const TAG: Record<FlagKind, string> = { out: 'Not in yet', offline: 'No signal', device: 'One phone', late: 'Often late', long: 'Long days' };
 const SHOW = 6;
 
 /** Set rules from the design, each with its reason and one action. Dismissing is logged and lasts until the facts change. */

@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { Logo } from '@/components/ui';
-import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon, IconInbox } from '@/lib/icons';
+import { IconGrid, IconClock, IconLeaf, IconUsers, IconBell, IconCog, IconChart, IconAward, IconSun, IconMoon, IconInbox, IconMore } from '@/lib/icons';
 import { clocksIn, managesPeople, seesCompanyWide, roleLabel, canConfigure, isHR } from '@/domain/permissions';
 import { useStaff } from '@/services/hooks';
 import { useApprovals } from '@/features/team/useApprovals';
@@ -86,7 +86,7 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
         {tabs.map((it) => (
           <NavLink key={it.to} to={it.to} end={it.to === '/'}><it.icon size={22} /><span>{it.label}</span>{count(it.to)}</NavLink>
         ))}
-        <button type="button" className={inRest ? 'active' : ''} aria-haspopup="dialog" onClick={() => setMore(true)}><IconGrid size={22} /><span>More</span></button>
+        <button type="button" className={inRest ? 'active' : ''} aria-haspopup="dialog" onClick={() => setMore(true)}><IconMore size={22} /><span>More</span></button>
       </nav>
 
       {cmd && <Commands me={user} staff={staff} onClose={() => setCmd(false)} />}

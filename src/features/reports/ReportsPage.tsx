@@ -110,7 +110,7 @@ function ExportButton({ label, input, disabled }: { label: string; input: Parame
 // ---------- month ----------
 /** Shapes: a full bar is a day worked, a low bar late, an outline absent, a thin line leave, a half bar no clock-out. */
 const SHAPE: Record<DayCell['code'], string> = { P: 'P', H: 'P', C: 'P', L: 'L', M: 'M', A: 'A', V: 'V', S: 'V', N: 'F', '-': 'F' };
-const KEY: [string, string][] = [['P', 'On time'], ['L', 'Late'], ['V', 'On leave'], ['A', 'Absent'], ['M', 'No clock-out']];
+const KEY: [string, string][] = [['P', 'On time'], ['L', 'Late'], ['V', 'On leave'], ['A', 'No record'], ['M', 'No clock-out']];
 type Sort = 'name' | 'late' | 'absent';
 
 function MonthView({ people, data, leaves, settings, today, tabs, teams, team, months, title, me, month, before, days, all, goDay, staff }: Shared & {
@@ -144,7 +144,7 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
       <dl className="rep__nums">
         <div><dd>{pct === null ? '–' : `${pct}%`}</dd><dt>on time<small>{was === null ? 'of days worked' : `${monthName(before, false)}: ${was}%`}</small></dt></div>
         <div><dd>{sum((r) => r.t.late)}</dd><dt>late arrivals<small>{lines.length === 1 ? `after ${lines[0]}` : 'the late time changed this month'}</small></dt></div>
-        <div><dd>{sum((r) => r.t.absent)}</dd><dt>unexplained absences<small>no leave, no clock-in</small></dt></div>
+        <div><dd>{sum((r) => r.t.absent)}</dd><dt>days with no record<small>no leave, no clock-in</small></dt></div>
         <div><dd>{annual + sick}</dd><dt>leave days<small>{sick} sick, {annual} other</small></dt></div>
       </dl>
       <div className="rep__ctl">
@@ -158,7 +158,7 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
           <p className="rep__read">{read || <small>Choose a person for details<span className="rep__wide">, or a date for that day’s register</span>.</small>}</p>
           <div className="rep__g rep__dh"><span /><div className="rep__days" style={grid}>
             {days.map((d, i) => <button key={d} type="button" className={monday(d, i)} disabled={d > today} aria-label={`Open ${fmtDay(d)}`} onClick={() => goDay(d)}>{fmtDay(d, { weekday: 'narrow' })}<br />{Number(d.slice(8))}</button>)}
-          </div><small>Late</small><small>Absent</small></div>
+          </div><small>Late</small><small>No record</small></div>
           <ul className="rep__rows" onPointerLeave={() => setRead('')}>
             {sorted.map(([p, r]) => (
               <li key={p.uid}>
@@ -233,7 +233,7 @@ function DayView({ people, data, leaves, settings, today, tabs, teams, team, mon
         </div>{tabs}
       </header>
       <div className="rep__ctl">
-        <div className="rep__seg" role="group" aria-label="Show">{([['all', 'Everyone'], ['late', 'Late'], ['out', 'Not in']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
+        <div className="rep__seg" role="group" aria-label="Show">{([['all', 'Everyone'], ['late', 'Late'], ['out', 'Not in yet']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
         <span className="rep__sp" />{months}{teams}<ExportButton label="Export this day" input={{ kind: 'day', date: day, team }} disabled={!people.length} />
       </div>
       {live && loading ? <LoadingState label="Loading today…" /> : (

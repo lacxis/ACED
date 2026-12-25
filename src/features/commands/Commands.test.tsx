@@ -70,7 +70,7 @@ describe('Command bar', () => {
     expect(options()).toEqual(['Approve Uche: 28 to 29 Dec, 2 days', 'Uche XBola’s team']);
     await userEvent.click(screen.getByRole('option', { name: /^Uche X/ }));
     const sheet = within(screen.getByRole('dialog', { name: 'Uche X' }));
-    expect(sheet.getByText('Not in')).toBeTruthy();
+    expect(sheet.getByText('Not in yet')).toBeTruthy();
     await userEvent.click(sheet.getByRole('button', { name: 'Nudge' }));
     expect(h.nudge).toHaveBeenCalledWith(['uche']);
   });

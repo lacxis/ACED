@@ -31,6 +31,6 @@ export function deriveStatus(
 
 export const STATUS_LABEL: Record<AttendanceStatus, string> = {
   not_started: 'Not started', clocked_in: 'Clocked in', present: 'Present',
-  late: 'Late', incomplete: 'Incomplete', absent: 'Absent',
+  late: 'Late', incomplete: 'Incomplete', absent: 'No record',
   on_leave: 'On leave', holiday: 'Holiday', non_working: 'Non-working day',
 };

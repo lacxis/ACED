@@ -47,6 +47,9 @@ export function People({ me, staff }: { me: Employee; staff: Employee[] }) {
       {inviting === 'one' && <InviteOne me={me} staff={staff} onClose={() => setInviting('')} onSent={sent} />}
       {inviting === 'many' && <InviteMany onClose={() => setInviting('')} onSent={sent} />}
       {asking.length > 0 && filter !== 'inv' && <p className="adm__ask"><b>{asking.map((i) => `${i.firstName} ${i.lastName}`).join(', ')}</b> asked for a new link. <button type="button" className="adm__link" onClick={() => { setView('list'); setFilter('inv'); }}>See invitations</button></p>}
+      {none.length > 0 && filter !== 'none' && (
+        <p className="adm__ask">{none.length === 1 ? '1 person has' : `${none.length} people have`} no line manager. <button type="button" className="adm__link" onClick={() => { setView('list'); setFilter('none'); setOpen(''); }}>Assign</button></p>
+      )}
       <Pick label="View" value={view} onChange={setView} options={[['list', 'List'], ['tree', 'Reporting lines']]} />
       {view === 'tree' ? <Lines staff={live} onPick={(p) => { setView('list'); setFilter('all'); setQ(full(p)); setOpen(p.uid); }} /> : (
         <>
@@ -72,7 +75,7 @@ export function People({ me, staff }: { me: Employee; staff: Employee[] }) {
                         {cover > Date.now() && <i className="adm__chip is-warn">HR cover to {dayOf(cover)}</i>}
                         {manages(p.uid) > 0 && <i className="adm__chip is-quiet">Manages {manages(p.uid)}</i>}
                       </span>
-                      <span><small>{p.archived ? `Archived${p.archivedAt ? ` ${dayOf(p.archivedAt)}` : ''}` : boss && !boss.archived ? `Reports to ${full(boss)}` : p.roles.executive ? '' : <b>No line manager</b>}</small></span>
+                      <span><small>{p.archived ? `Archived${p.archivedAt ? ` ${dayOf(p.archivedAt)}` : ''}` : boss && !boss.archived ? `Reports to ${full(boss)}` : p.roles.executive || filter !== 'none' ? '' : 'No line manager yet'}</small></span>
                     </button>
                     {open === p.uid && <PersonEditor key={p.uid} me={me} p={p} staff={staff} onGone={() => setOpen('')} />}
                   </li>
