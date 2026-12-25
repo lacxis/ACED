@@ -21,6 +21,7 @@ import { EarlySheet, PlaceSheet } from './sheets';
 import { heldDays, noteHeld, stampFor, TEACH_DAYS, type Stamp } from './stamp';
 import { addDays, fmtDay, fmtRange } from '@/domain/dates';
 import { isLive } from '@/domain/planner';
+import { onceToday } from '@/ui/motion';
 import './TodayPage.css';
 
 const PLAIN: Record<HoldAction, string> = { in: 'Clock in', out: 'Clock out', wfh: 'Confirm home day', early: 'Ask to leave early' };
@@ -61,6 +62,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const { history } = useHistory(me.uid);
 
   const nowMin = useNowMinute();
+  const [popRun] = useState(() => onceToday(`run:${me.uid}`, today));
 
   // Where they say they are, if it isn't what the schedule says. Belongs to one day only.
   const [pick, setPick] = useState<{ day: string; place: 'office' | 'home' } | null>(null);
@@ -179,10 +181,10 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
             <div className="today__ct"><h2>On-time run</h2><span>{run.graceLeft} grace {run.graceLeft === 1 ? 'day' : 'days'} left</span></div>
             <div className="today__run"><b>{run.run}</b><p>{run.run === 1 ? 'working day' : 'working days'} in a row. A late day uses a grace day, so your run carries on.</p></div>
             {run.days.length > 0 && (
-              <ul className="today__dots" aria-label="Your last working days">
-                {run.days.slice(-14).map((d) => {
+              <ul className={`today__dots${popRun ? ' is-pop' : ''}`} aria-label="Your last working days">
+                {run.days.slice(-14).map((d, n) => {
                   const label = `${fmtDay(d.date, SHORT_DAY)}, ${KIND[d.kind]}`;
-                  return <li key={d.date} className={`is-${d.kind}`} title={label}><span className="today__sr">{label}</span></li>;
+                  return <li key={d.date} className={`is-${d.kind}`} title={label} style={{ animationDelay: `${n * 45}ms` }}><span className="today__sr">{label}</span></li>;
                 })}
               </ul>
             )}

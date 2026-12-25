@@ -45,3 +45,8 @@
   .today__grid { grid-template-columns: 380px minmax(0, 1fr); gap: var(--s7); align-items: start; }
   .today .ui-clock { max-width: 320px; }
 }
+
+/* The run builds up, one day after another, on the first open of the day. */
+.today__dots.is-pop li { animation: today-pop .36s cubic-bezier(.23, 1, .32, 1) backwards; transform-origin: bottom; }
+@keyframes today-pop { from { opacity: 0; transform: scaleY(.3); } }
+@media (prefers-reduced-motion: reduce) { .today__dots.is-pop li { animation: none; } }

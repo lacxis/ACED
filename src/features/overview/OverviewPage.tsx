@@ -22,6 +22,7 @@ import { NudgeButton, useNudge } from '@/features/team/Nudge';
 import { useApprovals } from '@/features/team/useApprovals';
 import { useAllAppraisals, useAllLeaves, useRangeRecords, useSettings, useStaff, useTodayFor, useWatchDismissed } from '@/services/hooks';
 import { ArrivalDial, Button, Card, FloorKey, FloorRing, LoadingState, Stat, useToast, type Arrival, type ArrivalKind, type FloorKind } from '@/ui/components';
+import { onceToday, useCountUp } from '@/ui/motion';
 import './OverviewPage.css';
 
 const WEEKS = 7;
@@ -74,6 +75,8 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
   }), [from, uids, data, leaves, settings, today]);
   const hour = nowMin < 720 ? 'morning' : nowMin < 1020 ? 'afternoon' : 'evening';
   const viewOnly = isReadOnly(me.roles);
+  // The figures count up on the first open of the day only; after that they are simply there.
+  const [fresh] = useState(() => onceToday('overview', today));
 
   return (
     <div className="over ui-new">
@@ -88,14 +91,14 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
           {!open && !inn ? (
             <>
               <Closed today={today} people={people} leaves={leaves} settings={settings} />
-              {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} />}
+              {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} play={fresh} />}
               {failed && <PastFailed />}
             </>
           ) : isHR(me.roles) ? (
             <>
               <div className="over__tiles">
-                <Card><Stat label="In today" value={`${inn}/${people.length}`} /></Card><Card><Stat label="Late" value={late} /></Card>
-                <Card><Stat label="Not in" value={out} /></Card><Card><Stat label="Home or client" value={remote} /></Card>
+                <Card><Stat label="In today" value={<><Count to={inn} play={fresh} />/{people.length}</>} /></Card><Card><Stat label="Late" value={<Count to={late} play={fresh} />} /></Card>
+                <Card><Stat label="Not in yet" value={<Count to={out} play={fresh} />} /></Card><Card><Stat label="Home or client" value={<Count to={remote} play={fresh} />} /></Card>
               </div>
               <div className="over__two over__first">
                 <Card as="section">
@@ -107,7 +110,7 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
                 </Card>
                 {waiting === 0 && <SignOff me={me} staff={staff} />}
               </div>
-              {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} />}
+              {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} play={fresh} />}
               {failed && <PastFailed />}
             </>
           ) : (
@@ -120,7 +123,7 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
                   { kind: 'out', label: `Not in yet ${out}` }, { kind: 'leave', label: `On leave ${away}` },
                 ]} />
                 <Link className="over__link" to="/attendance?who=all">See everyone</Link>
-                {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} />}
+                {past && <LastWeek now={weeks[WEEKS - 1].t} before={weeks[WEEKS - 2].t} play={fresh} />}
                 {failed && <PastFailed />}
               </div>
             </div>
@@ -156,17 +159,18 @@ function arrivedAt(rec?: AttendanceRecord | null): number | null {
   if (rec?.clockIn) return hmToMinutes(rec.clockIn);
   return rec?.declared && rec.createdAt ? Math.floor(nowParts(new Date(rec.createdAt)).sod / 60) : null;
 }
+const Count = ({ to, play, suffix = '' }: { to: number; play: boolean; suffix?: string }) => <>{useCountUp(to, play)}{suffix}</>;
 const PastFailed = () => <p className="over__muted" role="status">We couldn’t load the past weeks. Today’s numbers are right. Reload to try again.</p>;
 
 function change(now: number, was: number): string {
   const d = now - was;
   return d === 0 ? 'no change' : `${Math.abs(d)} ${d < 0 ? 'fewer' : 'more'}`;
 }
-function LastWeek({ now, before }: { now: Tally; before: Tally }) {
+function LastWeek({ now, before, play = false }: { now: Tally; before: Tally; play?: boolean }) {
   const a = attendancePct(now); const b = attendancePct(before);
   return (
     <dl className="over__nums">
-      <div><dd>{a === null ? '–' : `${a}%`}</dd><dt>attendance <small>last week{a !== null && b !== null ? `, ${a === b ? 'no change' : `${Math.abs(a - b)} points ${a > b ? 'up' : 'down'}`}` : ''}</small></dt></div>
+      <div><dd>{a === null ? '–' : <Count to={a} play={play} suffix="%" />}</dd><dt>attendance <small>last week{a !== null && b !== null ? `, ${a === b ? 'no change' : `${Math.abs(a - b)} points ${a > b ? 'up' : 'down'}`}` : ''}</small></dt></div>
       <div><dd>{now.late}</dd><dt>late arrivals <small>last week, {change(now.late, before.late)}</small></dt></div>
       <div><dd>{now.absent}</dd><dt>days with no record <small>last week, {change(now.absent, before.absent)}</small></dt></div>
     </dl>

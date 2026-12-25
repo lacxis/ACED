@@ -1,0 +1,4 @@
+.ui-flip { display: inline-flex; flex-wrap: wrap; }
+.ui-flip > span { display: inline-block; animation: ui-flip .32s cubic-bezier(.23, 1, .32, 1) backwards; transform-origin: 50% 50%; }
+@keyframes ui-flip { 0% { opacity: 0; transform: rotateX(90deg); } 60% { opacity: 1; transform: rotateX(-12deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ui-flip > span { animation: none; } }

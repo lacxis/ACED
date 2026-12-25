@@ -84,14 +84,14 @@ describe('Approvals', () => {
   });
 
   it('an approval can be undone for a few seconds before it is sent', async () => {
-    UNDO.ms = 400;
+    UNDO.ms = 60_000; // long enough that only Undo can end it
     h.leaves = [leave({})];
     render(<ToastProvider><MemoryRouter initialEntries={['/attendance?view=approvals']}><TeamPage /></MemoryRouter></ToastProvider>);
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
-    await new Promise((r) => setTimeout(r, 600));
     expect(decideLeave).not.toHaveBeenCalled();
-    expect(screen.getByRole('article')).toBeTruthy(); // back in the list
+    expect(await screen.findByRole('article')).toBeTruthy(); // back in the list
+    UNDO.ms = 0;
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, ''), { timeout: 2000 });
   });

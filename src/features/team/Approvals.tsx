@@ -39,9 +39,10 @@ export function useDecide(items: Approval[], nameOf: (uid: string) => string) {
     return () => { window.removeEventListener('pagehide', flush); flush(); };
   }, []);
   const unsend = (key: string) => setSent((s) => { const n = new Set(s); n.delete(key); return n; });
-  const go = async (a: Approval, approve: boolean, note = '') => {
+  /** `undo: false` sends at once: the command bar closes straight away, and Approve all is confirmed first. */
+  const go = async (a: Approval, approve: boolean, note = '', undo = true) => {
     setSent((s) => new Set(s).add(a.key));
-    if (approve && UNDO.ms > 0) {
+    if (approve && undo && UNDO.ms > 0) {
       let settled = false;
       const send = () => { if (settled) return; settled = true; clearTimeout(t); waiting.current.delete(a.key); void commit(a, approve, note); };
       const t = setTimeout(send, UNDO.ms);

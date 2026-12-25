@@ -21,3 +21,8 @@
 .ui-cal__day.is-span { box-shadow: inset 0 -3px 0 var(--acc); }
 .ui-cal__day.is-on { background: var(--acc); border-color: var(--acc); color: var(--accInk); }
 .ui-cal__day.is-on .ui-cal__mark { color: currentColor; }
+
+/* Leave being chosen fills across, day by day. */
+.ui-cal__day.is-on, .ui-cal__day.is-span { animation: ui-cal-paint .24s cubic-bezier(.23, 1, .32, 1) backwards; }
+@keyframes ui-cal-paint { from { opacity: .3; transform: scale(.82); } }
+@media (prefers-reduced-motion: reduce) { .ui-cal__day.is-on, .ui-cal__day.is-span { animation: none; } }

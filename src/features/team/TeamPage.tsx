@@ -16,6 +16,7 @@ import { Card, LoadingState, Tabs } from '@/ui/components';
 import { Approvals, Decided } from './Approvals';
 import { NudgeButton, useNudge } from './Nudge';
 import { useApprovals } from './useApprovals';
+import { Flip } from '@/ui/components/Flip';
 import './TeamPage.css';
 
 /** Right now, the people to look at first: not in, then late, then in, away, done and off. */
@@ -99,7 +100,7 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
               {rows.every((r) => r.st === 'off') ? <p className="team__muted">Everyone is off today.</p> : (
               <ul className="team__mates">
                 {[...rows].sort((x, y) => RIGHT_NOW.indexOf(x.st) - RIGHT_NOW.indexOf(y.st)).map(({ p, rec, st }) => (
-                  <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small>{PRESENCE_LABEL[st]}{rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}</small></li>
+                  <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small><Flip text={`${PRESENCE_LABEL[st]}${rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}`} /></small></li>
                 ))}
               </ul>
               )}

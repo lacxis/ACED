@@ -72,14 +72,18 @@ body.ui-new {
   background: var(--bg);
   transition: background var(--t-slow) var(--ease), color var(--t-slow) var(--ease);
 }
-:root[data-theme="dark"] body.ui-new {
+:root[data-theme="dark"] body.ui-new { background: var(--bg); }
+/* The aurora: its own fixed layer that drifts very slowly (transform only, so it costs the phone almost nothing). */
+:root[data-theme="dark"] body.ui-new::before {
+  content: ""; position: fixed; inset: -15%; z-index: -1; pointer-events: none;
   background:
     radial-gradient(1200px 700px at 85% -10%, rgba(255,138,42,.20), transparent 60%),
     radial-gradient(900px 700px at -10% 20%, rgba(61,90,255,.22), transparent 60%),
-    radial-gradient(800px 600px at 50% 110%, rgba(20,169,154,.12), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+    radial-gradient(800px 600px at 50% 110%, rgba(20,169,154,.12), transparent 60%);
+  animation: aced-aurora 48s ease-in-out infinite alternate;
 }
+@keyframes aced-aurora { from { transform: translate3d(-3%, -2%, 0) rotate(-3deg); } to { transform: translate3d(3%, 2%, 0) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { :root[data-theme="dark"] body.ui-new::before { animation: none; transform: none; } }
 :root[data-theme="light"] body.ui-new {
   background-color: var(--bg);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .18 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
