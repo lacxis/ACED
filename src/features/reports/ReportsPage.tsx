@@ -149,7 +149,7 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
       </dl>
       <div className="rep__ctl">
         <h2>Every day, by person</h2>{teams}
-        <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="name">By name</option><option value="late">Most late first</option><option value="absent">Most absent first</option></select>
+        <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Sort)}><option value="name">By name</option><option value="late">Most late first</option><option value="absent">Most days with no record first</option></select>
         <ExportButton label="Export" input={{ kind: 'month', month, team }} disabled={!people.length || !done.length} />
       </div>
       {!people.length ? <p>Nobody here for this month.</p> : (
@@ -165,7 +165,7 @@ function MonthView({ people, data, leaves, settings, today, tabs, teams, team, m
                 <button type="button" className="rep__g rep__row" aria-expanded={open === p.uid} onClick={() => setOpen(open === p.uid ? '' : p.uid)}>
                   <b>{p.firstName} {p.lastName}</b>
                   <span className="rep__days" style={grid} aria-hidden="true">{r.cells.map((c, i) => <i key={days[i]} className={`rep__c is-${days[i] < today ? SHAPE[c.code] : 'F'}${monday(days[i], i)}`} onPointerEnter={() => setRead(`${p.firstName} ${p.lastName}, ${fmtDay(days[i])}: ${words(c, days[i], today)}`)} />)}</span>
-                  <span className={`rep__num${r.t.late ? '' : ' is-0'}`}>{r.t.late}<span> late</span></span><span className={`rep__num${r.t.absent ? '' : ' is-0'}`}>{r.t.absent}<span> absent</span></span>
+                  <span className={`rep__num${r.t.late ? '' : ' is-0'}`}>{r.t.late}<span> late</span></span><span className={`rep__num${r.t.absent ? '' : ' is-0'}`}>{r.t.absent}<span> no record</span></span>
                 </button>
                 {open === p.uid && <Detail p={p} r={r} days={days} data={data[p.uid]} leaves={leaves} today={today} boss={staff.find((s) => s.uid === p.reportingManager)} seesFixes={seesPrivate(me.roles)} goDay={goDay} />}
               </li>

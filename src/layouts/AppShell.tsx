@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -29,6 +29,11 @@ export function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean):
   return items;
 }
 
+/** Set or clear the number on the installed app's icon. Quietly does nothing where it isn't supported. */
+export async function appBadge(n: number, nav: Partial<Pick<Navigator, 'setAppBadge' | 'clearAppBadge'>> = navigator): Promise<void> {
+  try { if (n > 0) await nav.setAppBadge?.(n); else await nav.clearAppBadge?.(); } catch { /* not allowed here */ }
+}
+
 const initials = (a: string, b: string) => `${a[0] ?? ''}${b[0] ?? ''}`.toUpperCase();
 const TABS = 4;
 
@@ -52,6 +57,8 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
   const manages = managesPeople({ uid: user.uid, roles: user.roles }, staff.map((s) => s.reportingManager));
   const items = navFor(user.roles, manages);
   const waiting = approvals.length;
+  // The number on the app icon, where the phone supports it: what is waiting for this person.
+  useEffect(() => { void appBadge(waiting); }, [waiting]);
   const badge = isHR(user.roles) ? '/overview' : '/attendance';
   const count = (to: string) => (to === badge && waiting > 0 ? <span className="shell-n">{waiting}<span className="shell-sr"> waiting for you</span></span> : null);
   const tabs = items.slice(0, TABS);
