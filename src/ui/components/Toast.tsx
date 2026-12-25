@@ -3,7 +3,7 @@ import './Toast.css';
 
 type Tone = 'info' | 'error';
 export interface ToastAction { label: string; onClick(): void }
-interface ToastApi { show: (msg: string, tone?: Tone, action?: ToastAction) => void }
+interface ToastApi { show: (msg: string, tone?: Tone, action?: ToastAction, ms?: number) => void }
 
 const Ctx = createContext<ToastApi>({ show: () => {} });
 
@@ -14,12 +14,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [transient, setTransient] = useState<Item | null>(null);
   const [pinned, setPinned] = useState<Item | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  const show = useCallback((msg: string, tone: Tone = 'info', action?: ToastAction) => {
+  // With `ms`, a toast with an action is not pinned: it goes after that long (an Undo that runs out).
+  const show = useCallback((msg: string, tone: Tone = 'info', action?: ToastAction, ms?: number) => {
     const item = { id: Date.now() + Math.random(), msg, tone, action };
-    if (action) { setPinned(item); return; }
+    if (action && !ms) { setPinned(item); return; }
     setTransient(item);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setTransient(null), 4000);
+    timer.current = setTimeout(() => setTransient(null), ms ?? 4000);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const toast = transient ?? pinned;
@@ -29,7 +30,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="ui-toast-region ui-new" aria-live="polite" aria-atomic="true">
         {toast && <div key={toast.id} className={`ui-toast ui-toast--${toast.tone}`}>{toast.msg}
-          {toast.action && <button type="button" className="ui-toast-action" onClick={() => { const a = toast.action!; setPinned(null); a.onClick(); }}>{toast.action.label}</button>}
+          {toast.action && <button type="button" className="ui-toast-action" onClick={() => { const a = toast.action!; if (toast === transient) setTransient(null); else setPinned(null); a.onClick(); }}>{toast.action.label}</button>}
         </div>}
       </div>
     </Ctx.Provider>

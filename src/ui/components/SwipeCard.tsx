@@ -1,4 +1,5 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { prefersReducedMotion } from './hooks';
 import { swipeOutcome } from '../logic/swipe';
 import { Button } from './Button';
 import './SwipeCard.css';
@@ -16,6 +17,14 @@ export function SwipeCard({ title, meta, onApprove, onDecline, children }: Swipe
   const surface = useRef<HTMLDivElement>(null);
   const startX = useRef<number | null>(null);
   const dx = useRef(0);
+  const [gone, setGone] = useState(false);
+  // Approving sends the card off to the right in green; the list drops it once the move is over.
+  const approve = () => {
+    if (gone) return;
+    if (prefersReducedMotion()) { onApprove(); return; }
+    setGone(true);
+    setTimeout(onApprove, 260);
+  };
 
   // The drag offset is the one dynamic value: set as a CSS custom property on the element (no inline style object).
   const setX = (x: number) => { dx.current = x; surface.current?.style.setProperty('--swipe-x', `${x}px`); };
@@ -39,12 +48,12 @@ export function SwipeCard({ title, meta, onApprove, onDecline, children }: Swipe
     const width = surface.current?.getBoundingClientRect().width ?? 0;
     const out = swipeOutcome(dx.current, width);
     reset();
-    if (out === 'approve') onApprove();
+    if (out === 'approve') approve();
     else if (out === 'decline') onDecline();
   };
 
   return (
-    <article className="ui-swipe" aria-label={title}>
+    <article className={`ui-swipe${gone ? ' ui-swipe--gone' : ''}`} aria-label={title}>
       <div ref={surface} className="ui-swipe__surface" data-testid="swipe-surface" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={reset}>
         <h2 className="ui-swipe__title">{title}</h2>
         {meta && <p className="ui-swipe__meta">{meta}</p>}
@@ -52,7 +61,7 @@ export function SwipeCard({ title, meta, onApprove, onDecline, children }: Swipe
       </div>
       <div className="ui-swipe__actions">
         <Button variant="ghost" onClick={onDecline}>Decline</Button>
-        <Button onClick={onApprove}>Approve</Button>
+        <Button onClick={approve}>Approve</Button>
       </div>
     </article>
   );

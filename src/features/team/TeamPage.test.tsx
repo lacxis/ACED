@@ -27,6 +27,8 @@ const EMPTY: never[] = [];
 vi.mock('@/services/db', () => ({ decideLeave: vi.fn(async () => {}), decideEarlyOut: vi.fn(async () => {}), decideCorrection: vi.fn(async () => {}), nudgePeople: vi.fn(async (uids: string[]) => ({ nudged: uids, already: [], skipped: [] })) }));
 
 import { TeamPage } from './TeamPage';
+import { UNDO } from './Approvals';
+import { ToastProvider } from '@/ui/components';
 import { decideCorrection, decideEarlyOut, decideLeave, nudgePeople } from '@/services/db';
 
 const leave = (p: Partial<LeaveRequest>): LeaveRequest => ({ id: 'l1', uid: 'tobi', type: 'Annual', startDate: '2026-12-29', endDate: '2026-12-30', days: 2, status: 'pending', createdAt: '2026-12-18', ...p });
@@ -37,6 +39,7 @@ const show = (url = '/attendance') => render(<MemoryRouter initialEntries={[url]
 beforeEach(() => {
   Object.assign(h, { me: 'bola', leaves: [], early: [], fixes: [], recs: { ade: { clockIn: '08:00', clockOut: null, workLocation: 'office', source: 'self' } as AttendanceRecord } });
   vi.clearAllMocks();
+  UNDO.ms = 0;
 });
 afterEach(cleanup);
 
@@ -65,7 +68,7 @@ describe('Approvals', () => {
     const card = within(screen.getByRole('article'));
     for (const t of ['“Family trip”', '18 days left for 2026 after this', 'Ade also away then', /Fewest available: 1 of 3 on Wed,? 30 Dec/, 'HR gives the final yes after you']) expect(card.getByText(t)).toBeTruthy();
     await userEvent.click(card.getByRole('button', { name: 'Approve' }));
-    expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, '');
+    await waitFor(() => expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, ''));
     expect(screen.getByText('All clear')).toBeTruthy();
   });
 
@@ -78,6 +81,19 @@ describe('Approvals', () => {
     await userEvent.type(dlg.getByLabelText(/Why/), 'Client visit at 3');
     await userEvent.click(dlg.getByRole('button', { name: 'Decline' }));
     expect(decideEarlyOut).toHaveBeenCalledWith('ade', '2026-12-21', false, 'Client visit at 3');
+  });
+
+  it('an approval can be undone for a few seconds before it is sent', async () => {
+    UNDO.ms = 400;
+    h.leaves = [leave({})];
+    render(<ToastProvider><MemoryRouter initialEntries={['/attendance?view=approvals']}><TeamPage /></MemoryRouter></ToastProvider>);
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await new Promise((r) => setTimeout(r, 600));
+    expect(decideLeave).not.toHaveBeenCalled();
+    expect(screen.getByRole('article')).toBeTruthy(); // back in the list
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(decideLeave).toHaveBeenCalledWith('tobi', 'l1', true, ''), { timeout: 2000 });
   });
 
   it('puts the card back when the server refuses', async () => {
@@ -98,7 +114,7 @@ describe('Approvals', () => {
     expect(screen.getByText('Your approval is final')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Show the next one' }));
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(decideCorrection).toHaveBeenCalledWith('uche', 'c1', true, '');
+    await waitFor(() => expect(decideCorrection).toHaveBeenCalledWith('uche', 'c1', true, ''));
   });
 
   it('someone with no team is sent to their own month', () => {
