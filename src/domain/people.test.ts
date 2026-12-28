@@ -21,3 +21,12 @@ describe('celebrations', () => {
     expect(expiresIn(undefined, '2027-01-04', 30)).toBe(false);
   });
 });
+
+describe('leave labels', async () => {
+  const { leaveLabel } = await import('./leave');
+  it('adds "leave" only when the name lacks it', () => {
+    expect(leaveLabel('Sick')).toBe('Sick leave');
+    expect(leaveLabel('Maternity Leave')).toBe('Maternity Leave');
+    expect(leaveLabel('Unpaid', true)).toBe('unpaid leave');
+  });
+});

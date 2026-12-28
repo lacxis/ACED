@@ -28,13 +28,13 @@ describe('export', () => {
   it('a month: finished days only, a missing clock-out counts as worked, leave by type', async () => {
     const { name, lines } = await run(HR, { kind: 'month', month: '2026-12' });
     expect(name).toBe('aced-attendance-2026-12.csv');
-    expect(lines[0]).toBe('Name,Working days,Days worked,Days late,Annual leave,Sick leave,Compassionate leave,Maternity leave,Paternity leave,No record,No clock-out');
+    expect(lines[0]).toBe('Name,Working days,Days worked,Days late,Annual leave,Sick leave,Compassionate leave,Maternity leave,Paternity leave,Examination leave,Unpaid leave,No record,No clock-out');
     // 1st office, 2nd home, 3rd late with no clock-out, 4th and 7th on leave, 8th absent (that leave was only asked for)
-    expect(lines).toContain('Ade O,6,3,1,2,0,0,0,0,1,1');
+    expect(lines).toContain('Ade O,6,3,1,2,0,0,0,0,0,0,1,1');
   });
   it('people who left count up to their last day; people gone before the month are out; executives never', async () => {
     const { lines } = await run(HR, { kind: 'month', month: '2026-12' });
-    expect(lines).toContain('Gone G,3,1,0,0,0,0,0,0,2,0');
+    expect(lines).toContain('Gone G,3,1,0,0,0,0,0,0,0,0,2,0');
     expect(lines.join()).not.toMatch(/Old L|Dayo/);
   });
   it('a day: today is live, and never says absent', async () => {

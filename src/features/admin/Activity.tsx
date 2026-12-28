@@ -51,6 +51,8 @@ export function sentence(e: AuditEntry, nameOf: (uid: string) => string): string
     case 'thanks.sent': return `said thank you to ${typeof d.to === 'string' ? nameOf(d.to) : 'a colleague'}`;
     case 'onboarding.started': return `started the first-week checklist for ${on}`;
     case 'onboarding.closed': return `closed the first-week checklist for ${on}`;
+    case 'settings.leaveTypesFromManual': return `set the leave types to match the Employee Manual: ${Array.isArray(d.names) ? d.names.join(', ') : ''}`;
+    case 'settings.leaveTypeRemoved': return `removed the leave type ${d.name}`;
     case 'settings.limits': return `set late days allowed to ${d.graceDays} a month and team cover to ${d.minAvailablePct}%`;
     default: {
       const say = SAY[e.action] ?? e.action.replace(/[._]/g, ' ');
@@ -74,7 +76,7 @@ export function Activity({ staff }: { staff: Employee[] }) {
   const find = q.trim().toLowerCase();
   // Clock-ins are on the attendance screens; here they would bury everything else.
   const rows = entries.filter((e) => !e.action.startsWith('clock.') && (g === 'all' || groupOf(e.action) === g))
-    .map((e) => ({ e, who: e.legacy && !staff.some((s) => s.uid === e.actor) ? (e.legacy.name || 'Someone who left') : nameOf(e.actor), what: sentence(e, nameOf) })).filter((r) => !find || `${r.who} ${r.what}`.toLowerCase().includes(find));
+    .map((e) => ({ e, who: e.actor === 'system' ? 'ACED' : e.legacy && !staff.some((s) => s.uid === e.actor) ? (e.legacy.name || 'Someone who left') : nameOf(e.actor), what: sentence(e, nameOf) })).filter((r) => !find || `${r.who} ${r.what}`.toLowerCase().includes(find));
   return (
     <>
       <header className="adm__top"><div><h1>Activity</h1><p>Every change, who made it and when. Clock-ins are on the Team screen. Nobody can edit this list.</p></div></header>

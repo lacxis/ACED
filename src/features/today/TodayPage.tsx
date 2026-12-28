@@ -24,6 +24,7 @@ import { isLive } from '@/domain/planner';
 import { onceToday } from '@/ui/motion';
 import { OfficeWeek } from '@/features/profile/OfficeWeek';
 import { TodayFirst, TodayLight } from './Extras';
+import { leaveLabel } from '@/domain/leave';
 import './TodayPage.css';
 
 const PLAIN: Record<HoldAction, string> = { in: 'Clock in', out: 'Clock out', wfh: 'Confirm home day', early: 'Ask to leave early' };
@@ -198,7 +199,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
             <ul className="today__next">
               {[
                 ...homeDays.map((d) => ({ at: d, k: d, b: fmtDay(d, SHORT_DAY), t: 'Home day' })),
-                ...myLeave.map((l) => ({ at: l.startDate, k: l.id, b: fmtRange(l.startDate, l.endDate), t: `Your ${l.type.toLowerCase()} leave${l.status === 'approved' ? '' : ', waiting'}` })),
+                ...myLeave.map((l) => ({ at: l.startDate, k: l.id, b: fmtRange(l.startDate, l.endDate), t: `Your ${leaveLabel(l.type, true)}${l.status === 'approved' ? '' : ', waiting'}` })),
                 ...holidays.map((h) => ({ at: h.date, k: h.date, b: fmtDay(h.date, SHORT_DAY), t: `${h.name}, day off` })),
               ].sort((a, b) => (a.at < b.at ? -1 : 1)).map((x) => <li key={x.k}><b>{x.b}</b><span>{x.t}</span></li>)}
             </ul>

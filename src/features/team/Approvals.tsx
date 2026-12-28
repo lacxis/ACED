@@ -8,6 +8,7 @@ import { hmAp } from '@/features/today/view';
 import { useLeaveEntitlements, useLeaveReason, useLeaveTypes } from '@/services/hooks';
 import { reasonFor } from '@/services/api';
 import { Button, Card, Sheet, SwipeCard, useToast } from '@/ui/components';
+import { leaveLabel } from '@/domain/leave';
 import { decide, type Approval } from './useApprovals';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -101,7 +102,7 @@ export function Approvals(p: ApprovalsProps) {
 
 const fullName = (staff: Employee[], uid: string) => { const s = staff.find((x) => x.uid === uid); return s ? `${s.firstName} ${s.lastName}` : uid; };
 const KIND: Record<Approval['kind'], (a: Approval) => string> = {
-  early: () => 'early leave', fix: () => 'time fix', leave: (a) => (a.kind === 'leave' ? `${a.req.type.toLowerCase()} leave` : ''),
+  early: () => 'early leave', fix: () => 'time fix', leave: (a) => (a.kind === 'leave' ? leaveLabel(a.req.type, true) : ''),
 };
 export function titleOf(a: Approval): string {
   if (a.kind === 'early') return `Leave early on ${fmtDay(a.req.date)}`;

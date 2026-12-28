@@ -10,12 +10,24 @@ export function canWithdrawLeave(status: LeaveStatus): boolean {
 export type LeaveApplicability = 'all' | 'female' | 'male';
 export interface LeaveType { id: string; name: string; days: number; appliesTo?: LeaveApplicability; singleStage?: boolean; }
 export const DEFAULT_LEAVE_TYPES: LeaveType[] = [
-  { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' },
+  // From the ACED Employee Manual (section 4). Days are working days a year.
+  { id: 'annual', name: 'Annual', days: 20, appliesTo: 'all' },           // by grade: 10, 15, 15, 20; set per person
   { id: 'sick', name: 'Sick', days: 12, appliesTo: 'all', singleStage: true },
   { id: 'compassionate', name: 'Compassionate', days: 5, appliesTo: 'all' },
-  { id: 'maternity', name: 'Maternity', days: 90, appliesTo: 'female' },
-  { id: 'paternity', name: 'Paternity', days: 14, appliesTo: 'male' },
+  { id: 'maternity', name: 'Maternity', days: 60, appliesTo: 'female' },  // 12 weeks
+  { id: 'paternity', name: 'Paternity', days: 7, appliesTo: 'male' },     // within 30 days of the birth
+  { id: 'examination', name: 'Examination', days: 7, appliesTo: 'all' },
+  { id: 'unpaid', name: 'Unpaid', days: 20, appliesTo: 'all' },          // leave of absence, after 3 years' service
 ];
+
+/** "Sick leave", but never "Maternity Leave leave" for a type whose name already says it. */
+export const leaveLabel = (name: string, lower = false) => {
+  const n = lower ? name.toLowerCase() : name;
+  return /\bleave\b/i.test(name) ? n : `${n} leave`;
+};
+
+/** Annual leave by grade, from the Employee Manual (4.0). */
+export const ANNUAL_BY_GRADE: [string, number][] = [['Grade 1, junior', 10], ['Grade 2, officer', 15], ['Grade 3, supervisor', 15], ['Grade 4, management', 20]];
 
 /**
  * Who can act on a leave request now, and to what status.
