@@ -176,7 +176,7 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
                     {mates.map((s) => <option key={s.uid} value={s.uid}>{s.firstName} {s.lastName}</option>)}
                   </select>
                 </label>
-                {cover && <label>Handover note<textarea rows={3} value={handover} maxLength={1000} placeholder="Open tickets, client contacts, where the files are" onChange={(e) => setHandover(e.target.value)} /><small>Only {mates.find((s) => s.uid === cover)?.firstName} sees it, on Today, while you’re away.</small></label>}
+                {cover && <label>Handover note<textarea rows={3} value={handover} maxLength={1000} placeholder="For example: open tickets, client contacts, where the files are" onChange={(e) => setHandover(e.target.value)} /><small>Only {mates.find((s) => s.uid === cover)?.firstName} sees it, on Today, while you’re away.</small></label>}
                 {(error || problem) && <p className="plan__err" role="alert">{error || problem}</p>}
                 <div className="plan__acts">
                   <Button onClick={() => void send()} busy={busy} disabled={!!problem || !online}>{online ? `Send to ${manager ?? 'HR'}` : 'Connect to send'}</Button>

@@ -23,6 +23,7 @@ const day = (v: unknown) => (typeof v === 'string' ? fmtDay(v) : '');
 
 /** One log entry in words. Only facts that are in the entry; leave reasons and scores are never written there. */
 export function sentence(e: AuditEntry, nameOf: (uid: string) => string): string {
+  if (e.legacy) return e.action;
   const d = e.detail ?? {};
   const on = typeof d.uid !== 'string' ? '' : d.uid === e.actor ? 'themselves' : nameOf(d.uid);
   const boss = typeof d.managerUid === 'string' ? nameOf(d.managerUid) : 'nobody';
@@ -45,6 +46,11 @@ export function sentence(e: AuditEntry, nameOf: (uid: string) => string): string
     case 'settings.clientRemoved': return `removed the client ${d.name}`;
     case 'settings.leaveType': return `set ${d.name} leave to ${d.days} days, ${d.singleStage ? 'one step approval' : 'manager then HR'}`;
     case 'settings.office': return d.enabled ? `set the office check to ${d.radiusM} metres` : 'turned the office check off';
+    case 'policy.posted': return `posted the policy ${d.title ?? ''}`.trim();
+    case 'policy.removed': return 'removed a policy';
+    case 'thanks.sent': return `said thank you to ${typeof d.to === 'string' ? nameOf(d.to) : 'a colleague'}`;
+    case 'onboarding.started': return `started the first-week checklist for ${on}`;
+    case 'onboarding.closed': return `closed the first-week checklist for ${on}`;
     case 'settings.limits': return `set late days allowed to ${d.graceDays} a month and team cover to ${d.minAvailablePct}%`;
     default: {
       const say = SAY[e.action] ?? e.action.replace(/[._]/g, ' ');
@@ -52,7 +58,13 @@ export function sentence(e: AuditEntry, nameOf: (uid: string) => string): string
     }
   }
 }
-const groupOf = (a: string): Group => (a.startsWith('roles.') || a === 'settings.accessChecked' ? 'access' : a.startsWith('settings.') ? 'settings' : /^(employee|invite)\.|entitlements/.test(a) ? 'people' : 'requests');
+/** When it happened, or a plain note for a row with no usable time. Never throws. */
+export function when(at: number): string {
+  if (!Number.isFinite(at)) return 'Date not recorded';
+  const d = new Date(at);
+  return `${fmtDay(businessDate(d))}, ${businessTime(d).slice(0, 5)}`;
+}
+const groupOf = (a: string): Group => (/^(policy|onboarding)\./.test(a) ? 'people' : a === 'thanks.sent' ? 'requests' : a.startsWith('roles.') || a === 'settings.accessChecked' ? 'access' : a.startsWith('settings.') ? 'settings' : /^(employee|invite)\.|entitlements/.test(a) ? 'people' : 'requests');
 
 export function Activity({ staff }: { staff: Employee[] }) {
   const [size, setSize] = useState(1000);
@@ -62,14 +74,14 @@ export function Activity({ staff }: { staff: Employee[] }) {
   const find = q.trim().toLowerCase();
   // Clock-ins are on the attendance screens; here they would bury everything else.
   const rows = entries.filter((e) => !e.action.startsWith('clock.') && (g === 'all' || groupOf(e.action) === g))
-    .map((e) => ({ e, who: nameOf(e.actor), what: sentence(e, nameOf) })).filter((r) => !find || `${r.who} ${r.what}`.toLowerCase().includes(find));
+    .map((e) => ({ e, who: e.legacy && !staff.some((s) => s.uid === e.actor) ? (e.legacy.name || 'Someone who left') : nameOf(e.actor), what: sentence(e, nameOf) })).filter((r) => !find || `${r.who} ${r.what}`.toLowerCase().includes(find));
   return (
     <>
       <header className="adm__top"><div><h1>Activity</h1><p>Every change, who made it and when. Clock-ins are on the Team screen. Nobody can edit this list.</p></div></header>
       <div className="adm__find"><input type="search" placeholder="Search a person or action" aria-label="Search activity" value={q} onChange={(e) => setQ(e.target.value)} /><Pick label="Type" value={g} onChange={setG} options={GROUPS} /></div>
       {loading ? <LoadingState label="Loading activity…" /> : failed ? <p role="alert">We couldn’t load the activity. Reload to try again.</p> : (
         <>
-          <ul className="adm__log">{rows.map(({ e, who, what }) => <li key={e.id}><small>{fmtDay(businessDate(new Date(e.at)))}, {businessTime(new Date(e.at)).slice(0, 5)}</small><p><b>{who}</b> {what}</p></li>)}</ul>
+          <ul className="adm__log">{rows.map(({ e, who, what }) => <li key={e.id}><small>{when(e.at)}{e.legacy ? ' · old app' : ''}</small><p><b>{who}</b>{e.legacy ? ': ' : ' '}{what}</p></li>)}</ul>
           {!rows.length && <p>Nothing matches.</p>}
           {entries.length >= size && <Button variant="ghost" onClick={() => setSize(size + 2000)}>Show older</Button>}
         </>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from './Button';
 import { FOCUSABLE, useReturnFocus } from './hooks';
 import './Sheet.css';
@@ -6,8 +7,8 @@ import './Sheet.css';
 export interface SheetProps { open: boolean; onClose: () => void; title: string; children: ReactNode }
 
 /**
- * APG modal dialog as a bottom sheet. Rendered in place (not in a portal) so it keeps the theme of the
- * `.ui-new` container it sits in; the overlay is position: fixed.
+ * APG modal dialog as a bottom sheet. Rendered at the end of the page (a portal) inside its own `.ui-new`
+ * wrapper: a card's frosted glass (backdrop-filter) would otherwise trap the fixed overlay inside the card.
  */
 export function Sheet({ open, onClose, title, children }: SheetProps) {
   const titleId = useId();
@@ -34,8 +35,8 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
     else if (!e.shiftKey && active === lastEl) { e.preventDefault(); firstEl.focus(); }
   };
 
-  return (
-    <div ref={overlay} className="ui-sheet__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  return createPortal(
+    <div className="ui-new ui-sheet__host"><div ref={overlay} className="ui-sheet__overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dlg} className="ui-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
         <div className="ui-sheet__head">
           <h2 id={titleId} className="ui-sheet__title">{title}</h2>
@@ -43,6 +44,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
         </div>
         <div className="ui-sheet__body">{children}</div>
       </div>
-    </div>
+    </div></div>,
+    document.body,
   );
 }

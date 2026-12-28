@@ -377,15 +377,35 @@ export async function saveLeaveEntitlements(uid: string, map: Record<string, num
   await callServer('admin', { action: 'setEntitlements', uid, entitlements: map });
 }
 
-export interface AuditEntry { id: string; actor: string; action: string; at: number; detail?: Record<string, unknown>; }
+export interface AuditEntry {
+  id: string; actor: string; action: string; at: number; detail?: Record<string, unknown>;
+  /** From the old ACED app: the action is already a sentence, and the name of who did it is kept with it. */
+  legacy?: { name?: string };
+}
+
+/** One stored log row in today's shape. Rows from the old app keep their time in `timestamp` (text) and their
+ *  person in `adminId`/`adminName`; a row with no usable time gets NaN, which the screen shows as an unknown date. */
+export function toAuditEntry(id: string, raw: unknown): AuditEntry {
+  const e = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const at = typeof e.at === 'number' ? e.at : typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : typeof e.timestamp === 'number' ? e.timestamp : NaN;
+  const old = typeof e.at !== 'number' && ('adminId' in e || 'timestamp' in e);
+  return {
+    id,
+    actor: typeof e.actor === 'string' ? e.actor : typeof e.adminId === 'string' ? e.adminId : '',
+    action: typeof e.action === 'string' ? e.action : 'unknown',
+    at,
+    ...(e.detail && typeof e.detail === 'object' ? { detail: e.detail as Record<string, unknown> } : {}),
+    ...(old ? { legacy: { ...(typeof e.adminName === 'string' ? { name: e.adminName } : {}) } } : {}),
+  };
+}
 
 /** The most recent audit entries, newest first. Admins only. */
 export function subscribeAudit(limit: number, cb: (e: AuditEntry[]) => void, onError?: (e: Error) => void): Unsub {
   const q = query(ref(database, P.audit()), orderByChild('at'), limitToLast(limit));
   return onValue(q, (s) => {
-    const val: Record<string, Omit<AuditEntry, 'id'>> = s.val() ?? {};
-    const list = Object.entries(val).map(([id, e]) => ({ ...e, id }));
-    list.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+    const val: Record<string, unknown> = s.val() ?? {};
+    const list = Object.entries(val).map(([id, e]) => toAuditEntry(id, e));
+    list.sort((a, b) => (Number.isFinite(b.at) ? b.at : 0) - (Number.isFinite(a.at) ? a.at : 0));
     cb(list);
   }, (e) => onError?.(e));
 }

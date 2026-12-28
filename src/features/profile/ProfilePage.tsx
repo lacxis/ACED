@@ -94,15 +94,15 @@ function CertSheet({ draft, onClose }: { draft: CertDraft; onClose: () => void }
     setBusy(true); setError('');
     try { await fn(); show(done); onClose(); } catch (e) { setError(reasonFor(e, 'Could not save it. Try again.')); } finally { setBusy(false); }
   };
-  const save = () => run(() => callPeople({ action: 'cert.save', ...(f.id ? { id: f.id } : {}), name: f.name, issuer: f.issuer, expires: f.expires }), 'Saved.');
+  const save = () => (!f.name.trim() ? setError('Type the certificate’s name first.') : run(() => callPeople({ action: 'cert.save', ...(f.id ? { id: f.id } : {}), name: f.name, issuer: f.issuer, expires: f.expires }), 'Saved.'));
   return (
     <Sheet open onClose={onClose} title={draft.id ? 'Edit certificate' : 'Add a certificate'}>
       <form className="prof__form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <label>Name<input value={f.name} maxLength={80} required placeholder="SAP S/4HANA Plant Maintenance" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label>Who issued it<input value={f.issuer} maxLength={80} placeholder="SAP" onChange={(e) => setF({ ...f, issuer: e.target.value })} /></label>
+        <label>Name<input value={f.name} maxLength={80} onChange={(e) => setF({ ...f, name: e.target.value })} /><small>For example: SAP S/4HANA Plant Maintenance</small></label>
+        <label>Who issued it<input value={f.issuer} maxLength={80} onChange={(e) => setF({ ...f, issuer: e.target.value })} /><small>For example: SAP. You can leave it empty.</small></label>
         <label>Runs out on<input type="date" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /><small>Leave it empty if it never runs out.</small></label>
         {error && <p className="prof__err" role="alert">{error}</p>}
-        <Button type="submit" busy={busy} disabled={!f.name.trim()}>Save</Button>
+        <Button type="submit" busy={busy}>Save</Button>
         {draft.id && <Button variant="danger" disabled={busy} onClick={() => void run(() => callPeople({ action: 'cert.remove', id: draft.id! }), 'Removed.')}>Remove it</Button>}
       </form>
     </Sheet>
@@ -132,7 +132,7 @@ function Wins({ uid }: { uid: string }) {
       <p className="prof__hint">A line when something goes well. They show beside your appraisal answers, so you don’t have to remember in March.</p>
       <form className="prof__add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <label className="prof__sr" htmlFor="win">What went well</label>
-        <input id="win" value={text} maxLength={300} placeholder="Closed the MM cutover a day early" onChange={(e) => setText(e.target.value)} />
+        <input id="win" value={text} maxLength={300} placeholder="For example: closed the cutover a day early" onChange={(e) => setText(e.target.value)} />
         <Button type="submit" busy={busy} disabled={!text.trim()}>Keep</Button>
       </form>
       {wins === undefined ? null : now.length === 0 ? <p className="prof__none">Nothing yet this quarter.</p> : (
@@ -206,7 +206,7 @@ export function ThanksSheet({ me, to: preset, onClose }: { me: Employee; to?: st
             {people.map((p) => <option key={p.uid} value={p.uid}>{p.firstName} {p.lastName}</option>)}
           </select>
         </label>
-        <label>What for<textarea value={text} maxLength={280} rows={3} required placeholder="Thanks for covering the plant visit on Friday" onChange={(e) => setText(e.target.value)} /><small>{name ? `Only ${name} sees it, unless they choose to show it at appraisal.` : 'Only they see it, unless they choose to show it at appraisal.'}</small></label>
+        <label>What for<textarea value={text} maxLength={280} rows={3} required placeholder="For example: thanks for covering the plant visit" onChange={(e) => setText(e.target.value)} /><small>{name ? `Only ${name} sees it, unless they choose to show it at appraisal.` : 'Only they see it, unless they choose to show it at appraisal.'}</small></label>
         {error && <p className="prof__err" role="alert">{error}</p>}
         <Button type="submit" busy={busy} disabled={!to || !text.trim()}>Send</Button>
       </form>
