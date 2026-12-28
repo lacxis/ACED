@@ -23,6 +23,7 @@ import { useApprovals } from '@/features/team/useApprovals';
 import { useAllAppraisals, useAllLeaves, useRangeRecords, useSettings, useStaff, useTodayFor, useWatchDismissed } from '@/services/hooks';
 import { ArrivalDial, Button, Card, FloorKey, FloorRing, LoadingState, Stat, useToast, type Arrival, type ArrivalKind, type FloorKind } from '@/ui/components';
 import { onceToday, useCountUp } from '@/ui/motion';
+import { leaveLabel } from '@/domain/leave';
 import './OverviewPage.css';
 
 const WEEKS = 7;
@@ -236,7 +237,7 @@ function SignOff({ me, staff }: { me: Employee; staff: Employee[] }) {
             const p = staff.find((s) => s.uid === a.uid);
             return (
               <li key={a.key}>
-                <div><b>{p ? `${p.firstName} ${p.lastName}` : a.uid}</b><small>{a.kind === 'leave' ? `${a.req.type} leave, ` : a.kind === 'fix' ? 'Time fix, ' : ''}{titleOf(a)}{a.kind === 'leave' ? (a.req.managerApprovedBy ? `. ${a.req.managerApprovedBy} said yes` : '') : `. “${a.req.reason}”`}</small></div>
+                <div><b>{p ? `${p.firstName} ${p.lastName}` : a.uid}</b><small>{a.kind === 'leave' ? `${leaveLabel(a.req.type)}, ` : a.kind === 'fix' ? 'Time fix, ' : ''}{titleOf(a)}{a.kind === 'leave' ? (a.req.managerApprovedBy ? `. ${a.req.managerApprovedBy} said yes` : '') : `. “${a.req.reason}”`}</small></div>
                 <span className="over__acts"><Button variant="ghost" onClick={() => setDeclining(a)}>Decline<span className="over__sr"> {nameOf(a.uid)}</span></Button>
                 <Button onClick={() => void go(a, true)}>Approve<span className="over__sr"> {nameOf(a.uid)}</span></Button></span>
               </li>

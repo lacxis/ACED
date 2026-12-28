@@ -190,21 +190,26 @@ function LeaveTypes() {
   const add = async (e: FormEvent) => { e.preventDefault(); if (name.trim() && await act('add', () => saveSettings({ action: 'saveLeaveType', type: { name, days: 5 } }), `${name.trim()} added with 5 days a year. Change it in the list.`)) setName(''); };
   return (
     <Card as="section"><h2>Leave types</h2><p className="adm__muted">Days a year for everyone. Change one person’s days from the People screen.</p>
-      <ul className="adm__types">{types.map((t) => <TypeRow key={`${t.id}${t.days}${t.appliesTo}${t.singleStage}`} t={t} busy={!!busy} save={(p) => act(t.id, () => saveSettings({ action: 'saveLeaveType', type: { ...t, ...p } }), `${t.name} leave saved.`)} />)}</ul>
+      <ul className="adm__types">{types.map((t) => <TypeRow key={`${t.id}${t.days}${t.appliesTo}${t.singleStage}`} t={t} busy={!!busy} save={(p) => act(t.id, () => saveSettings({ action: 'saveLeaveType', type: { ...t, ...p } }), `${t.name} leave saved.`)}
+        remove={t.id === 'annual' || types.length < 2 ? undefined : () => act(t.id, () => saveSettings({ action: 'removeLeaveType', id: t.id }), `${t.name} leave removed. Past requests keep it.`)} />)}</ul>
       <form className="adm__add" onSubmit={(e) => void add(e)}><input aria-label="New leave type" placeholder="New leave type" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /><Button type="submit" variant="ghost" busy={busy === 'add'}>Add<span className="adm__sr"> leave type</span></Button></form>
     </Card>
   );
 }
 
 /** Keyed by its saved values, so a saved change (or someone else's) refreshes the row. Days save when you leave the box. */
-function TypeRow({ t, busy, save }: { t: LeaveType; busy: boolean; save: (p: Partial<LeaveType>) => Promise<boolean> }) {
+function TypeRow({ t, busy, save, remove }: { t: LeaveType; busy: boolean; save: (p: Partial<LeaveType>) => Promise<boolean>; remove?: () => Promise<boolean> }) {
   const [days, setDays] = useState(String(t.days));
+  const [sure, setSure] = useState(false);
   const commit = async () => { const n = Math.max(0, Math.min(365, Math.round(Number(days)))); if (!days || Number.isNaN(n)) setDays(String(t.days)); else if (n !== t.days && !(await save({ days: n }))) setDays(String(t.days)); };
   return (
     <li><b>{t.name}</b>
       <label>Days<input type="number" min={0} max={365} aria-label={`${t.name}, days a year`} value={days} onChange={(e) => setDays(e.target.value)} onBlur={() => void commit()} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
       <label>For<select aria-label={`Who ${t.name} leave is for`} disabled={busy} value={t.appliesTo ?? 'all'} onChange={(e) => void save({ appliesTo: e.target.value as LeaveType['appliesTo'] })}><option value="all">Everyone</option><option value="female">Women</option><option value="male">Men</option></select></label>
       <label>Approval<select aria-label={`${t.name} leave approval`} disabled={busy} value={t.singleStage ? 'one' : 'two'} onChange={(e) => void save({ singleStage: e.target.value === 'one' })}><option value="two">Manager, then HR</option><option value="one">One step</option></select></label>
+      {remove && (sure
+        ? <span className="adm__acts"><Button variant="danger" busy={busy} onClick={() => void remove()}>Remove {t.name}</Button><Button variant="ghost" onClick={() => setSure(false)}>Keep</Button></span>
+        : <button type="button" className="adm__link" onClick={() => setSure(true)}>Remove<span className="adm__sr"> {t.name} leave</span></button>)}
     </li>
   );
 }

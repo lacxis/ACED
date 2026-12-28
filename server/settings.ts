@@ -16,6 +16,7 @@ export type SettingsInput =
   | { action: 'removeHoliday'; date: string }
   | { action: 'addClient'; name: string }
   | { action: 'removeClient'; name: string }
+  | { action: 'removeLeaveType'; id: string }
   | { action: 'saveLeaveType'; type: { id?: string; name: string; days: number; appliesTo?: string; singleStage?: boolean } }
   | { action: 'geofence'; enabled: boolean; lat: number; lng: number; radiusM: number; label?: string }
   | { action: 'limits'; graceDays: number; minAvailablePct: number }
@@ -99,6 +100,15 @@ export async function settings(store: Store, caller: Caller, input: SettingsInpu
         return add ? [...rest, name] : rest;
       });
       return done(add ? 'clientAdded' : 'clientRemoved', { name });
+    }
+    case 'removeLeaveType': {
+      // Past requests keep the type's name, so they still read correctly. Annual leave stays: balances and planning use it.
+      const id = typeof input.id === 'string' ? input.id : '';
+      const list = await loadLeaveTypes(store);
+      const row = list.find((x) => x.id === id);
+      if (!row) throw new ApiError('not_found');
+      if (id === 'annual' || list.length < 2) throw bad();
+      return done('leaveTypeRemoved', { name: row.name }, { 'settings/leaveTypes': list.filter((x) => x.id !== id) });
     }
     case 'saveLeaveType': {
       const t = (input.type ?? {}) as Record<string, unknown>;

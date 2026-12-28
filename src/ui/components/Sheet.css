@@ -6,3 +6,4 @@
 @keyframes ui-sheet-fade { from { opacity: 0; } }
 @keyframes ui-sheet-rise { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ui-sheet__overlay, .ui-sheet { animation: none; } }
+.ui-sheet__host { display: contents; }

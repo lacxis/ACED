@@ -16,6 +16,7 @@ import type { exportReport } from '@/services/db';
 import { downloadReport } from './download';
 import { useAllCorrections, useAllLeaves, useLeavesFor, useRangeRecords, useSettings, useStaff, useTodayFor } from '@/services/hooks';
 import { Button, Card, LoadingState, useToast } from '@/ui/components';
+import { leaveLabel } from '@/domain/leave';
 import './ReportsPage.css';
 
 const MONTHS = 24;
@@ -203,7 +204,7 @@ function Detail({ p, r, days, data, leaves, today, boss, seesFixes, goDay }: { p
   const waiting = (d: string): string => {
     if (corrections.some((c: CorrectionRequest) => c.uid === p.uid && c.date === d && c.status === 'pending')) return 'Time fix waiting for HR';
     const l = leaves.find((x) => x.uid === p.uid && x.status !== 'approved' && isLive(x) && x.startDate <= d && x.endDate >= d);
-    if (l) return `${l.type} leave waiting for approval`;
+    if (l) return `${leaveLabel(l.type)} waiting for approval`;
     return data?.recs[d]?.review ? 'Offline time to check' : '';
   };
   const list = days.map((d, i) => ({ d, c: r.cells[i], rec: data?.recs[d], wait: waiting(d) })).filter(({ d, c, wait }) => d < today && ('LMAVS'.includes(c.code) || wait));

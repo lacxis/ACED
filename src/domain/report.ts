@@ -3,6 +3,7 @@ import { addDays, addMonths } from './dates';
 import { clocksIn } from './permissions';
 import { attendancePct, DAY_WORDS, dayCell, isWorked, leaveTypeDays, tally, type DayCell, type PersonRecords, type Tally } from './register';
 import { workingDates } from './reports';
+import { leaveLabel } from './leave';
 import { businessDate } from './time';
 
 /** The month report and the day register. The screen and the server's download both use this, so they always agree. */
@@ -62,7 +63,7 @@ export function monthCsv(rows: [ReportPerson, MonthRow][], leaveTypes: string[])
   // A type since renamed or removed still has its column if anyone used it that month.
   const types = [...new Set([...leaveTypes, ...rows.flatMap(([, r]) => Object.keys(r.byType))])];
   return toCsv([
-    ['Name', 'Working days', 'Days worked', 'Days late', ...types.map((t) => `${t} leave`), 'No record', 'No clock-out'],
+    ['Name', 'Working days', 'Days worked', 'Days late', ...types.map((t) => leaveLabel(t)), 'No record', 'No clock-out'],
     ...rows.map(([p, r]) => [nameOf(p), r.days, r.t.worked, r.t.late, ...types.map((t) => r.byType[t] ?? 0), r.t.absent, r.t.noOut]),
   ]);
 }

@@ -8,6 +8,7 @@ import { saveLeaveEntitlements, saveProfile, setArchived, setRoles } from '@/ser
 import { useLeaveEntitlements, useLeaveTypes } from '@/services/hooks';
 import { Button, useToast } from '@/ui/components';
 import { Onboard } from './Onboard';
+import { ANNUAL_BY_GRADE } from '@/domain/leave';
 import { full, ManagerOptions, useAct } from './shared';
 
 const ROLES: [Role, string, string][] = [
@@ -66,7 +67,9 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
     } catch (e) { show(reasonFor(e, 'Not everything saved. What’s left is still listed here.'), 'error'); } finally { setSaving(false); }
   };
   const dayInput = (t: { id: string; name: string; days: number }) => (
-    <label key={t.id}>{t.name} leave, days a year<input type="number" min={0} max={366} value={daysOf(t.id, t.days)} onChange={(e) => setDays({ ...days, [t.id]: Math.max(0, Math.min(366, Math.round(Number(e.target.value)) || 0)) })} /><small>Everyone else gets {t.days}.</small></label>
+    <div key={t.id} className="adm__fields"><label>{t.name} leave, days a year<input type="number" min={0} max={366} value={daysOf(t.id, t.days)} onChange={(e) => setDays({ ...days, [t.id]: Math.max(0, Math.min(366, Math.round(Number(e.target.value)) || 0)) })} /><small>Everyone else gets {t.days}.</small></label>
+      {t.id === 'annual' && <span className="adm__grades" role="group" aria-label="Set by grade">{ANNUAL_BY_GRADE.map(([g, n]) => <button key={g} type="button" aria-pressed={daysOf(t.id, t.days) === n} onClick={() => setDays({ ...days, [t.id]: n })}>{g}: {n}</button>)}</span>}
+    </div>
   );
   const text = (k: 'firstName' | 'lastName' | 'position' | 'department', label: string, max: number) => <label>{label}<input value={info[k]} maxLength={max} onChange={(e) => setInfo({ ...info, [k]: e.target.value })} /></label>;
 

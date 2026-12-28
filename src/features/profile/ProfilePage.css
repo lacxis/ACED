@@ -64,3 +64,4 @@
 .prof__st.is-late { color: color-mix(in srgb, var(--warn) 65%, var(--ink)); }
 .prof__st.is-out { color: var(--bad); }
 .prof__chev { color: var(--ink2); font-size: 1.4rem; flex: none; }
+.prof :is(input, textarea)::placeholder, .ui-sheet :is(input, textarea)::placeholder { color: var(--ink3); font-style: italic; }

@@ -89,3 +89,19 @@ describe('settings', () => {
     expect(await code(settings(mk(), ADMIN, { action: 'nope' } as unknown as SettingsInput))).toBe('bad_request');
   });
 });
+
+describe('removing a leave type', () => {
+  it('takes it off the list, keeps annual, and is logged', async () => {
+    const { memoryStore } = await import('./lib/store.memory');
+    const { settings } = await import('./settings');
+    const { DEFAULT_LEAVE_TYPES } = await import('../src/domain/leave');
+    const A = { uid: 'adm', roles: { employee: true, admin: true } as any, name: 'A' };
+    const s = memoryStore({ usersPublic: { adm: { firstName: 'A' } }, settings: { leaveTypes: [...DEFAULT_LEAVE_TYPES, { id: 'personal', name: 'Personal', days: 5 }] } }, new Date('2026-12-28T09:00:00Z'));
+    await settings(s, A, { action: 'removeLeaveType', id: 'personal' });
+    const d = s.dump() as any;
+    expect(d.settings.leaveTypes.map((t: any) => t.id)).not.toContain('personal');
+    expect(Object.values(d.audit).some((e: any) => e.action === 'settings.leaveTypeRemoved' && e.detail.name === 'Personal')).toBe(true);
+    await expect(settings(s, A, { action: 'removeLeaveType', id: 'annual' })).rejects.toMatchObject({ code: 'bad_request' });
+    await expect(settings(s, A, { action: 'removeLeaveType', id: 'nope' })).rejects.toMatchObject({ code: 'not_found' });
+  });
+});

@@ -31,7 +31,7 @@ export function Policies({ staff }: { staff: Employee[] }) {
         <h2>Post a policy</h2>
         <p className="adm__muted">Everyone is asked to read it and tap “I accept”. You see who has.</p>
         <form className="adm__fields" onSubmit={(e) => { e.preventDefault(); void post(); }}>
-          <label>Title<input value={title} maxLength={120} required placeholder="Leave policy 2027" onChange={(e) => setTitle(e.target.value)} /></label>
+          <label>Title<input value={title} maxLength={120} required placeholder="For example: Leave policy 2027" onChange={(e) => setTitle(e.target.value)} /></label>
           <label>Text<textarea value={body} maxLength={8000} rows={8} required onChange={(e) => setBody(e.target.value)} /><small>Plain text. Blank lines start a new paragraph.</small></label>
           <div><Button type="submit" busy={busy} disabled={!title.trim() || !body.trim()}>Post it</Button></div>
         </form>
