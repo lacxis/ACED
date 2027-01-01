@@ -19,6 +19,9 @@ import { useApprovals } from './useApprovals';
 import { Flip } from '@/ui/components/Flip';
 import { useOfficePlan } from '@/services/people';
 import { mondayOf } from '@/features/profile/OfficeWeek';
+import { stillLate } from '@/domain/day';
+import { useRunningLate } from '@/services/day';
+import { lateText } from './late';
 import './TeamPage.css';
 
 /** Right now, the people to look at first: not in, then late, then in, away, done and off. */
@@ -61,7 +64,9 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
   });
   const by = (...ks: Presence[]) => rows.filter((r) => ks.includes(r.st));
   const working = by(...WORKING); const nudge = useNudge();
-  const missing = by('missing'); const remote = by('home', 'client'); const due = by('due');
+  const said = useRunningLate(uids, today, wide);
+  const isLate = (r: { p: Employee; st: Presence }) => ['missing', 'due'].includes(r.st) && stillLate(said[r.p.uid], nowMin);
+  const missing = by('missing').filter((r) => !isLate(r)); const coming = rows.filter(isLate); const remote = by('home', 'client'); const due = by('due').filter((r) => !isLate(r));
   const names = and(missing.slice(0, 3).map((r) => r.p.firstName).concat(missing.length > 3 ? [`${missing.length - 3} more`] : []));
   const lateLine = hmAp(hmToMinutes(rulesOn(today, settings).lateThreshold));
   const open = isWorkingDay(today, settings);
@@ -91,7 +96,8 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
               <span className="team__big">{working.length}<small>/{people.length}</small></span>
               <p>
                 {!open ? 'Today is not a working day. ' : `${working.length} of ${people.length} working${remote.length ? `, ${remote.length} remotely` : ''}. `}
-                {missing.length > 0 ? <><b>{names}</b> {missing.length > 1 ? 'aren’t in and have' : 'isn’t in and has'} no leave. </> : due.length ? `${due.length} still due before ${lateLine}. ` : open ? 'Everyone is accounted for. ' : ''}
+                {missing.length > 0 ? <><b>{names}</b> {missing.length > 1 ? 'aren’t in and have' : 'isn’t in and has'} no leave. </> : due.length ? `${due.length} still due before ${lateLine}. ` : open && !coming.length ? 'Everyone is accounted for. ' : ''}
+                {coming.length > 0 && `${and(coming.map((r) => r.p.firstName))} ${coming.length > 1 ? 'are' : 'is'} running late. `}
                 {items.length > 0 && <button type="button" className="team__link" onClick={() => set('view', 'approvals')}>{items.length === 1 ? '1 request is' : `${items.length} requests are`} waiting for you</button>}
               </p>
             </div>
@@ -102,12 +108,18 @@ function Team({ me, staff, reports }: { me: Employee; staff: Employee[]; reports
               {rows.every((r) => r.st === 'off') ? <p className="team__muted">Everyone is off today.</p> : (
               <ul className="team__mates">
                 {[...rows].sort((x, y) => RIGHT_NOW.indexOf(x.st) - RIGHT_NOW.indexOf(y.st)).map(({ p, rec, st }) => (
-                  <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small><Flip text={st === 'client' && rec?.clientRef?.clientId ? `At ${rec.clientRef.clientId}` : `${PRESENCE_LABEL[st]}${rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}`} /></small></li>
+                  <li key={p.uid} className={`is-${st}`}><span className="team__av" aria-hidden="true">{p.firstName[0]}{p.lastName[0]}</span><b>{p.firstName}</b><small><Flip text={isLate({ p, st }) ? 'Running late' : st === 'client' && rec?.clientRef?.clientId ? `At ${rec.clientRef.clientId}` : `${PRESENCE_LABEL[st]}${rec?.clockIn ? ` ${hm(hmToMinutes(rec.clockOut && st === 'done' ? rec.clockOut : rec.clockIn))}` : ''}`} /></small></li>
                 ))}
               </ul>
               )}
             </Card>
             <div className="team__side">
+              {coming.length > 0 && (
+                <Card as="section">
+                  <h2>Running late</h2>
+                  <ul className="team__list">{coming.map(({ p }) => <li key={p.uid}><div><b>{p.firstName} {p.lastName}</b><small>{lateText(said[p.uid])}</small></div></li>)}</ul>
+                </Card>
+              )}
               {missing.length > 0 && (
                 <Card as="section">
                   <h2>Not in, no leave</h2>

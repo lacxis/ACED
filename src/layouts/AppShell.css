@@ -32,3 +32,10 @@
 }
 .shell-cmd { margin-top: var(--s2); justify-content: space-between; }
 .shell-cmd kbd { font: inherit; font-size: .78rem; font-weight: 700; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink2); }
+
+/* Your own things, then the company's */
+.shell-part { display: grid; gap: 2px; }
+.shell-part + .shell-part { margin-top: var(--s3); }
+.shell-part > p { padding: 0 var(--s3) 4px; font-size: .8rem; font-weight: 700; color: var(--ink2); }
+/* A laptop-height screen still shows Sign out without scrolling. */
+@media (min-width: 900px) and (max-height: 960px) { .sidebar .nav-item { min-height: 38px; } }

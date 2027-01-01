@@ -12,7 +12,6 @@ vi.mock('@/services/db', () => ({
   subscribeStaff: (cb: (s: unknown[]) => void, onError?: (e: unknown) => void) => { h.staffCb = cb; h.staffErr = onError ?? null; return () => {}; },
   subscribeSettings: () => () => {},
   subscribeLeaveTypes: () => () => {},
-  subscribeAnnouncements: () => () => {},
   subscribeRecord: (uid: string, _d: string, cb: (r: unknown) => void) => { h.recSubs++; h.recCbs[uid] = cb; return () => {}; },
 }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u1' } }) }));

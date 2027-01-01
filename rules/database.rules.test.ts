@@ -309,8 +309,8 @@ describe('usersPublic writes', () => {
 });
 
 describe('admin-managed config', () => {
-  it('announcements: admin writes; settings and leaveEntitlements have no browser writes', async () => {
-    await assertSucceeds(set(ref(as('adminOnly'), 'announcements/an2'), { title: 'x' }));
+  it('announcements, settings and leaveEntitlements have no browser writes', async () => {
+    await assertFails(set(ref(as('adminOnly'), 'announcements/an2'), { title: 'x' }));
     await assertFails(set(ref(as('adminOnly'), 'leaveEntitlements/staff'), { annual: 25 }));
     await assertFails(set(ref(as('staff'), 'settings/attendance'), { start: '10:00' }));
     await assertFails(set(ref(as('hrOnly'), 'announcements/an3'), { title: 'x' }));
@@ -474,5 +474,52 @@ describe('review additions (certificates, wins, thanks, plans, policies, new sta
       ['hrOnly', 'onboarding/staff'], ['staff', 'handovers/mate/l2']] as const) {
       await assertFails(set(ref(as(who), path), { x: 1 }));
     }
+  });
+});
+
+describe('a day at work (places, running late, roll calls, notices)', () => {
+  const seedDay = () => env.withSecurityRulesDisabled(async (ctx) => {
+    await update(ref(ctx.database()), {
+      'whereabouts/2026-12-21/staff': 'office',
+      'runningLate/2026-12-21/staff': { at: 1, eta: '09:10', note: 'traffic' },
+      rollCallLive: { id: 'r1', startedAt: 1, byName: 'H' },
+      'rollCalls/r1': { startedAt: 1, byName: 'H', people: { staff: { in: true }, mate: { in: true } } },
+      'calendarKeys/staff': 'k', 'calendarLinks/k': 'staff',
+      'usersPublic/left': prof({ archived: true }),
+    });
+  });
+  it('a colleague sees the place, and still not the record behind it', async () => {
+    await seedDay();
+    for (const who of ['mate', 'outsider', 'exec']) await assertSucceeds(get(ref(as(who), 'whereabouts/2026-12-21')));
+    for (const who of ['left', 'noprofile']) await assertFails(get(ref(as(who), 'whereabouts/2026-12-21')));
+    await assertFails(get(ref(as('mate'), 'whereabouts'))); // one day at a time
+    await assertFails(get(ref(as('mate'), 'records/staff')));
+  });
+  it('running late: the person, their line manager, HR, admin and executives', async () => {
+    await seedDay();
+    for (const who of ['staff', 'mgr', 'hrOnly', 'cover', 'adminOnly', 'exec']) await assertSucceeds(get(ref(as(who), 'runningLate/2026-12-21/staff')));
+    for (const who of ['mate', 'outsider', 'expired', 'left']) await assertFails(get(ref(as(who), 'runningLate/2026-12-21/staff')));
+    for (const who of ['hrOnly', 'adminOnly', 'exec']) await assertSucceeds(get(ref(as(who), 'runningLate/2026-12-21')));
+    for (const who of ['mgr', 'staff']) await assertFails(get(ref(as(who), 'runningLate/2026-12-21')));
+  });
+  it('roll call: everyone knows one is on; only HR, admin and executives see who has answered', async () => {
+    await seedDay();
+    for (const who of ['staff', 'outsider', 'exec']) await assertSucceeds(get(ref(as(who), 'rollCallLive')));
+    for (const who of ['left', 'noprofile']) await assertFails(get(ref(as(who), 'rollCallLive')));
+    for (const who of ['hrOnly', 'cover', 'adminOnly', 'exec']) await assertSucceeds(get(ref(as(who), 'rollCalls')));
+    for (const who of ['staff', 'mgr', 'expired']) await assertFails(get(ref(as(who), 'rollCalls/r1')));
+    await assertSucceeds(get(ref(as('staff'), 'rollCalls/r1/people/staff')));
+    await assertFails(get(ref(as('staff'), 'rollCalls/r1/people/mate')));
+  });
+  it('calendar links are never readable from a browser, not even your own', async () => {
+    await seedDay();
+    for (const who of ['staff', 'hrOnly', 'adminOnly', 'exec']) { await assertFails(get(ref(as(who), 'calendarKeys/staff'))); await assertFails(get(ref(as(who), 'calendarLinks'))); }
+  });
+  it('no browser writes any of them, and notices now go through the server too', async () => {
+    await seedDay();
+    for (const who of ['staff', 'mgr', 'hrOnly', 'adminOnly', 'exec']) {
+      for (const path of ['whereabouts/2026-12-21/staff', 'runningLate/2026-12-21/staff', 'rollCallLive', 'rollCalls/r1/people/staff', 'calendarLinks/z', 'announcements/a2']) await assertFails(set(ref(as(who), path), { x: 1 }));
+    }
+    await assertSucceeds(get(ref(as('staff'), 'announcements')));
   });
 });

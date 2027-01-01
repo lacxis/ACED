@@ -53,7 +53,36 @@ export function usualArrival(history: DayRecord[], today: string): number | null
     .filter((h) => h.date >= from && h.date < today && h.rec.clockIn && weekday(h.date) === weekday(today))
     .map((h) => hmToMinutes(h.rec.clockIn as string))
     .sort((a, b) => a - b);
+  return median(mins);
+}
+
+/** The middle of some sorted minutes; null with fewer than 3 to go on. */
+function median(mins: number[]): number | null {
   if (mins.length < 3) return null;
   const mid = Math.floor(mins.length / 2);
   return mins.length % 2 ? mins[mid] : Math.round((mins[mid - 1] + mins[mid]) / 2);
+}
+
+const LOOK_BACK = 14;
+/** `usual`: the time comes from their own habit, not the end of the working day. */
+export interface ForgottenOut { date: string; clockIn: string; suggest: string | null; usual: boolean }
+/**
+ * The latest day in the last two weeks with a clock-in and no clock-out, and a time to suggest: when this person
+ * usually leaves (last 8 weeks), else when work ended that day. `asked` are days a time fix already covers.
+ * No time is suggested when neither comes after the clock-in.
+ */
+export function forgottenOut(history: DayRecord[], asked: Set<string>, settings: AttendanceSettings, today: string): ForgottenOut | null {
+  const open = history
+    .filter((h) => h.date < today && h.date >= shift(today, -LOOK_BACK) && h.rec.clockIn && !h.rec.clockOut && !h.rec.declared && !asked.has(h.date))
+    .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  if (!open) return null;
+  const clockIn = open.rec.clockIn as string;
+  const from = shift(today, -56);
+  const usual = median(history.filter((h) => h.date >= from && h.date < today && h.rec.clockIn && h.rec.clockOut && !h.rec.declared)
+    .map((h) => hmToMinutes(h.rec.clockOut as string)).sort((a, b) => a - b));
+  const end = rulesOn(open.date, settings).workEnd;
+  const after = (hm: string) => hm > clockIn;
+  const habit = usual === null ? null : `${String(Math.floor(usual / 60)).padStart(2, '0')}:${String(usual % 60).padStart(2, '0')}`;
+  if (habit && after(habit)) return { date: open.date, clockIn, suggest: habit, usual: true };
+  return { date: open.date, clockIn, suggest: after(end) ? end : null, usual: false };
 }

@@ -36,7 +36,7 @@ export function PushCard() {
           </>
         ) : state === 'unavailable' ? <p>{SAY[state]}</p> : (
           <>
-            <p>{state === 'on' ? 'On. You’ll hear about answers to your requests here.' : 'Hear about answers to your requests, and nudges from your manager.'}</p>
+            <p>{state === 'on' ? 'On. Answers to your requests, company notices and roll calls arrive here.' : 'Get answers to your requests, company notices, nudges from your manager and roll calls.'}</p>
             <label className="push__opt"><input type="checkbox" checked={remind} disabled={busy} onChange={(e) => { const v = e.target.checked; setRemind(v); if (state === 'on') void run(() => setReminders(v)); }} />
               <span>Remind me to clock in and out<small>Only on work days. Never on leave, holidays or days off.</small></span></label>
             {state === 'on'

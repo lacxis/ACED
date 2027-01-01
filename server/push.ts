@@ -1,7 +1,8 @@
-import type { AttendanceRecord, LeaveRequest, RoleSet } from '../src/types';
+import type { AttendanceRecord, LeaveRequest, RoleSet, RunningLate } from '../src/types';
 import { clocksIn, isHR } from '../src/domain/permissions';
 import { isOnsiteDay, isWorkingDay, rulesOn } from '../src/domain/schedule';
 import { businessDate, businessTime, hmToMinutes } from '../src/domain/time';
+import { stillLate } from '../src/domain/day';
 import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
@@ -53,7 +54,7 @@ async function nudge(store: Store, caller: Caller, uids: unknown, opts: Opts): P
   for (const uid of new Set(uids as string[])) {
     const lm = await lineManagerOf(store, uid);
     if (!hr && !(lm.active && lm.manager === caller.uid)) throw new ApiError('forbidden');
-    if (!open || !(await due(store, uid, date))) { out.skipped.push(uid); continue; }
+    if (!open || (await saidLate(store, uid, date, nowMin)) || !(await due(store, uid, date))) { out.skipped.push(uid); continue; }
     const tx = await store.transaction<{ by: string; at: number }>(`nudges/${date}/${uid}`, (cur) => (cur ? undefined : { by: caller.uid, at: now.getTime() }));
     if (!tx.committed) { out.already.push(uid); continue; }
     const pub = await store.get<Pub>(`usersPublic/${uid}`);
@@ -66,7 +67,7 @@ async function nudge(store: Store, caller: Caller, uids: unknown, opts: Opts): P
 }
 
 /** Due in today and not there: an active person who clocks in, nothing recorded, no approved leave. */
-async function due(store: Store, uid: string, date: string): Promise<boolean> {
+export async function due(store: Store, uid: string, date: string): Promise<boolean> {
   const [pub, roles, rec, leaves] = await Promise.all([
     store.get<Pub>(`usersPublic/${uid}`), store.get<RoleSet>(`roles/${uid}`),
     store.get<AttendanceRecord>(`records/${uid}/${date}`), store.get<Record<string, LeaveRequest>>(`leaves/${uid}`),
@@ -74,6 +75,11 @@ async function due(store: Store, uid: string, date: string): Promise<boolean> {
   if (!pub || pub.archived === true || !clocksIn(roles ?? {})) return false;
   if (rec?.clockIn || rec?.declared) return false;
   return !Object.values(leaves ?? {}).some((l) => l?.status === 'approved' && l.startDate <= date && l.endDate >= date);
+}
+
+/** They have said they're running late, and the time they gave (if any) hasn't passed. */
+async function saidLate(store: Store, uid: string, date: string, nowMin: number): Promise<boolean> {
+  return stillLate(await store.get<RunningLate>(`runningLate/${date}/${uid}`), nowMin);
 }
 
 const WINDOW = 15;
@@ -94,7 +100,7 @@ export async function reminders(store: Store, opts: PushOpts = {}): Promise<{ se
   let sent = 0;
   for (const [uid, rows] of Object.entries(devices)) {
     if (!Object.values(rows ?? {}).some((t) => t?.remind === true)) continue;
-    if (kind === 'in' ? !(await due(store, uid, date)) : !(await stillIn(store, uid, date))) continue;
+    if (kind === 'in' ? (await saidLate(store, uid, date, m)) || !(await due(store, uid, date)) : !(await stillIn(store, uid, date))) continue;
     const tx = await store.transaction<number>(`jobs/remind-${kind}/${date}/${uid}`, (cur) => (cur ? undefined : now.getTime()));
     if (!tx.committed) continue;
     const msg = kind === 'in'
@@ -104,7 +110,7 @@ export async function reminders(store: Store, opts: PushOpts = {}): Promise<{ se
   }
   return { sent };
 }
-const ampm = (hm: string) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+export const ampm = (hm: string) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
 async function stillIn(store: Store, uid: string, date: string): Promise<boolean> {
   const rec = await store.get<AttendanceRecord>(`records/${uid}/${date}`);
   return !!rec?.clockIn && !rec.clockOut && !rec.declared;

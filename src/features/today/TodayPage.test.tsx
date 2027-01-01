@@ -26,7 +26,7 @@ vi.mock('@/services/hooks', () => ({
   useSettings: () => h.settings.settings,
   useClients: () => [],
   useMyEarlyOut: () => null,
-  useHistory: () => ({ history: [], loading: false, reload: () => {} }),
+  useMyCorrections: () => ({ corrections: [], loading: false }), useHistory: () => ({ history: [], loading: false, reload: () => {} }),
   useMyLeaves: () => ({ leaves: [], loading: false }),
 }));
 vi.mock('@/data/connection', () => ({ useConnection: () => h.conn }));

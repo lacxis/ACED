@@ -11,6 +11,7 @@ import type { Caller } from './lib/caller';
 import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { loadSettings } from './lib/settings';
+import { whereabouts } from './lib/whereabouts';
 
 export type ClockInput =
   | { action: 'in'; location: 'office'; position?: Position; offline?: OfflineClaim; deviceId?: string }
@@ -122,7 +123,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     };
     const tx = await store.transaction<AttendanceRecord>(base, (cur) => (cur?.clockIn || cur?.declared ? undefined : full));
     if (!tx.committed) throw new ApiError('already_clocked_in');
-    await store.update(auditUpdate(store, uid, 'clock.in', { date, time: st.time, stampedBy: st.by, flagged: st.flagged }));
+    await store.update({ [whereabouts(date, uid)]: 'office', ...auditUpdate(store, uid, 'clock.in', { date, time: st.time, stampedBy: st.by, flagged: st.flagged }) });
     return { date, time: st.time, flagged: st.flagged };
   }
 
@@ -139,6 +140,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     }
     await store.update({
       [`${base}/clockOut`]: st.time,
+      [whereabouts(date, uid)]: null,
       // A clock-in that already needs a look keeps its reason unless this one is worse.
       ...(review && (st.flagged || !rec.review) ? { [`${base}/review`]: review } : {}),
       ...(st.evidence ? { [`${base}/offlineOut`]: st.evidence } : {}),
@@ -156,7 +158,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
     const rec: AttendanceRecord = {
       clockIn: null, clockOut: null, workLocation: 'home', declared: true, source: 'self', createdAt,
     };
-    await store.update({ [base]: rec, ...auditUpdate(store, uid, 'clock.wfh', { date }) });
+    await store.update({ [base]: rec, [whereabouts(date, uid)]: 'home', ...auditUpdate(store, uid, 'clock.wfh', { date }) });
     return { date, time, flagged: false };
   }
 
@@ -182,6 +184,7 @@ export async function clock(store: Store, caller: Caller, input: ClockInput): Pr
         clientRef: { clientId }, source: 'self', createdAt,
       };
       updates[`records/${uid}/${d}`] = rec;
+      if (d === date) updates[whereabouts(d, uid)] = 'client';
     }
     Object.assign(updates, auditUpdate(store, uid, 'clock.client', { dates: [...seen], clientId }));
     await store.update(updates);

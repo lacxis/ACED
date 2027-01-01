@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { Employee, AttendanceRecord, AttendanceSettings, Announcement } from '@/types';
+import type { Employee, AttendanceRecord, AttendanceSettings } from '@/types';
 import { normalizeSettings } from '@/domain/schedule';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
@@ -20,7 +20,6 @@ const settingsL = () => sharedFor<AttendanceSettings>('settings', (d, e) =>
   }, e));
 const leaveTypesL = () => sharedFor<LeaveType[]>('leaveTypes', (d, e) =>
   api.subscribeLeaveTypes((t) => d(t && t.length ? t : DEFAULT_LEAVE_TYPES), e));
-const announcementsL = () => sharedFor<Announcement[]>('announcements', (d, e) => api.subscribeAnnouncements(d, e));
 const recordL = (uid: string, date: string) =>
   sharedFor<AttendanceRecord | null>(`record/${uid}/${date}`, (d, e) => api.subscribeRecord(uid, date, d, e));
 
@@ -43,7 +42,6 @@ export function useSettingsResource(): Resource<AttendanceSettings> {
   return useMemo(() => (cached ? { status: 'ready', data: cached } : r), [cached, r]);
 }
 export const useLeaveTypesResource = (): Resource<LeaveType[]> => useShared(leaveTypesL());
-export const useAnnouncementsResource = (): Resource<Announcement[]> => useShared(announcementsL());
 
 /** The signed-in person's record for today. */
 export function useMyTodayResource(): Resource<AttendanceRecord | null> {

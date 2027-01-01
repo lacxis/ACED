@@ -32,7 +32,8 @@
 .over__table thead th { border-top: 0; font-size: .82rem; color: var(--ink2); vertical-align: bottom; line-height: 1.3; }
 .over__stages { list-style: none; padding: 0; margin: var(--s3) 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: var(--s3); font-size: .84rem; color: var(--ink2); }
 .over__stages b { display: block; font-family: var(--fd); font-weight: var(--dispW); font-size: 1.4rem; line-height: 1.2; color: var(--ink); }
-.over__acts { display: flex; gap: var(--s2); }
+.over__acts { display: flex; align-items: center; gap: var(--s2); }
+.over__top .over__acts { flex: none; gap: var(--s3); }
 .over__nw { white-space: nowrap; }
 .over__bars b { align-self: end; }
 .over__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s3); margin-bottom: var(--s4); }

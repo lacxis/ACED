@@ -66,3 +66,20 @@
 .today__cel li:nth-child(3) { animation-delay: 130ms; }
 @keyframes today-cel { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) { .today__cel li { animation: none; } .today__bar span { transition: none; } }
+
+/* Notices, running late, a forgotten clock-out and where everyone is */
+.today__notice { border-left: 4px solid var(--acc); }
+.today__notice p { margin: var(--s2) 0; font-size: .95rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.today__notice small { font-size: .84rem; color: var(--ink2); }
+.today__notice .today__acts, .today__late .today__acts { gap: 0 var(--s4); }
+.today__late { margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.today__times { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--s2); }
+.today__form .today__two { align-items: end; }
+.today__out { margin-top: var(--s3); grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.today__msg .today__form .ui-btn { margin-top: 0; }
+.today__where { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s3); }
+.today__where li { --c: var(--good); padding-left: var(--s3); border-left: 4px solid var(--c); }
+.today__where .is-home { --c: var(--home); } .today__where .is-client { --c: var(--client); }
+.today__where b { display: flex; justify-content: space-between; gap: var(--s2); font-size: .92rem; }
+.today__where b span { color: var(--ink2); }
+.today__where p { font-size: .92rem; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }

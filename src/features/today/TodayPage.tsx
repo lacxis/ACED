@@ -8,7 +8,8 @@ import { onTimeRun, usualArrival } from '@/domain/run';
 import { useAuth } from '@/context/AuthContext';
 import { clocksIn } from '@/domain/permissions';
 import { OverviewPage } from '@/features/overview/OverviewPage';
-import { useHistory, useMyEarlyOut, useMyLeaves, useStaff } from '@/services/hooks';
+import { useHistory, useMyCorrections, useMyEarlyOut, useMyLeaves, useStaff } from '@/services/hooks';
+import { useMyLate } from '@/services/day';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { useNowMinute } from '@/data/useNowMinute';
@@ -24,6 +25,7 @@ import { isLive } from '@/domain/planner';
 import { onceToday } from '@/ui/motion';
 import { OfficeWeek } from '@/features/profile/OfficeWeek';
 import { TodayFirst, TodayLight } from './Extras';
+import { ForgotOut, LateLine, LateSheet, Notices, WhereCard } from './Day';
 import { leaveLabel } from '@/domain/leave';
 import './TodayPage.css';
 
@@ -63,6 +65,8 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const early = useMyEarlyOut(me.uid, today);
   const { leaves } = useMyLeaves(me.uid);
   const { history } = useHistory(me.uid);
+  const { corrections, loading: fixesLoading } = useMyCorrections(me.uid);
+  const late = useMyLate(me.uid, today);
 
   const nowMin = useNowMinute();
   const [popRun] = useState(() => onceToday(`run:${me.uid}`, today));
@@ -70,13 +74,14 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   // Where they say they are, if it isn't what the schedule says. Belongs to one day only.
   const [pick, setPick] = useState<{ day: string; place: 'office' | 'home' } | null>(null);
   const place = pick?.day === today ? pick.place : scheduledLocation(today, settings) === 'home' ? 'home' : 'office';
-  const [sheet, setSheet] = useState<'early' | 'place' | 'plan' | null>(null);
+  const [sheet, setSheet] = useState<'early' | 'place' | 'plan' | 'late' | null>(null);
   const [short, setShort] = useState(false);
 
   const leaveDays = useMemo(() => approvedLeaveDates(leaves, addDays(today, -366), today, settings), [leaves, settings, today]);
   const days = useMemo(() => [...history.filter((h) => h.date !== today), ...(rec ? [{ date: today, rec }] : [])], [history, rec, today]);
   const run = useMemo(() => onTimeRun(days, leaveDays, settings, today), [days, leaveDays, settings, today]);
   const manager = staff.find((s) => s.uid === me.reportingManager && !s.archived)?.firstName ?? 'your line manager';
+  const tell = staff.some((s) => s.uid === me.reportingManager && !s.archived) ? manager : 'HR';
 
   const view = todayView({
     nowMin, settings: rules, rec, onLeave: leaveDays.has(today), working: isWorkingDay(today, settings), place,
@@ -156,6 +161,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
                     <small>Or hold the ring until the circle fills.</small>
                   </>
                 )}
+                {!short && canMove && place === 'office' && clock.online && nowMin < hmToMinutes(rules.workEnd) && <LateLine late={late} who={tell} onOpen={() => setSheet('late')} />}
                 {!short && view.canSend && <Button variant="ghost" onClick={() => void clock.sendNow()} busy={clock.busy}>Send now</Button>}
                 {early?.status === 'pending' && rec?.clockIn && !rec.clockOut && (
                   <Button variant="ghost" onClick={() => { api.cancelEarlyOut(me.uid, today).catch(() => toast('Could not cancel. Try again.', 'error')); }}>Cancel request</Button>
@@ -173,6 +179,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
                   </div>
                 </div>
               )}
+              <ForgotOut me={me} today={today} settings={settings} history={history} corrections={fixesLoading ? null : corrections} skip={missedDay} />
               {canMove && <button type="button" className="today__link" onClick={() => setSheet('place')}>Working somewhere else today?</button>}
               {canMove && place === 'office' && settings.geofence?.enabled && <p className="today__note">Your location is checked when you clock in.</p>}
             </>
@@ -180,8 +187,10 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
         </section>
 
         <div className="today__side">
+          <Notices uid={me.uid} />
           <TodayFirst me={me} today={today} />
           <TodayLight me={me} staff={staff} today={today} />
+          <WhereCard me={me} staff={staff} today={today} />
           <Card as="section">
             <div className="today__ct"><h2>On-time run</h2><span>{run.graceLeft} grace {run.graceLeft === 1 ? 'day' : 'days'} left</span></div>
             <div className="today__run"><b>{run.run}</b><p>{run.run === 1 ? 'working day' : 'working days'} in a row. A late day uses a grace day, so your run carries on.</p></div>
@@ -221,6 +230,7 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           toast(`Sent to ${manager}.`);
         }}
       />
+      <LateSheet open={sheet === 'late'} onClose={() => setSheet(null)} who={tell} nowMin={nowMin} rules={rules} />
       <Sheet open={sheet === 'plan'} onClose={() => setSheet(null)} title="Office days ahead">
         <OfficeWeek me={me} bare />
       </Sheet>

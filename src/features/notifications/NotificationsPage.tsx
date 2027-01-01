@@ -1,124 +1,107 @@
-import { useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { Announcement, Employee } from '@/types';
 import { useAuth } from '@/context/AuthContext';
-import { Card, Button, Badge, EmptyState, SkeletonList, PageHeader } from '@/components/ui';
-import { IconBell } from '@/lib/icons';
-import { canConfigure } from '@/domain/permissions';
+import { fmtDay, fmtRange } from '@/domain/dates';
+import { leaveLabel } from '@/domain/leave';
+import { canConfigure, isHR } from '@/domain/permissions';
 import { useApprovals } from '@/features/team/useApprovals';
-import { businessDate } from '@/domain/time';
-import { useStaff, useAnnouncements, useMyLeaves, useMyCorrections } from '@/services/hooks';
-import * as api from '@/services/db';
-import type { Employee } from '@/types';
+import { reasonFor } from '@/services/api';
+import { callDay, useNotices } from '@/services/day';
+import { useMyCorrections, useMyLeaves, useStaff } from '@/services/hooks';
+import { Button, Card, LoadingState, useToast } from '@/ui/components';
 import { PushCard } from './PushCard';
-
-const fmtWhen = (d: string) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Lagos' }).format(new Date(`${d}T12:00:00Z`));
-const statusBadge = (s: string) => s === 'approved' ? 'present' : s === 'rejected' ? 'absent' : s === 'cancelled' ? 'non_working' : 'late';
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+import './NotificationsPage.css';
 
 export function NotificationsPage() {
   const { user } = useAuth();
-  return user ? <Notifications user={user} /> : null;
+  return user ? <Notifications me={user} /> : null;
 }
 
-function Notifications({ user }: { user: Employee }) {
+function Notifications({ me }: { me: Employee }) {
   const { staff } = useStaff();
-  const { items } = useApprovals(user, staff);
-
-  const isAdmin = canConfigure(user.roles);
-
-  // This person's own recent decisions
-  const { leaves } = useMyLeaves(user.uid);
-  const { corrections } = useMyCorrections(user.uid);
-  const activity = [
-    ...leaves.filter((l) => l.status === 'approved' || l.status === 'rejected').map((l) => ({ kind: 'Leave', when: l.createdAt, status: l.status, detail: `${l.type}, ${fmtWhen(l.startDate)}–${fmtWhen(l.endDate)}` })),
-    ...corrections.filter((c) => c.status === 'approved' || c.status === 'rejected').map((c) => ({ kind: 'Correction', when: c.createdAt, status: c.status, detail: `${fmtWhen(c.date)}` })),
-  ].sort((a, b) => (a.when < b.when ? 1 : -1)).slice(0, 8);
+  const { items } = useApprovals(me, staff);
+  const { leaves } = useMyLeaves(me.uid);
+  const { corrections } = useMyCorrections(me.uid);
+  const decided = (s: string) => s === 'approved' || s === 'rejected';
+  const answers = [
+    ...leaves.filter((l) => decided(l.status)).map((l) => ({ id: l.id, when: l.createdAt, yes: l.status === 'approved', what: `${leaveLabel(l.type)}, ${fmtRange(l.startDate, l.endDate)}` })),
+    ...corrections.filter((c) => decided(c.status)).map((c) => ({ id: c.id, when: c.createdAt, yes: c.status === 'approved', what: `Time fix, ${fmtDay(c.date)}` })),
+  ].sort((a, b) => (a.when < b.when ? 1 : -1)).slice(0, 6);
 
   return (
-    <>
-      <PageHeader title="Notifications" subtitle="Approvals, updates and company announcements." />
-
-      <div style={{ marginBottom: '1.05rem' }}><PushCard /></div>
-
-      {items.length > 0 && (
-        <Card style={{ marginBottom: '1.05rem' }}>
-          <Link to="/attendance?view=approvals" style={attn}><span><b>{items.length}</b> {items.length === 1 ? 'request is' : 'requests are'} waiting for you</span><span style={{ fontWeight: 700 }}>Review</span></Link>
-        </Card>
-      )}
-
-      {activity.length > 0 && (
-        <Card style={{ marginBottom: '1.05rem' }}>
-          <div style={{ fontWeight: 800, fontSize: '.96rem', marginBottom: '.7rem' }}>Your recent updates</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '.55rem' }}>
-            {activity.map((a, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '.6rem', fontSize: '.82rem' }}>
-                <Badge status={statusBadge(a.status)} label={cap(a.status)} />
-                <span>{a.kind} — {a.detail}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      <Announcements isAdmin={isAdmin} authorName={`${user.firstName} ${user.lastName}`} />
-    </>
+    <div className="note ui-new">
+      <header className="note__top"><h1>Notifications</h1></header>
+      {items.length > 0 && <Link to="/attendance?view=approvals" className="note__wait"><b>{items.length === 1 ? '1 request is' : `${items.length} requests are`} waiting for you</b><span>Review</span></Link>}
+      <div className="note__grid">
+        <NoticeBoard posts={isHR(me.roles) || canConfigure(me.roles)} />
+        <div className="note__side">
+          <PushCard />
+          {answers.length > 0 && (
+            <Card as="section">
+              <h2>Answers to your requests</h2>
+              <ul className="note__list">{answers.map((a) => <li key={a.id}><span>{a.what}</span><b className={a.yes ? 'is-yes' : 'is-no'}>{a.yes ? 'Approved' : 'Declined'}</b></li>)}</ul>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
-function Announcements({ isAdmin, authorName }: { isAdmin: boolean; authorName: string }) {
-  const { announcements, loading } = useAnnouncements();
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function post() {
-    if (!title.trim() || !body.trim()) { setError('Add a title and a message.'); return; }
-    setBusy(true); setError('');
-    try {
-      await api.postAnnouncement({ title: title.trim(), body: body.trim(), by: authorName, createdAt: businessDate() });
-      setTitle(''); setBody(''); setOpen(false);
-    } catch { setError('Could not post. Try again.'); } finally { setBusy(false); }
-  }
-  const remove = (id: string) => api.deleteAnnouncement(id).catch(() => {});
-
+function NoticeBoard({ posts }: { posts: boolean }) {
+  const notices = useNotices();
+  const [params, setParams] = useSearchParams();
+  const writing = posts && params.get('post') === '1';
+  const write = (on: boolean) => setParams(on ? { post: '1' } : {}, { replace: true });
   return (
-    <Card>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '.6rem', marginBottom: '.8rem' }}>
-        <div style={{ fontWeight: 800, fontSize: '.96rem' }}>Announcements</div>
-        {isAdmin && <button onClick={() => setOpen(!open)} style={{ marginLeft: 'auto', background: 'var(--soft)', border: 0, borderRadius: 9, padding: '.4rem .8rem', fontWeight: 700, fontSize: '.74rem', color: 'var(--ink)', cursor: 'pointer' }}>{open ? 'Close' : 'Post announcement'}</button>}
-      </div>
-
-      {open && (
-        <div style={{ background: 'var(--soft)', borderRadius: 14, padding: '.9rem', marginBottom: '.9rem' }}>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" style={{ ...inp, marginBottom: '.5rem' }} />
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Message to all staff" rows={3} style={{ ...inp, resize: 'vertical' }} />
-          {error && <div style={{ fontSize: '.76rem', color: 'var(--red)', margin: '.4rem 0' }}>{error}</div>}
-          <div style={{ marginTop: '.6rem' }}><Button onClick={post} disabled={busy}>{busy ? 'Posting…' : 'Post to everyone'}</Button></div>
-        </div>
-      )}
-
-      {loading ? <SkeletonList rows={2} />
-        : announcements.length === 0 ? <EmptyState icon={IconBell} title="No announcements" hint="Company announcements will show up here." />
-        : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.7rem' }}>
-          {announcements.map((a) => (
-            <div key={a.id} style={{ borderLeft: '3px solid var(--orange)', paddingLeft: '.8rem' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '.5rem' }}>
-                <div style={{ fontWeight: 800, fontSize: '.86rem' }}>{a.title}</div>
-                <div className="muted" style={{ fontSize: '.7rem', marginLeft: 'auto' }}>{fmtWhen(a.createdAt)}</div>
-                {isAdmin && <button onClick={() => remove(a.id)} title="Delete" style={{ background: 'none', border: 0, color: 'var(--ink-3)', cursor: 'pointer', fontSize: '1rem' }}>×</button>}
-              </div>
-              <div style={{ fontSize: '.82rem', color: 'var(--ink-2)', marginTop: '.2rem', whiteSpace: 'pre-wrap' }}>{a.body}</div>
-              <div className="muted" style={{ fontSize: '.7rem', marginTop: '.3rem' }}>— {a.by}</div>
-            </div>
-          ))}
-        </div>
+    <Card as="section">
+      <div className="note__head"><h2>Company notices</h2>{posts && !writing && <Button onClick={() => write(true)}>Post a notice</Button>}</div>
+      {writing && <PostForm onDone={() => write(false)} />}
+      {notices === undefined ? <LoadingState label="Loading notices…" /> : !notices.length ? <p className="note__muted">Nothing posted yet.</p> : (
+        <ul className="note__board">{notices.map((n) => <Notice key={n.id} n={n} posts={posts} />)}</ul>
       )}
     </Card>
   );
 }
 
-const attn: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '.6rem', background: 'var(--soft)', borderRadius: 11, padding: '.7rem .85rem', fontSize: '.82rem', color: 'var(--ink)', textDecoration: 'none' };
-const inp: CSSProperties = { width: '100%', padding: '.6rem .7rem', borderRadius: 11, border: '1px solid var(--line)', background: 'var(--card)', fontFamily: 'inherit', fontSize: '.84rem', color: 'var(--ink)' };
+function PostForm({ onDone }: { onDone: () => void }) {
+  const { show } = useToast();
+  const [title, setTitle] = useState(''); const [body, setBody] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const post = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !body.trim()) { setError('Add a title and a message.'); return; }
+    setBusy(true); setError('');
+    try { await callDay({ action: 'notice.post', title: title.trim(), body: body.trim() }); show('Posted. Everyone has been told.'); onDone(); }
+    catch (x) { setError(reasonFor(x, 'It didn’t post. Try again.')); } finally { setBusy(false); }
+  };
+  return (
+    <form className="note__form" noValidate onSubmit={(e) => void post(e)}>
+      <label>Title<input value={title} maxLength={80} autoFocus onChange={(e) => setTitle(e.target.value)} /></label>
+      <label>Message<textarea rows={4} value={body} maxLength={2000} onChange={(e) => setBody(e.target.value)} /></label>
+      <p className="note__muted">Everyone gets an alert if they have notifications on, and sees this on their first screen for a week.</p>
+      {error && <p className="note__err" role="alert">{error}</p>}
+      <div className="note__acts"><Button type="submit" busy={busy}>Post to everyone</Button><Button variant="ghost" onClick={onDone}>Cancel</Button></div>
+    </form>
+  );
+}
+
+function Notice({ n, posts }: { n: Announcement; posts: boolean }) {
+  const { show } = useToast();
+  const [asking, setAsking] = useState(false); const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try { await callDay({ action: 'notice.remove', id: n.id }); show('Notice removed.'); } catch (e) { show(reasonFor(e, 'It wasn’t removed. Try again.'), 'error'); setBusy(false); }
+  };
+  return (
+    <li>
+      <h3>{n.title}</h3>
+      <p>{n.body}</p>
+      <small>{n.by}, {fmtDay(n.createdAt)}</small>
+      {posts && (asking
+        ? <div className="note__acts"><Button variant="danger" busy={busy} onClick={() => void remove()}>Remove for everyone</Button><Button variant="ghost" onClick={() => setAsking(false)}>Keep it</Button></div>
+        : <button type="button" className="note__link" onClick={() => setAsking(true)}>Remove<span className="note__sr"> {n.title}</span></button>)}
+    </li>
+  );
+}

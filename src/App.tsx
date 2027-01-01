@@ -27,6 +27,7 @@ const AppraisalsPage = lazyRoute(() => import('@/features/appraisal/AppraisalsPa
 const GalleryPage = lazyRoute(() => import('@/features/gallery/GalleryPage'));
 const ProfilePage = lazyRoute(() => import('@/features/profile/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const BoardPage = lazyRoute(() => import('@/features/board/BoardPage').then((m) => ({ default: m.BoardPage })));
+const RollCallPage = lazyRoute(() => import('@/features/rollcall/RollCallPage').then((m) => ({ default: m.RollCallPage })));
 const JoinPage = lazyRoute(() => import('@/features/auth/JoinPage').then((m) => ({ default: m.JoinPage })));
 const SHOW_GALLERY = galleryEnabled({ dev: import.meta.env.DEV, context: __BUILD_CONTEXT__ });
 
@@ -64,6 +65,7 @@ function Shell() {
         <Route path="/settings" element={<Navigate to="/directory?tab=settings" replace />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/rollcall" element={<RollCallPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

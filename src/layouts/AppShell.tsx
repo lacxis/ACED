@@ -10,26 +10,32 @@ import { useApprovals } from '@/features/team/useApprovals';
 import type { Employee } from '@/types';
 import { Button, Sheet, useCommandShortcut } from '@/ui/components';
 import { Commands, usesCommands } from '@/features/commands/Commands';
+import { RollCallBanner } from '@/features/rollcall/RollCallBanner';
 import './AppShell.css';
 
-interface Item { to: string; icon: typeof IconGrid; label: string }
+interface Item { to: string; icon: typeof IconGrid; label: string; part: 'you' | 'company' }
 
-/** Nav is built from the person's combined capabilities, not a single role. The first four are the phone's tabs. */
+/** Nav is built from the person's combined capabilities, not a single role. Their own things first, then the company's. */
 export function navFor(roles: Parameters<typeof clocksIn>[0], manages: boolean): Item[] {
-  const own = clocksIn(roles);
-  const items: Item[] = [{ to: '/', icon: own ? IconClock : IconGrid, label: own ? 'Today' : 'Overview' }];
-  if (own && seesCompanyWide(roles)) items.push({ to: '/overview', icon: IconGrid, label: 'Overview' });
-  if (own) items.push({ to: '/leave', icon: IconLeaf, label: 'Leave' }, { to: '/month', icon: IconAward, label: 'My month' });
-  if (manages) items.push({ to: '/attendance', icon: IconUsers, label: 'Team' });
-  items.push({ to: '/appraisals', icon: IconInbox, label: 'Appraisals' });
-  if (manages || seesCompanyWide(roles)) {
-    items.push({ to: '/reports', icon: IconChart, label: 'Reports' }, canConfigure(roles) ? { to: '/directory', icon: IconCog, label: 'Admin' } : { to: '/directory', icon: IconUsers, label: 'People' });
-  }
-  items.push({ to: '/profile', icon: IconUser, label: 'Profile' });
+  const own = clocksIn(roles); const wide = seesCompanyWide(roles);
+  const you: Omit<Item, 'part'>[] = []; const company: Omit<Item, 'part'>[] = [];
+  if (own) you.push({ to: '/', icon: IconClock, label: 'Today' }, { to: '/leave', icon: IconLeaf, label: 'Leave' }, { to: '/month', icon: IconAward, label: 'My month' });
+  if (wide) company.push({ to: own ? '/overview' : '/', icon: IconGrid, label: 'Overview' });
+  if (manages) company.push({ to: '/attendance', icon: IconUsers, label: 'Team' });
+  (wide ? company : you).push({ to: '/appraisals', icon: IconInbox, label: 'Appraisals' });
+  if (manages || wide) company.push({ to: '/reports', icon: IconChart, label: 'Reports' }, canConfigure(roles) ? { to: '/directory', icon: IconCog, label: 'Admin' } : { to: '/directory', icon: IconUsers, label: 'People' });
   // The arrivals board, for a screen in reception: people who see everyone's day.
-  if (seesCompanyWide(roles)) items.push({ to: '/board', icon: IconTv, label: 'Arrivals board' });
-  items.push({ to: '/notifications', icon: IconBell, label: 'Notifications' });
-  return items;
+  if (wide) company.push({ to: '/board', icon: IconTv, label: 'Arrivals board' });
+  you.push({ to: '/profile', icon: IconUser, label: 'Profile' }, { to: '/notifications', icon: IconBell, label: 'Notifications' });
+  return [...you.map((i): Item => ({ ...i, part: 'you' })), ...company.map((i): Item => ({ ...i, part: 'company' }))];
+}
+
+/** The phone's four tabs, the most used first. The bell is at the top of every screen and the board is for a big one, so neither is repeated under More. */
+export function phoneNav(items: Item[]): { tabs: Item[]; rest: Item[] } {
+  const wide = items.some((i) => i.label === 'Overview');
+  const first = wide ? ['Today', 'Overview', 'Team', 'Leave', 'Appraisals', 'Reports'] : ['Today', 'Leave', 'My month', 'Team', 'Appraisals', 'Profile'];
+  const tabs = first.flatMap((l) => items.filter((i) => i.label === l)).slice(0, 4);
+  return { tabs, rest: items.filter((i) => !tabs.includes(i) && i.to !== '/notifications' && i.to !== '/board') };
 }
 
 /** Set or clear the number on the installed app's icon. Quietly does nothing where it isn't supported. */
@@ -38,7 +44,6 @@ export async function appBadge(n: number, nav: Partial<Pick<Navigator, 'setAppBa
 }
 
 const initials = (a: string, b: string) => `${a[0] ?? ''}${b[0] ?? ''}`.toUpperCase();
-const TABS = 4;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -64,8 +69,9 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
   useEffect(() => { void appBadge(waiting); }, [waiting]);
   const badge = isHR(user.roles) ? '/overview' : '/attendance';
   const count = (to: string) => (to === badge && waiting > 0 ? <span className="shell-n">{waiting}<span className="shell-sr"> waiting for you</span></span> : null);
-  const tabs = items.slice(0, TABS);
-  const rest = items.slice(TABS);
+  const { tabs, rest } = phoneNav(items);
+  const parts = [items.filter((i) => i.part === 'you'), items.filter((i) => i.part === 'company')].filter((l) => l.length);
+  const grouped = seesCompanyWide(user.roles) && parts.length > 1;
   const inRest = rest.some((it) => pathname.startsWith(it.to));
 
   return (
@@ -73,8 +79,11 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
       <aside className="sidebar">
         <Logo height={30} />
         <nav aria-label="Main">
-          {items.map((it) => (
-            <NavLink key={it.to} to={it.to} end={it.to === '/'} className="nav-item"><it.icon size={20} /><span>{it.label}</span>{count(it.to)}</NavLink>
+          {parts.map((list) => (
+            <div key={list[0].part} className="shell-part" role={grouped ? 'group' : undefined} aria-label={grouped ? (list[0].part === 'you' ? 'You' : 'Company') : undefined}>
+              {grouped && <p aria-hidden="true">{list[0].part === 'you' ? 'You' : 'Company'}</p>}
+              {list.map((it) => <NavLink key={it.to} to={it.to} end={it.to === '/'} className="nav-item"><it.icon size={20} /><span>{it.label}</span>{count(it.to)}</NavLink>)}
+            </div>
           ))}
         </nav>
         {cmds && <button type="button" className="nav-item shell-cmd" aria-haspopup="dialog" onClick={() => setCmd(true)}><span>Commands</span><kbd>Ctrl K</kbd></button>}
@@ -90,7 +99,7 @@ function Shell({ user, children }: { user: Employee; children: ReactNode }) {
         <NavLink to="/notifications" className="shell-icon" aria-label="Notifications"><IconBell size={21} /></NavLink>
       </header>
 
-      <main className="main"><div className="main-inner">{children}</div></main>
+      <main className="main"><div className="main-inner"><RollCallBanner me={user} />{children}</div></main>
 
       <nav className="bottom-nav" aria-label="Main">
         {tabs.map((it) => (

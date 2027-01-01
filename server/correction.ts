@@ -7,6 +7,7 @@ import { ApiError } from './lib/errors';
 import { auditUpdate } from './lib/audit';
 import { validDate } from './lib/dates';
 import { declineNote } from './lib/note';
+import { placeOf, whereabouts } from './lib/whereabouts';
 
 export type CorrectionInput =
   | { action: 'request'; date: string; clockIn?: string | null; clockOut?: string | null; workLocation?: WorkLocation; reason: string }
@@ -112,6 +113,7 @@ async function decide(store: Store, caller: Caller, inp: Extract<CorrectionInput
     }));
     if (!rt.committed) throw new ApiError('conflict');
     updates[`${path}/applying`] = null;
+    if (corr.date === businessDate(store.now())) updates[whereabouts(corr.date, inp.ownerUid)] = placeOf(rt.value);
   }
   Object.assign(updates, auditUpdate(store, caller.uid, inp.approve ? 'correction.approved' : 'correction.rejected', {
     uid: inp.ownerUid, correctionId: inp.id, date: corr.date, by: caller.name,

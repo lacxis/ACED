@@ -12,6 +12,7 @@ import { notifyApprovers } from '@/services/notify';
 import { reasonFor } from '@/services/api';
 import * as api from '@/services/db';
 import { Button, Calendar, Card, LoadingState, useToast, type CalendarMark } from '@/ui/components';
+import { addToOutlook, OutlookCard } from './Outlook';
 import './LeavePlanner.css';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -133,12 +134,12 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
             {picks.length > 0 && (
               <Card as="section">
                 <h2>Smart picks</h2>
-                <p className="plan__muted">Public holidays are counted in.</p>
+                <p className="plan__muted">The best breaks in the year ahead, with public holidays counted in.</p>
                 <ul className="plan__picks">
                   {picks.map((p) => (
                     <li key={p.label}><button type="button" aria-pressed={range?.start === p.start && range.end === p.end} onClick={() => usePick(p.start, p.end)}>
                       <b>{p.label}: {plural(p.total, 'day')} off in a row</b>
-                      <span>Take {fmtRange(p.start, p.end)}, {plural(p.days.length, 'leave day')}. You’re off {fmtDay(p.from)} to {fmtDay(p.to)}.</span>
+                      <span>Take {fmtRange(p.start, p.end)}{p.start.slice(0, 4) !== year ? ` ${p.start.slice(0, 4)}` : ''}, {plural(p.days.length, 'leave day')}{p.around.length ? `, around ${and(p.around)}` : ''}. You’re off {fmtDay(p.from)} to {fmtDay(p.to)}.</span>
                     </button></li>
                   ))}
                 </ul>
@@ -185,7 +186,7 @@ export function LeavePlanner({ me, staff }: { me: Employee; staff: Employee[] })
               </section>
             )}
           </div>
-          <Requests leaves={leaves} manager={manager} uid={me.uid} settings={settings} />
+          <div className="plan__side"><Requests leaves={leaves} manager={manager} uid={me.uid} settings={settings} /><OutlookCard leads={staff.some((s) => s.reportingManager === me.uid && !s.archived)} /></div>
         </div>
       )}
     </div>
@@ -222,6 +223,7 @@ function Requests({ leaves, manager, uid, settings }: { leaves: LeaveRequest[]; 
 }
 
 function Request({ r, manager, uid, settings }: { r: LeaveRequest; manager: string | null; uid: string; settings: AttendanceSettings }) {
+  const today = useToday();
   const { show: toast } = useToast();
   const { reason, declined } = useLeaveReason(uid, r.id);
   const [asking, setAsking] = useState(false);
@@ -244,6 +246,7 @@ function Request({ r, manager, uid, settings }: { r: LeaveRequest; manager: stri
       {r.status !== 'cancelled' && (
         <ol className="plan__track">{steps.map((s) => <li key={s.label} className={`is-${s.state}`} aria-current={s.state === 'now' ? 'step' : undefined}>{s.label}<span className="plan__sr">{s.state === 'done' ? ', done' : s.state === 'no' ? ', declined' : s.state === 'now' ? ', waiting' : ', not yet'}</span></li>)}</ol>
       )}
+      {r.status === 'approved' && r.endDate >= today && <button type="button" className="plan__link" onClick={() => addToOutlook(r)}>Add to Outlook<span className="plan__sr"> {fmtRange(r.startDate, r.endDate)}</span></button>}
       {canWithdrawLeave(r.status) && (asking ? (
         <div className="plan__acts"><Button variant="danger" busy={busy} onClick={() => void withdraw()}>Withdraw request</Button><Button variant="ghost" onClick={() => setAsking(false)}>Keep it</Button></div>
       ) : <button type="button" className="plan__link" onClick={() => setAsking(true)}>Withdraw<span className="plan__sr"> {fmtRange(r.startDate, r.endDate)}</span></button>)}
