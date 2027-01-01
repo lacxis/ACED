@@ -188,3 +188,22 @@ describe('leave in Outlook', () => {
     for (const bad of [null, '', 'x', '../usersPublic', 'a'.repeat(33), 'a/b'.padEnd(32, 'c')]) expect(await calendarFeed(s, bad)).toBeNull();
   });
 });
+
+describe('phone numbers', () => {
+  it('people save their own, kept out of the staff list and out of the log', async () => {
+    const s = mk('08:05', { }); await s.update({ 'usersPublic/ade/phone': '0700' });
+    await day(s, ADE, { action: 'phone.save', phone: ' 0801  234 5678 ' });
+    expect(dump(s).phones).toEqual({ ade: '0801 234 5678' }); expect(dump(s).usersPublic.ade.phone).toBeUndefined();
+    expect(JSON.stringify(dump(s).audit ?? dump(s).auditLog ?? {})).not.toContain('234');
+    await day(s, ADE, { action: 'phone.save', phone: '' }); expect(dump(s).phones?.ade).toBeUndefined();
+  });
+  it('only HR and admin change someone else’s', async () => {
+    const s = mk(); const other = { action: 'phone.save', uid: 'uche', phone: '+234 801 234 5678' } as const;
+    for (const c of [ADE, BOLA, EXEC]) expect(await code(day(s, c, other))).toBe('forbidden');
+    for (const c of [GRACE, SAM]) expect(await code(day(s, c, other))).toBe('none');
+    expect(await code(day(s, SAM, { ...other, uid: 'gone' }))).toBe('not_found');
+  });
+  it('refuses what can’t be a number', async () => {
+    for (const phone of ['123', 'call me', '0801 234 5678 90 12 34', '<b>08012345678', 5 as never]) expect(await code(day(mk(), ADE, { action: 'phone.save', phone }))).toBe('bad_request');
+  });
+});

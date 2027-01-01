@@ -10,6 +10,7 @@ import {
 } from '@/services/people';
 import { Button, Card, Chip, LoadingState, Sheet, useToast } from '@/ui/components';
 import { OfficeWeek } from './OfficeWeek';
+import { PhoneCard } from './PhoneCard';
 import './ProfilePage.css';
 
 /** Profile: what someone has earned and agreed to. Certificates, wins, thanks, policies, celebrations, office days. */
@@ -29,6 +30,7 @@ function Profile({ me }: { me: Employee }) {
         <p>Your certificates, your wins and the thanks you’ve had. Only you see your wins.</p>
       </header>
       <div className="prof__grid">
+        <PhoneCard me={me} />
         <Certs uid={me.uid} />
         <Wins uid={me.uid} />
         <ThanksCard me={me} />

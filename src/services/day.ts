@@ -27,6 +27,10 @@ export function useRunningLate(uids: string[], date: string, wide: boolean): Rec
   return wide ? all ?? {} : mine;
 }
 
+/** Your own number; everyone's only for HR, admin and executives. */
+export const useMyPhone = (uid: string | null) => useNode<string>(uid && `phones/${uid}`);
+export const usePhones = () => useNode<Record<string, string>>('phones');
+
 export const useRollCallLive = () => useNode<RollCallLive>('rollCallLive');
 export const useMyRollCall = (id: string | null, uid: string) => useNode<RollCallPerson>(id && `rollCalls/${id}/people/${uid}`);
 /** Every roll call, newest first; for people who see the whole company. */

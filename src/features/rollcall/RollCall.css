@@ -39,3 +39,5 @@
 .rollp__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 1000px) { .rollp h1 { font-size: 1.75rem; } .rollp__two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .rollp__list.is-safe li { animation: none; } .rollp__bar span { transition: none; } }
+.rollp__miss { margin-top: var(--s3); font-size: .92rem; } .rollp__miss summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rollp__miss summary:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }

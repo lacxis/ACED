@@ -484,6 +484,7 @@ describe('a day at work (places, running late, roll calls, notices)', () => {
       'runningLate/2026-12-21/staff': { at: 1, eta: '09:10', note: 'traffic' },
       rollCallLive: { id: 'r1', startedAt: 1, byName: 'H' },
       'rollCalls/r1': { startedAt: 1, byName: 'H', people: { staff: { in: true }, mate: { in: true } } },
+      'phones/staff': '0801', 'phones/mate': '0802',
       'calendarKeys/staff': 'k', 'calendarLinks/k': 'staff',
       'usersPublic/left': prof({ archived: true }),
     });
@@ -510,6 +511,13 @@ describe('a day at work (places, running late, roll calls, notices)', () => {
     for (const who of ['staff', 'mgr', 'expired']) await assertFails(get(ref(as(who), 'rollCalls/r1')));
     await assertSucceeds(get(ref(as('staff'), 'rollCalls/r1/people/staff')));
     await assertFails(get(ref(as('staff'), 'rollCalls/r1/people/mate')));
+  });
+  it('phone numbers: your own, and HR, admin and executives; never colleagues or line managers', async () => {
+    await assertSucceeds(get(ref(as('staff'), 'phones/staff')));
+    for (const who of ['mate', 'mgr', 'outsider', 'expired', 'left']) await assertFails(get(ref(as(who), 'phones/staff')));
+    for (const who of ['staff', 'mgr']) await assertFails(get(ref(as(who), 'phones')));
+    for (const who of ['hrOnly', 'cover', 'adminOnly', 'exec']) await assertSucceeds(get(ref(as(who), 'phones')));
+    for (const who of ['staff', 'hrOnly', 'adminOnly']) await assertFails(set(ref(as(who), 'phones/staff'), '0803'));
   });
   it('calendar links are never readable from a browser, not even your own', async () => {
     await seedDay();

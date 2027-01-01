@@ -5,11 +5,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useToday } from '@/data/useToday';
 import { fmtDay } from '@/domain/dates';
 import { rollCount } from '@/domain/day';
-import { canConfigure, isHR, seesCompanyWide } from '@/domain/permissions';
+import { canConfigure, clocksIn, isHR, seesCompanyWide } from '@/domain/permissions';
 import { businessDate, businessTime, hmToMinutes } from '@/domain/time';
 import { hmAp } from '@/features/today/view';
 import { reasonFor, ServerError } from '@/services/api';
-import { callDay, useRollCallLive, useRollCalls, useWhereabouts } from '@/services/day';
+import { callDay, usePhones, useRollCallLive, useRollCalls, useWhereabouts } from '@/services/day';
 import { useStaff } from '@/services/hooks';
 import { Button, Card, HoldButton, LoadingState, Sheet, useToast } from '@/ui/components';
 import './RollCall.css';
@@ -29,19 +29,21 @@ function Page({ me }: { me: Employee }) {
   const { staff } = useStaff();
   const live = useRollCallLive();
   const calls = useRollCalls(true);
+  const phones = usePhones();
+  const phoneOf = (s?: Employee) => (s ? phones?.[s.uid] ?? s.phone : undefined);
   const runs = isHR(me.roles) || canConfigure(me.roles);
   if (live === undefined || calls === undefined) return <div className="rollp ui-new"><LoadingState label="Loading…" /></div>;
   const call = live ? calls.find((c) => c.id === live.id) : undefined;
   return (
     <div className="rollp ui-new">
       <header className="rollp__top"><h1>Roll call</h1><p>{live ? `Started by ${live.byName} at ${at(live.startedAt)}${live.drill ? '. This is a practice.' : ''}` : 'Check that everyone in the office is safe.'}</p></header>
-      {live ? <Live id={live.id} call={call} staff={staff} runs={runs} /> : runs ? <Start /> : <Card><p>No roll call is on.</p></Card>}
+      {live ? <Live id={live.id} call={call} staff={staff} runs={runs} phoneOf={phoneOf} /> : runs ? <Start missing={phones === undefined ? [] : staff.filter((s) => !s.archived && clocksIn(s.roles) && !phoneOf(s)).map((s) => `${s.firstName} ${s.lastName}`)} /> : <Card><p>No roll call is on.</p></Card>}
       <Past calls={calls.filter((c) => c.endedAt).slice(0, 5)} staff={staff} />
     </div>
   );
 }
 
-function Start() {
+function Start({ missing }: { missing: string[] }) {
   const today = useToday();
   const where = useWhereabouts(today);
   const [drill, setDrill] = useState(false);
@@ -60,12 +62,16 @@ function Start() {
       <p>Each gets an alert and taps “I’m safe”. People due in who haven’t clocked in are asked too, in case they’re in the building.</p>
       <label className="rollp__opt"><input type="checkbox" checked={drill} onChange={(e) => setDrill(e.target.checked)} /><span><b>This is a practice</b><small>The alert says so, and it’s marked in the record.</small></span></label>
       <HoldButton label={busy ? 'Starting…' : drill ? 'Hold to start a practice' : 'Hold to start a roll call'} holdMs={1000} disabled={busy} onComplete={() => void start()} />
+      {missing.length > 0 && (
+        <details className="rollp__miss"><summary>{people(missing.length)} {missing.length === 1 ? 'has' : 'have'} no phone number in ACED</summary>
+          <p>{missing.join(', ')}. They can add it in Profile, or an admin can in Admin, People.</p></details>
+      )}
       <p className="rollp__muted">In danger, call the emergency services first. This list doesn’t call anyone for you.</p>
     </Card>
   );
 }
 
-function Live({ id, call, staff, runs }: { id: string; call?: RollCall; staff: Employee[]; runs: boolean }) {
+function Live({ id, call, staff, runs, phoneOf }: { id: string; call?: RollCall; staff: Employee[]; runs: boolean; phoneOf: (s?: Employee) => string | undefined }) {
   const { show } = useToast();
   const [busy, setBusy] = useState('');
   const [ending, setEnding] = useState(false);
@@ -79,10 +85,10 @@ function Live({ id, call, staff, runs }: { id: string; call?: RollCall; staff: E
   const answered = (s: 'safe' | 'out') => Object.entries(call?.people ?? {}).filter(([, p]) => p.status === s).sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0));
   const done = c.safe + c.out;
   const row = (uid: string, p?: RollCallPerson) => {
-    const s = staff.find((x) => x.uid === uid); const name = s ? `${s.firstName} ${s.lastName}` : 'Someone';
+    const s = staff.find((x) => x.uid === uid); const name = s ? `${s.firstName} ${s.lastName}` : 'Someone'; const phone = phoneOf(s);
     return (
       <li key={uid}>
-        <div><b>{name}</b>{p ? <small>{at(p.at ?? 0)}{p.by ? `, by ${p.by}` : ''}</small> : s?.phone ? <a className="roll__link" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>Call {s.phone}</a> : <small>No phone number in ACED</small>}</div>
+        <div><b>{name}</b>{p ? <small>{at(p.at ?? 0)}{p.by ? `, by ${p.by}` : ''}</small> : phone ? <a className="roll__link" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>Call {phone}</a> : <small>No phone number in ACED</small>}</div>
         {runs && (p ? (p.by && p.status === 'safe' ? <Button variant="ghost" busy={busy === uid} onClick={() => void mark(uid, null)}>Undo<span className="rollp__sr"> for {name}</span></Button> : null)
           : <Button busy={busy === uid} onClick={() => void mark(uid, 'safe')}>Mark safe<span className="rollp__sr"> {name}</span></Button>)}
       </li>

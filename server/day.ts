@@ -1,6 +1,6 @@
 import type { Announcement, AttendanceRecord, RollCall, RollCallLive, RollCallPerson, RoleSet, RunningLate } from '../src/types';
 import { clocksIn, isHR } from '../src/domain/permissions';
-import { rollCount } from '../src/domain/day';
+import { cleanPhone, rollCount } from '../src/domain/day';
 import { isOnsiteDay, isWorkingDay, rulesOn } from '../src/domain/schedule';
 import { businessDate, businessTime } from '../src/domain/time';
 import type { Store } from './lib/store';
@@ -24,6 +24,7 @@ export type DayInput =
   | { action: 'notice.remove'; id: string }
   | { action: 'calendar.link'; fresh?: boolean }
   | { action: 'calendar.off' }
+  | { action: 'phone.save'; phone: string; uid?: string }
   | { action: 'rollcall.start'; drill: boolean }
   | { action: 'rollcall.answer'; id: string; status: 'safe' | 'out' }
   | { action: 'rollcall.mark'; id: string; uid: string; status: 'safe' | 'out' | null }
@@ -71,6 +72,7 @@ export async function day(store: Store, caller: Caller, input: DayInput, opts: O
     }
     case 'calendar.link': return { key: await calendarKey(store, caller.uid, a.fresh === true) };
     case 'calendar.off': await calendarOff(store, caller.uid); return {};
+    case 'phone.save': return savePhone(store, caller, a);
     case 'rollcall.start': return startRollCall(store, caller, a.drill, opts);
     case 'rollcall.answer': case 'rollcall.mark': case 'rollcall.again': case 'rollcall.end': return inRollCall(store, caller, a, opts);
   }
@@ -112,6 +114,23 @@ async function reach(store: Store, uid: string, msg: PushMsg, opts: Opts): Promi
   if (await pushTo(store, uid, msg, opts)) return true;
   const link = (opts.baseUrl ?? siteUrl()).replace(/\/+$/, '') + msg.path;
   return !!p.email && sendTemplate(p.email, 'decision', { title: msg.title, detail: msg.body, link }, opts);
+}
+
+/* ---------- Phone numbers ---------- */
+
+/** Your own number, or anyone's for HR and admin. Kept apart from the staff list, which every colleague can read. */
+async function savePhone(store: Store, caller: Caller, a: Record<string, unknown>): Promise<DayResult> {
+  const uid = a.uid === undefined ? caller.uid : id(a.uid);
+  if (uid !== caller.uid) {
+    onlyRuns(caller);
+    const p = await store.get<{ archived?: boolean }>(`usersPublic/${uid}`);
+    if (!p || p.archived === true) throw new ApiError('not_found');
+  }
+  const phone = typeof a.phone === 'string' ? cleanPhone(a.phone) : null;
+  if (phone === null) throw new ApiError('bad_request');
+  // An older number in the staff list goes, so the private one is the only copy. The log never holds the number.
+  await store.update({ [`phones/${uid}`]: phone || null, [`usersPublic/${uid}/phone`]: null, ...auditUpdate(store, caller.uid, phone ? 'phone.saved' : 'phone.removed', { uid }) });
+  return {};
 }
 
 /* ---------- Notices ---------- */

@@ -31,3 +31,11 @@ export function rollCount(people: Record<string, RollCallPerson> | undefined): R
     waiting: counted.filter(([, p]) => !p.status).map(([u]) => u), maybe: all.filter(([, p]) => !p.in && !p.status).map(([u]) => u),
   };
 }
+
+/** A phone number as typed, tidied: '' when empty, null when it can't be one (7 to 15 digits, with an optional + in front). */
+export function cleanPhone(typed: string): string | null {
+  const t = typed.trim().replace(/\s+/g, ' ');
+  if (!t) return '';
+  const digits = t.replace(/\D/g, '').length;
+  return /^\+?[\d ()-]+$/.test(t) && t.length <= 30 && digits >= 7 && digits <= 15 ? t : null;
+}
