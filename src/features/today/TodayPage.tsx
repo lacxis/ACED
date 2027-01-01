@@ -4,11 +4,12 @@ import type { AttendanceSettings, Employee } from '@/types';
 import { businessDate, businessTime, hmToMinutes } from '@/domain/time';
 import { holidayName, isHoliday, isWorkingDay, scheduledLocation, rulesOn } from '@/domain/schedule';
 import { approvedLeaveDates, workingDates } from '@/domain/reports';
-import { onTimeRun, usualArrival } from '@/domain/run';
+import { onTimeRun, usualArrival, forgottenDay } from '@/domain/run';
 import { useAuth } from '@/context/AuthContext';
 import { clocksIn } from '@/domain/permissions';
 import { OverviewPage } from '@/features/overview/OverviewPage';
-import { useHistory, useMyEarlyOut, useMyLeaves, useStaff } from '@/services/hooks';
+import { useHistory, useMyCorrections, useMyEarlyOut, useMyLeaves, useStaff } from '@/services/hooks';
+import { useMyLate } from '@/services/day';
 import * as api from '@/services/db';
 import { notifyApprovers } from '@/services/notify';
 import { useNowMinute } from '@/data/useNowMinute';
@@ -24,6 +25,8 @@ import { isLive } from '@/domain/planner';
 import { onceToday } from '@/ui/motion';
 import { OfficeWeek } from '@/features/profile/OfficeWeek';
 import { TodayFirst, TodayLight } from './Extras';
+import { FixSheet, type FixDraft } from '@/features/month/FixSheet';
+import { CameInEarlier, ForgotDay, ForgotOut, LateLine, LateSheet, Notices, WhereCard } from './Day';
 import { leaveLabel } from '@/domain/leave';
 import './TodayPage.css';
 
@@ -63,6 +66,8 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const early = useMyEarlyOut(me.uid, today);
   const { leaves } = useMyLeaves(me.uid);
   const { history } = useHistory(me.uid);
+  const { corrections, loading: fixesLoading } = useMyCorrections(me.uid);
+  const late = useMyLate(me.uid, today);
 
   const nowMin = useNowMinute();
   const [popRun] = useState(() => onceToday(`run:${me.uid}`, today));
@@ -70,13 +75,14 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   // Where they say they are, if it isn't what the schedule says. Belongs to one day only.
   const [pick, setPick] = useState<{ day: string; place: 'office' | 'home' } | null>(null);
   const place = pick?.day === today ? pick.place : scheduledLocation(today, settings) === 'home' ? 'home' : 'office';
-  const [sheet, setSheet] = useState<'early' | 'place' | 'plan' | null>(null);
+  const [sheet, setSheet] = useState<'early' | 'place' | 'plan' | 'late' | null>(null);
   const [short, setShort] = useState(false);
 
   const leaveDays = useMemo(() => approvedLeaveDates(leaves, addDays(today, -366), today, settings), [leaves, settings, today]);
   const days = useMemo(() => [...history.filter((h) => h.date !== today), ...(rec ? [{ date: today, rec }] : [])], [history, rec, today]);
   const run = useMemo(() => onTimeRun(days, leaveDays, settings, today), [days, leaveDays, settings, today]);
   const manager = staff.find((s) => s.uid === me.reportingManager && !s.archived)?.firstName ?? 'your line manager';
+  const tell = staff.some((s) => s.uid === me.reportingManager && !s.archived) ? manager : 'HR';
 
   const view = todayView({
     nowMin, settings: rules, rec, onLeave: leaveDays.has(today), working: isWorkingDay(today, settings), place,
@@ -124,6 +130,19 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
   const homeDays = workingDates(addDays(today, 1), addDays(today, 7), settings).filter((d) => dayKind(d, settings) === 'Home').slice(0, 2);
   const myLeave = leaves.filter((l) => isLive(l) && l.endDate > today && l.startDate <= addDays(today, 21)).sort((a, b) => (a.startDate < b.startDate ? -1 : 1));
   const holidays = (settings.holidays ?? []).filter((h) => h.date > today && h.date <= addDays(today, 21) && isWorkingDay(h.date, { ...settings, holidays: [] })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  // Forgot to clock in: today, and the latest past day with nothing on it. Both go to HR as a time fix.
+  const [fix, setFix] = useState<FixDraft | null>(null);
+  const askedToday = corrections.find((c) => c.date === today && c.status === 'pending' && c.clockIn);
+  const canSayEarlier = !fixesLoading && clock.online && queued.in === undefined && isWorkingDay(today, settings) && !leaveDays.has(today) && !rec?.declared
+    && nowMin >= hmToMinutes(rules.workStart) && (!rec?.clockIn || rec.clockIn > rules.workStart) && rec?.source !== 'correction';
+  const dayPlace = (d: string): FixDraft['place'] => (scheduledLocation(d, settings) === 'home' ? 'home' : 'office');
+  const sayEarlier = () => setFix({ date: today, clockIn: rec?.clockIn ?? '', clockOut: rec?.clockOut ?? '', reason: 'Forgot to clock in', missed: false, hasRecord: !!rec, place: pick?.day === today ? place : dayPlace(today), onlyIn: !!rec || nowMin < hmToMinutes(rules.workEnd) });
+  const emptyDay = useMemo(() => {
+    if (fixesLoading) return null;
+    const covered = new Set([...leaveDays, ...corrections.filter((c) => c.status !== 'cancelled').map((c) => c.date)]);
+    for (const l of leaves.filter(isLive)) for (let d = l.startDate; d <= l.endDate; d = addDays(d, 1)) covered.add(d);
+    return forgottenDay(history, covered, settings, today);
+  }, [fixesLoading, corrections, leaves, leaveDays, history, settings, today]);
   const missedDay = missed ? businessDate(new Date(missed.deviceTime)) : '';
 
   return (
@@ -156,6 +175,8 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
                     <small>Or hold the ring until the circle fills.</small>
                   </>
                 )}
+                {!short && !askedToday && canMove && place === 'office' && clock.online && nowMin < hmToMinutes(rules.workEnd) && <LateLine late={late} who={tell} onOpen={() => setSheet('late')} />}
+                {!short && canSayEarlier && <CameInEarlier clockIn={rec?.clockIn ?? null} asked={askedToday} onOpen={sayEarlier} />}
                 {!short && view.canSend && <Button variant="ghost" onClick={() => void clock.sendNow()} busy={clock.busy}>Send now</Button>}
                 {early?.status === 'pending' && rec?.clockIn && !rec.clockOut && (
                   <Button variant="ghost" onClick={() => { api.cancelEarlyOut(me.uid, today).catch(() => toast('Could not cancel. Try again.', 'error')); }}>Cancel request</Button>
@@ -173,6 +194,8 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
                   </div>
                 </div>
               )}
+              <ForgotOut me={me} today={today} settings={settings} history={history} corrections={fixesLoading ? null : corrections} skip={missedDay} />
+              <ForgotDay uid={me.uid} date={emptyDay === missedDay ? null : emptyDay} onOpen={() => emptyDay && setFix({ date: emptyDay, clockIn: '', clockOut: '', reason: 'Forgot to clock in', missed: false, hasRecord: false, place: dayPlace(emptyDay) })} />
               {canMove && <button type="button" className="today__link" onClick={() => setSheet('place')}>Working somewhere else today?</button>}
               {canMove && place === 'office' && settings.geofence?.enabled && <p className="today__note">Your location is checked when you clock in.</p>}
             </>
@@ -180,8 +203,10 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
         </section>
 
         <div className="today__side">
+          <Notices uid={me.uid} />
           <TodayFirst me={me} today={today} />
           <TodayLight me={me} staff={staff} today={today} />
+          <WhereCard me={me} staff={staff} today={today} />
           <Card as="section">
             <div className="today__ct"><h2>On-time run</h2><span>{run.graceLeft} grace {run.graceLeft === 1 ? 'day' : 'days'} left</span></div>
             <div className="today__run"><b>{run.run}</b><p>{run.run === 1 ? 'working day' : 'working days'} in a row. A late day uses a grace day, so your run carries on.</p></div>
@@ -221,6 +246,8 @@ export function TodayPage({ me, staff }: { me: Employee; staff: Employee[] }) {
           toast(`Sent to ${manager}.`);
         }}
       />
+      <FixSheet draft={fix} uid={me.uid} today={today} onClose={() => setFix(null)} />
+      <LateSheet open={sheet === 'late'} onClose={() => setSheet(null)} who={tell} nowMin={nowMin} rules={rules} />
       <Sheet open={sheet === 'plan'} onClose={() => setSheet(null)} title="Office days ahead">
         <OfficeWeek me={me} bare />
       </Sheet>

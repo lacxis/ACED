@@ -62,3 +62,21 @@ export function isWfhDay(dateStr: string, s: AttendanceSettings): boolean {
 export function scheduledLocation(dateStr: string, s: AttendanceSettings): WorkLocation {
   return isWfhDay(dateStr, s) ? 'home' : 'office';
 }
+
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** Good Friday and Easter Monday for a year (Gregorian calendar). Eid depends on the moon, so it can't be worked out here. */
+export function easterHolidays(year: number): { date: string; name: string }[] {
+  const a = year % 19; const b = Math.floor(year / 100); const c = year % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  const sunday = Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1, 12);
+  return [{ date: iso(sunday - 2 * 86_400_000), name: 'Good Friday' }, { date: iso(sunday + 86_400_000), name: 'Easter Monday' }];
+}
+/** The next Easter days still to come that nobody has added to the holidays. */
+export function missingEaster(today: string, s: AttendanceSettings): { date: string; name: string }[] {
+  const year = Number(today.slice(0, 4));
+  const next = [year, year + 1].map(easterHolidays).find((days) => days[0].date > today) ?? [];
+  return next.filter((h) => !isHoliday(h.date, s));
+}

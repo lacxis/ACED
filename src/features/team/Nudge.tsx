@@ -13,8 +13,8 @@ export function useNudge() {
     try {
       const r = await nudgePeople(people.map((p) => p.uid));
       setDone((d) => [...d, ...r.nudged, ...r.already]);
-      show(one ? (r.nudged.length ? `Nudge sent to ${one}: “You’re not clocked in yet.”` : r.already.length ? `${one} was already nudged today.` : `${one} is in now, or on leave. No nudge sent.`)
-        : `${r.nudged.length} nudged.${r.already.length ? ` ${r.already.length} already were today.` : ''}${r.skipped.length ? ` ${r.skipped.length} are in now, or on leave.` : ''}`);
+      show(one ? (r.nudged.length ? `Nudge sent to ${one}: “You’re not clocked in yet.”` : r.already.length ? `${one} was already nudged today.` : `${one} is in, on leave, or has said they’re running late. No nudge sent.`)
+        : `${r.nudged.length} nudged.${r.already.length ? ` ${r.already.length} already were today.` : ''}${r.skipped.length ? ` ${r.skipped.length} left out: in now, on leave or running late.` : ''}`);
     } catch (e) { show(reasonFor(e, 'The nudge didn’t send. Try again.'), 'error'); } finally { setBusy(''); }
   };
   return { done, busy, go };

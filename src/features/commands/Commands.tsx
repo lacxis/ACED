@@ -15,6 +15,8 @@ import { hmAp } from '@/features/today/view';
 import { reasonFor } from '@/services/api';
 import { useAllLeaves, useSettings, useTodayFor } from '@/services/hooks';
 import { Button, CommandBar, Sheet, useToast, type CommandItem } from '@/ui/components';
+import { stillLate } from '@/domain/day';
+import { useRunningLate } from '@/services/day';
 import './Commands.css';
 
 /** HR and admin run things from the keyboard. Each person only ever sees commands their roles allow. */
@@ -39,7 +41,8 @@ export function Commands({ me, staff, onClose }: { me: Employee; staff: Employee
   const { map } = useTodayFor(clockers.map((p) => p.uid), today);
   const { leaves } = useAllLeaves(hr);
   const state = (p: Employee) => presence(map[p.uid], today, settings, nowMin, leaves.some((l) => l.uid === p.uid && l.status === 'approved' && l.startDate <= today && l.endDate >= today));
-  const notIn = clockers.filter((p) => state(p) === 'missing');
+  const late = useRunningLate([], today, hr);
+  const notIn = clockers.filter((p) => state(p) === 'missing' && !stillLate(late[p.uid], nowMin));
   const nudge = useNudge();
 
   const [bar, setBar] = useState(true);
@@ -58,6 +61,7 @@ export function Commands({ me, staff, onClose }: { me: Employee; staff: Employee
     if (notIn.length) items.push({ id: 'nudge', group: 'Do', label: 'Nudge everyone not in', hint: `${notIn.length} ${notIn.length === 1 ? 'person' : 'people'}`, run: () => setConfirm('nudge') });
     items.push({ id: 'export', group: 'Do', label: `Export ${fmtDay(`${month}-01`, { month: 'long' })} attendance`, run: () => { onClose(); void downloadReport({ kind: 'month', month }).then((n) => show(`${n} is in your downloads.`), (e) => show(reasonFor(e, 'The file couldn’t be made. Try again.'), 'error')); } });
   }
+  if (hr || admin) items.push({ id: 'notice', group: 'Do', label: 'Post a notice', run: goTo('/notifications?post=1') }, { id: 'rollcall', group: 'Do', label: 'Start a roll call', run: goTo('/rollcall') });
   if (admin) {
     items.push(
       { id: 'invite', group: 'Do', label: 'Invite someone', run: goTo('/directory?tab=people&invite=1') },
@@ -100,9 +104,9 @@ export function Commands({ me, staff, onClose }: { me: Employee; staff: Employee
         <Sheet open={!!person} onClose={onClose} title={person ? full(person) : ''}>
           {person && <>
             <p className="cmds__muted">{team(person)}</p>
-            {st && clocksIn(person.roles) && <p className="cmds__today">Today: <b>{PRESENCE_LABEL[st]}</b>{rec?.clockIn && !rec.declared ? ` at ${hmAp(hmToMinutes(rec.clockIn))}` : ''}</p>}
+            {st && clocksIn(person.roles) && <p className="cmds__today">Today: <b>{st === 'missing' && stillLate(late[person.uid], nowMin) ? 'Running late' : PRESENCE_LABEL[st]}</b>{rec?.clockIn && !rec.declared ? ` at ${hmAp(hmToMinutes(rec.clockIn))}` : ''}</p>}
             <div className="cmds__acts"><Button variant="ghost" onClick={goTo('/reports')}>Reports</Button><Button variant="ghost" onClick={goTo('/appraisals')}>Appraisals</Button>
-              {st === 'missing' && <Button busy={nudge.busy === person.uid} onClick={() => void nudge.go([{ uid: person.uid, name: person.firstName }]).then(onClose)}>Nudge</Button>}</div>
+              {notIn.includes(person) && <Button busy={nudge.busy === person.uid} onClick={() => void nudge.go([{ uid: person.uid, name: person.firstName }]).then(onClose)}>Nudge</Button>}</div>
           </>}
         </Sheet>
       </div>

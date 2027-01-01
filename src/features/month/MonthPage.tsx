@@ -63,7 +63,7 @@ function Month({ me }: { me: Employee }) {
   const bal = balanceIn(today.slice(0, 4), total, leaves, annual?.name ?? '', settings);
   const tip = useMemo(() => {
     const taken = new Set(leaves.filter(isLive).flatMap((l) => breakFor(l.startDate, l.endDate, settings)?.days ?? []));
-    return smartPicks(today, settings, taken, (d) => d.length <= bal.left - bal.waiting)[0];
+    return smartPicks(today, settings, taken, (d) => d.length <= bal.left - bal.waiting).find((p) => p.end.slice(0, 4) === today.slice(0, 4)); // the allowance shown is this year's
   }, [leaves, settings, today, bal.left, bal.waiting]);
 
   const openFix = (d: MonthDay) => setFix({ date: d.date, clockIn: d.rec?.clockIn ?? '', clockOut: d.rec?.clockOut ?? '', reason: '', missed: false, hasRecord: !!d.rec });

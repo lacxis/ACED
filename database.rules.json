@@ -116,8 +116,7 @@
       ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()"
     },
     "announcements": {
-      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()",
-      ".write": "auth != null && (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true)"
+      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists()"
     },
     "notifs": {
       "$uid": {
@@ -164,6 +163,38 @@
     },
     "officePlan": {
       ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"
+    },
+    "whereabouts": {
+      "$date": {
+        ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"
+      }
+    },
+    "runningLate": {
+      "$date": {
+        ".read": "auth != null && (((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('executive').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true))",
+        "$uid": {
+          ".read": "auth != null && (auth.uid === $uid || (root.child('usersPublic').child($uid).child('reportingManager').val() === auth.uid && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || ((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('executive').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true))"
+        }
+      }
+    },
+    "rollCallLive": {
+      ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"
+    },
+    "phones": {
+      ".read": "auth != null && (((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('executive').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true))",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "rollCalls": {
+      ".read": "auth != null && (((root.child('roles').child(auth.uid).child('hr').val() === true || (root.child('roleGrants').child(auth.uid).child('hr').child('until').exists() && root.child('roleGrants').child(auth.uid).child('hr').child('until').val() > now)) && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('admin').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true) || (root.child('roles').child(auth.uid).child('executive').val() === true && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true))",
+      "$id": {
+        "people": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid"
+          }
+        }
+      }
     },
     "celebrate": {
       ".read": "auth != null && root.child('usersPublic').child(auth.uid).exists() && root.child('usersPublic').child(auth.uid).child('archived').val() !== true"

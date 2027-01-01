@@ -21,7 +21,7 @@ const WINDOW_MS = 3_600_000;
 interface Pub { firstName?: string; lastName?: string; email?: string; reportingManager?: string; archived?: boolean }
 const nameOf = (p: Pub | null | undefined) => `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim() || 'A colleague';
 
-async function hrUids(store: Store): Promise<string[]> {
+export async function hrUids(store: Store): Promise<string[]> {
   const [roles, grants] = await Promise.all([
     store.get<Record<string, RoleSet>>('roles'),
     store.get<Record<string, RoleGrants>>('roleGrants'),
@@ -36,7 +36,7 @@ async function hrUids(store: Store): Promise<string[]> {
 }
 
 /** The active line manager's uid, or undefined (then HR is asked instead). */
-async function managerOf(store: Store, uid: string): Promise<string | undefined> {
+export async function managerOf(store: Store, uid: string): Promise<string | undefined> {
   const lm = await lineManagerOf(store, uid);
   return lm.active ? lm.manager : undefined;
 }

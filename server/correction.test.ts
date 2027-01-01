@@ -18,6 +18,11 @@ const code = async (p: Promise<unknown>) => { try { await p; } catch (e) { retur
 const req = { action: 'request', date: '2026-12-18', clockIn: '08:05', reason: 'forgot' } as const;
 
 describe('correction', () => {
+  it('a time today can be asked for once it has passed, never ahead', async () => {
+    const at = memoryStore(seed(), new Date('2026-12-21T09:00:00Z')); // 10:00 in Lagos
+    expect(await code(correction(at, U, { ...req, date: '2026-12-21', clockIn: '08:05' }))).toBe('none');
+    expect(await code(correction(at, U, { ...req, date: '2026-12-21', clockIn: '10:30' }))).toBe('bad_request');
+  });
   it('request stores a pending correction', async () => {
     const s = mk();
     const r = await correction(s, U, req);

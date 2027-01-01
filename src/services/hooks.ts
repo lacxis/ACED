@@ -1,16 +1,15 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import type { PersonRecords } from '@/domain/register';
-import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut, RoleGrants } from '@/types';
+import type { Employee, AttendanceRecord, LeaveRequest, AttendanceSettings, CorrectionRequest, Appraisal, EarlyOut, RoleGrants } from '@/types';
 import { DEFAULT_SETTINGS } from '@/domain/schedule';
 import type { AppraisalFormula } from '@/domain/appraisal-score';
 import type { AppraisalCycle } from '@/types';
 import { DEFAULT_LEAVE_TYPES, type LeaveType } from '@/domain/leave';
 import * as api from './db';
 import { readSettings } from '@/data/offlineCache';
-import { useStaffResource, useSettingsResource, useLeaveTypesResource, useAnnouncementsResource } from '@/data/providers';
+import { useStaffResource, useSettingsResource, useLeaveTypesResource } from '@/data/providers';
 
 const NO_STAFF: Employee[] = [];
-const NO_ANNOUNCEMENTS: Announcement[] = [];
 
 /** Legacy shape over the shared listener; an error keeps returning empty (the old screens are unchanged). */
 export function useStaff() {
@@ -195,11 +194,6 @@ export function usePmAppraisals(pmUid: string, enabled: boolean) {
     return api.subscribePmAppraisals(pmUid, setAppraisals);
   }, [pmUid, enabled]);
   return appraisals;
-}
-
-export function useAnnouncements() {
-  const r = useAnnouncementsResource();
-  return { announcements: r.status === 'ready' ? r.data : NO_ANNOUNCEMENTS, loading: r.status !== 'ready' };
 }
 
 /**

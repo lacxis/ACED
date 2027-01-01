@@ -5,6 +5,8 @@ import { leaveTypesFor } from '@/domain/leave';
 import { businessDate } from '@/domain/time';
 import { reasonFor } from '@/services/api';
 import { saveLeaveEntitlements, saveProfile, setArchived, setRoles } from '@/services/db';
+import { cleanPhone } from '@/domain/day';
+import { callDay, useMyPhone } from '@/services/day';
 import { useLeaveEntitlements, useLeaveTypes } from '@/services/hooks';
 import { Button, useToast } from '@/ui/components';
 import { Onboard } from './Onboard';
@@ -28,6 +30,8 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
   const [roles, pickRoles] = useState<RoleSet>(p.roles);
   const [days, setDays] = useState<Record<string, number>>({});
   const [info, setInfo] = useState<Details>({ firstName: p.firstName, lastName: p.lastName, department: p.department, position: p.position, gender: p.gender ?? '' });
+  const savedPhone = useMyPhone(p.uid) ?? p.phone ?? '';
+  const [typedPhone, setPhone] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [heir, setHeir] = useState(p.reportingManager && p.reportingManager !== me.uid ? p.reportingManager : '');
   const [saving, setSaving] = useState(false);
@@ -46,11 +50,13 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
   const changedRoles = ROLES.filter(([k]) => !!roles[k] !== !!p.roles[k]);
   const changedDays = types.filter((t) => t.id in days && days[t.id] !== (saved[t.id] ?? t.days));
   const newInfo = info.firstName.trim() !== p.firstName || info.lastName.trim() !== p.lastName || info.department.trim() !== p.department || info.position.trim() !== p.position || info.gender !== (p.gender ?? '');
+  const phone = typedPhone ?? savedPhone; const newPhone = phone.trim() !== savedPhone; const badPhone = newPhone && cleanPhone(phone) === null;
   const newMgr = mgr !== (p.reportingManager ?? '');
   const boss = staff.find((s) => s.uid === mgr);
   const diff = [
     ...changedRoles.map(([k, l]) => `${roles[k] ? 'gains' : 'loses'} ${l}`), ...(newMgr ? [`reports to ${boss ? full(boss) : 'nobody'}`] : []),
     ...changedDays.map((t) => `gets ${days[t.id]} days of ${t.name.toLowerCase()} leave`), ...(newInfo ? ['has new details'] : []),
+    ...(newPhone ? [phone.trim() ? 'has a new phone number' : 'loses their phone number'] : []),
   ];
   const named = info.firstName.trim() && info.lastName.trim();
   const team = staff.filter((s) => s.reportingManager === p.uid && !s.archived);
@@ -63,6 +69,7 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
       if (changedRoles.length) await setRoles(p.uid, roles);
       if (changedDays.length) await saveLeaveEntitlements(p.uid, { ...saved, ...Object.fromEntries(changedDays.map((t) => [t.id, days[t.id]])) });
       if (newInfo) await saveProfile(p.uid, { firstName: info.firstName.trim(), lastName: info.lastName.trim(), department: info.department.trim(), position: info.position.trim(), gender: info.gender || null });
+      if (newPhone) { await callDay({ action: 'phone.save', uid: p.uid, phone }); setPhone(null); }
       show('Saved.');
     } catch (e) { show(reasonFor(e, 'Not everything saved. What’s left is still listed here.'), 'error'); } finally { setSaving(false); }
   };
@@ -79,9 +86,10 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
         <div className="adm__fields">
           <label>Reports to<select value={mgr} onChange={(e) => setMgr(e.target.value)}><ManagerOptions me={me.uid} staff={staff} subject={p.uid} current={p.reportingManager} /></select>{!mgr && !roles.executive && <small>With nobody here, leave goes straight to HR.</small>}</label>
           {types.slice(0, 1).map(dayInput)}
-          <details><summary>Name, job and other leave</summary>
+          <details><summary>Name, phone, job and other leave</summary>
             <div className="adm__fields">
               {text('firstName', 'First name', 60)}{text('lastName', 'Last name', 60)}{text('position', 'Job', 80)}{text('department', 'Department', 80)}
+              <label>Phone number<input type="tel" maxLength={30} value={phone} aria-invalid={badPhone} onChange={(e) => setPhone(e.target.value)} /><small>{badPhone ? 'That doesn’t look like a phone number.' : 'For roll call. Only HR, admin and executives can see it.'}</small></label>
               <label>Gender<select value={info.gender} onChange={(e) => setInfo({ ...info, gender: e.target.value })}><option value="">Not set</option><option value="female">Female</option><option value="male">Male</option></select><small>Only decides which leave types they see.</small></label>
               {types.slice(1).map(dayInput)}
               <p className="adm__muted">Signs in as {p.email}. That can’t be changed here.</p>
@@ -96,7 +104,7 @@ export function PersonEditor({ me, p, staff, onGone }: { me: Employee; p: Employ
         </fieldset>
       </div>
       <Onboard p={p} />
-      <div className="adm__save"><p>{diff.length ? <><b>{p.firstName}</b> {diff.join(', ')}.</> : <span className="adm__muted">No changes yet.</span>}</p><Button disabled={!diff.length || !named || !!busy} busy={saving} onClick={() => void save()}>Save changes</Button></div>
+      <div className="adm__save"><p>{diff.length ? <><b>{p.firstName}</b> {diff.join(', ')}.</> : <span className="adm__muted">No changes yet.</span>}</p><Button disabled={!diff.length || !named || badPhone || !!busy} busy={saving} onClick={() => void save()}>Save changes</Button></div>
       {self ? null : !confirm ? <button type="button" className="adm__link" onClick={() => setConfirm(true)}>Archive {p.firstName}</button> : (
         <div className="adm__note" role="group" aria-label={`Archive ${full(p)}`}>
           <b>Archive {full(p)}?</b><p>{p.firstName} is signed out and can’t come back in. All records are kept, and you can restore {p.firstName} later.</p>

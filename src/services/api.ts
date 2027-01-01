@@ -17,7 +17,8 @@ export type ServerFn =
   | 'export'
   | 'watch'
   | 'push'
-  | 'people';
+  | 'people'
+  | 'day';
 
 export class ServerError extends Error {
   code: ErrorCode | 'server' | 'offline';

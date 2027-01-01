@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttendanceSettings, LeaveRequest } from '@/types';
-import { DEFAULT_SETTINGS } from './schedule';
+import { DEFAULT_SETTINGS, easterHolidays, missingEaster } from './schedule';
 import { balanceIn, breakFor, clashes, smartPicks, trackSteps } from './planner';
 import { addMonths, fmtRange } from './dates';
 
@@ -39,10 +39,23 @@ describe('smartPicks', () => {
   const all = () => true;
   it('finds the Christmas bridge first', () => {
     const p = smartPicks('2026-12-21', s, new Set(), all);
-    expect(p.map((x) => x.label)).toEqual(['Longest break', 'Best value', 'Long weekend']);
-    expect(p[0]).toMatchObject({ total: 11, start: '2026-12-24' });
+    expect(p[0]).toMatchObject({ label: 'Longest break', total: 10, start: '2026-12-29', around: ['Christmas Day', 'Boxing Day (in lieu)', "New Year's Day"] });
     expect(p[0].total / p[0].days.length).toBeGreaterThanOrEqual(2.5);
-    expect(p[2].days).toHaveLength(1);
+  });
+  const y27: AttendanceSettings = { ...s, holidays: [...DEFAULT_SETTINGS.holidays!.filter((h) => h.date.startsWith('2027')), ...easterHolidays(2027)] };
+  it('looks a whole year ahead: in January it finds Easter, not a plain weekend', () => {
+    const p = smartPicks('2027-01-01', y27, new Set(), all);
+    expect(p[0]).toMatchObject({ label: 'Longest break', start: '2027-03-22', end: '2027-03-25', total: 10, around: ['Good Friday', 'Easter Monday'] });
+    expect(p[1]).toMatchObject({ label: 'Best value' });
+    expect(p[1].around.length).toBeGreaterThan(0);
+  });
+  it('never offers two picks for the same days', () => {
+    const p = smartPicks('2027-01-01', y27, new Set(), all);
+    expect(p).toHaveLength(3);
+    for (const a of p) for (const b of p) if (a !== b) expect(a.to < b.from || b.to < a.from).toBe(true);
+  });
+  it('with no holidays ahead it only offers a long weekend, and says so', () => {
+    expect(smartPicks('2027-01-01', { ...y27, holidays: [] }, new Set(), all).map((x) => [x.label, x.total, x.around])).toEqual([['Long weekend', 3, []]]);
   });
   it('stays inside the balance and off days already taken', () => {
     const p = smartPicks('2026-12-21', s, new Set(['2026-12-24']), (d) => d.length <= 1);
@@ -73,5 +86,16 @@ describe('dates', () => {
     expect(fmtRange('2026-12-21', '2026-12-23')).toBe('21 to 23 Dec');
     expect(fmtRange('2026-12-29', '2027-01-02')).toBe('29 Dec to 2 Jan');
     expect(addMonths('2026-12', 1)).toBe('2027-01');
+  });
+});
+
+describe('Easter', () => {
+  it('is right for several years', () => {
+    expect([2026, 2027, 2028, 2035, 2038].map((y) => easterHolidays(y).map((h) => h.date.slice(5)).join(' '))).toEqual(['04-03 04-06', '03-26 03-29', '04-14 04-17', '03-23 03-26', '04-23 04-26']);
+  });
+  it('names the days still to add, and nothing once they are in', () => {
+    expect(missingEaster('2027-01-01', s).map((h) => h.date)).toEqual(['2027-03-26', '2027-03-29']);
+    expect(missingEaster('2027-04-01', s).map((h) => h.date)).toEqual(['2028-04-14', '2028-04-17']);
+    expect(missingEaster('2027-01-01', { ...s, holidays: easterHolidays(2027) })).toEqual([]);
   });
 });

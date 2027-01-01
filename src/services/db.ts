@@ -1,14 +1,14 @@
 import type { AppraisalFormula } from '@/domain/appraisal-score';
 import type { AppraisalCycle } from '@/types';
 import {
-  ref, onValue, get, set, update, push, child,
+  ref, onValue, get, update,
   query, orderByChild, orderByKey, startAt, endAt, limitToLast, limitToFirst,
   type Database,
 } from 'firebase/database';
 import { db } from '@/firebase/config';
 import type {
   Employee, RoleGrants, RoleSet, AttendanceRecord, WorkLocation, LeaveRequest,
-  AttendanceSettings, CorrectionRequest, Announcement, Appraisal, EarlyOut,
+  AttendanceSettings, CorrectionRequest, Appraisal, EarlyOut,
 } from '@/types';
 import { toEmployee, toLeaveList, toCorrectionList, type PublicRow } from './map';
 import type { LeaveType } from '@/domain/leave';
@@ -416,24 +416,6 @@ export function subscribeAccessChecked(cb: (c: Record<string, number>) => void):
 
 export function subscribeClients(cb: (c: string[] | null) => void): Unsub {
   return onValue(ref(database, 'settings/clients'), (snap) => cb(snap.val()));
-}
-
-// ---------- Announcements ----------
-
-export function subscribeAnnouncements(cb: (a: Announcement[]) => void, onError?: (e: unknown) => void): Unsub {
-  return onValue(ref(database, 'announcements'), (s) => {
-    const val: Record<string, Omit<Announcement, 'id'>> = s.val() ?? {};
-    const list = Object.entries(val).map(([id, a]) => ({ ...a, id }));
-    list.sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
-    cb(list);
-  }, (e) => onError?.(e));
-}
-export async function postAnnouncement(draft: Omit<Announcement, 'id'>): Promise<void> {
-  const node = push(child(ref(database), 'announcements'));
-  await set(node, draft);
-}
-export async function deleteAnnouncement(id: string): Promise<void> {
-  await set(ref(database, `announcements/${id}`), null);
 }
 
 // ---------- Appraisals ----------

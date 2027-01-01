@@ -12,7 +12,7 @@ export const callPeople = (input: PeopleInput) => callServer<{ id?: string }>('p
 type Keyed<T> = T & { id: string };
 
 /** onValue that never throws: a listener that cannot start (no database, as in screen tests) reads as empty. */
-function listen(path: string, cb: (v: unknown, exists: boolean) => void): () => void {
+export function listen(path: string, cb: (v: unknown, exists: boolean) => void): () => void {
   try {
     return onValue(ref(db, path), (s) => cb(s.val(), s.exists()), () => cb(null, false));
   } catch {
@@ -22,7 +22,7 @@ function listen(path: string, cb: (v: unknown, exists: boolean) => void): () => 
 }
 
 /** Listen to one node; `null` path = not wanted (no listener). Errors read as empty. */
-function useNode<T>(path: string | null): T | null | undefined {
+export function useNode<T>(path: string | null): T | null | undefined {
   const [val, setVal] = useState<T | null | undefined>(undefined);
   useEffect(() => {
     if (!path) { setVal(null); return; }

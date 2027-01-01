@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   getIdToken: null as unknown as () => Promise<string>,
   pending: { in: false, out: false },
   queueListeners: new Set<() => void>(),
+  fixes: [] as unknown[], history: [] as unknown[],
   getPosition: null as unknown as () => Promise<{ lat: number; lng: number; accuracy?: number }>,
 }));
 
@@ -26,7 +27,7 @@ vi.mock('@/services/hooks', () => ({
   useSettings: () => h.settings.settings,
   useClients: () => [],
   useMyEarlyOut: () => null,
-  useHistory: () => ({ history: [], loading: false, reload: () => {} }),
+  useMyCorrections: () => ({ corrections: h.fixes, loading: false }), useHistory: () => ({ history: h.history, loading: false, reload: () => {} }),
   useMyLeaves: () => ({ leaves: [], loading: false }),
 }));
 vi.mock('@/data/connection', () => ({ useConnection: () => h.conn }));
@@ -70,6 +71,7 @@ const fetchMock = vi.fn();
 const netFail = () => Promise.reject(Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' }));
 
 beforeEach(() => {
+  h.fixes = []; h.history = [];
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(`${TODAY}T07:30:00Z`)); // 08:30 in Lagos
   vi.stubGlobal('localStorage', memoryStorage());
@@ -286,5 +288,14 @@ describe('Today: the ring', () => {
     expect(screen.getByRole('button', { name: 'Ask for a time fix, 5:04 pm' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(localStorage.getItem('aced-missed:u1')).toBeNull();
+  });
+});
+
+describe('forgot to clock in', () => {
+  it('offers to tell HR the real time, and a recent day left empty', async () => {
+    h.history = ['2026-12-16', '2026-12-18'].map((date) => ({ date, rec: { clockIn: '08:00', clockOut: '17:00', workLocation: 'office', source: 'self' } })); // nothing on Thursday 17
+    render();
+    expect(await screen.findByRole('button', { name: 'Forgot to clock in?' })).toBeTruthy();
+    expect(screen.getByText(/Nothing recorded on Thursday/)).toBeTruthy();
   });
 });

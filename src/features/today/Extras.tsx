@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { hide, isHidden } from '@/data/once';
+import { useMyPhone } from '@/services/day';
 import { Link } from 'react-router-dom';
 import type { Employee } from '@/types';
 import { addDays, fmtRange } from '@/domain/dates';
@@ -15,6 +17,8 @@ export function TodayFirst({ me, today }: { me: Employee; today: string }) {
   const onb = useOnboarding(me.uid);
   const covers = (useHandovers(me.uid) ?? []).filter((h) => h.endDate >= today && h.startDate <= addDays(today, 14));
   const [open, setOpen] = useState<string | null>(null);
+  const phone = useMyPhone(me.uid);
+  const [later, setLater] = useState(() => isHidden(`phone:${me.uid}`));
   const done = onb ? ONBOARDING.filter((o) => onb.done?.[o.id]).length : 0;
   return (
     <>
@@ -36,6 +40,16 @@ export function TodayFirst({ me, today }: { me: Employee; today: string }) {
             {ONBOARDING.map((o) => <li key={o.id} className={onb.done?.[o.id] ? 'is-done' : ''}><span aria-hidden="true" />{o.label}<span className="today__sr">{onb.done?.[o.id] ? ', done' : ', to do'}</span></li>)}
           </ul>
           <p className="today__note">HR ticks these off with you.</p>
+        </Card>
+      )}
+      {phone === null && !me.phone && !later && (
+        <Card as="section">
+          <div className="today__ct"><h2>Add your phone number</h2></div>
+          <p className="today__note">So someone can call you if there’s a roll call and you don’t answer. Colleagues can’t see it.</p>
+          <div className="today__acts">
+            <Link className="today__link" to="/profile">Add it in Profile</Link>
+            <button type="button" className="today__link" onClick={() => { hide(`phone:${me.uid}`); setLater(true); }}>Not now</button>
+          </div>
         </Card>
       )}
       {covers.map((h) => (

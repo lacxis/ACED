@@ -93,7 +93,20 @@ export interface AttendanceSettings {
   watchlist?: WatchlistSettings;
 }
 
-export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; }
+/** `createdAt` is the day; `at` (ms) is missing on notices from before it was kept. */
+export interface Announcement { id: string; title: string; body: string; by: string; createdAt: string; at?: number; }
+
+/** Where a colleague is today. The place only: never times, lateness or a client's name. Written by the server. */
+export type Whereabout = 'office' | 'home' | 'client';
+/** runningLate/{date}/{uid}: told before getting in. It informs; the late rule does not change. */
+export interface RunningLate { at: number; eta?: string; note?: string }
+
+/** rollCallLive: all that everyone may see of an open roll call. */
+export interface RollCallLive { id: string; startedAt: number; byName: string; drill?: boolean }
+/** One person in a roll call. `in`: clocked in at the office when it started. `out`: not in the building. */
+export interface RollCallPerson { in?: boolean; status?: 'safe' | 'out'; at?: number; by?: string }
+/** rollCalls/{id}: the full list, for HR, admin and executives. */
+export interface RollCall { startedAt: number; byName: string; drill?: boolean; endedAt?: number; endedBy?: string; askedAt?: number; people?: Record<string, RollCallPerson> }
 
 /** A request to fix a day's recorded times. Approving it writes the record. */
 export interface CorrectionRequest {

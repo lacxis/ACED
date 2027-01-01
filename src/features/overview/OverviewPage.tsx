@@ -24,6 +24,10 @@ import { useAllAppraisals, useAllLeaves, useRangeRecords, useSettings, useStaff,
 import { ArrivalDial, Button, Card, FloorKey, FloorRing, LoadingState, Stat, useToast, type Arrival, type ArrivalKind, type FloorKind } from '@/ui/components';
 import { onceToday, useCountUp } from '@/ui/motion';
 import { leaveLabel } from '@/domain/leave';
+import { stillLate } from '@/domain/day';
+import { useRunningLate } from '@/services/day';
+import { Notices } from '@/features/today/Day';
+import { lateText } from '@/features/team/late';
 import './OverviewPage.css';
 
 const WEEKS = 7;
@@ -83,8 +87,9 @@ function Overview({ me, staff }: { me: Employee; staff: Employee[] }) {
     <div className="over ui-new">
       <header className="over__top">
         <div><h1>Good {hour}, {me.firstName}</h1><p>{fmtDay(today, { weekday: 'long', day: 'numeric', month: 'long' })}, whole company</p></div>
-        {viewOnly && <span className="over__chip">View only</span>}
+        <div className="over__acts"><Link className="over__link" to="/rollcall">Roll call</Link>{viewOnly && <span className="over__chip">View only</span>}</div>
       </header>
+      {!clocksIn(me.roles) && <Notices uid={me.uid} />}
       {loading ? <LoadingState label="Loading today…" /> : (
         <>
           {/* Anything that needs them comes first. */}
@@ -171,7 +176,7 @@ function LastWeek({ now, before, play = false }: { now: Tally; before: Tally; pl
   const a = attendancePct(now); const b = attendancePct(before);
   return (
     <dl className="over__nums">
-      <div><dd>{a === null ? '–' : <Count to={a} play={play} suffix="%" />}</dd><dt>attendance <small>last week{a !== null && b !== null ? `, ${a === b ? 'no change' : `${Math.abs(a - b)} points ${a > b ? 'up' : 'down'}`}` : ''}</small></dt></div>
+      <div><dd>{a === null ? '–' : <Count to={a} play={play} suffix="%" />}</dd><dt>attendance <small>last week{a !== null && b !== null ? `, ${a === b ? 'no change' : `${plural(Math.abs(a - b), 'point')} ${a > b ? 'up' : 'down'}`}` : ''}</small></dt></div>
       <div><dd>{now.late}</dd><dt>late arrivals <small>last week, {change(now.late, before.late)}</small></dt></div>
       <div><dd>{now.absent}</dd><dt>days with no record <small>last week, {change(now.absent, before.absent)}</small></dt></div>
     </dl>
@@ -261,6 +266,8 @@ function Watchlist({ people, data, today: todayRecs, leaves, settings }: { peopl
   const dismissed = useWatchDismissed(true);
   const { show } = useToast();
   const nudge = useNudge();
+  const late = useRunningLate([], today, true);
+  const said = (f: { kind: FlagKind; uid: string }) => f.kind === 'out' && stillLate(late[f.uid], nowMin);
   const [gone, setGone] = useState<string[]>([]); const [all, setAll] = useState(false); const [busy, setBusy] = useState('');
   const flags = useMemo(() => {
     const recs = Object.fromEntries(people.map((p) => [p.uid, { ...(data[p.uid]?.recs ?? {}), ...(todayRecs[p.uid] ? { [today]: todayRecs[p.uid] as AttendanceRecord } : {}) }]));
@@ -279,8 +286,8 @@ function Watchlist({ people, data, today: todayRecs, leaves, settings }: { peopl
         <ul className="over__list">
           {(all ? flags : flags.slice(0, SHOW)).map((f) => (
             <li key={f.key}>
-              <div><span className="over__tag">{TAG[f.kind]}</span><b>{f.title}</b><small>{f.detail}</small>{f.rec && <small>{whyCheck(f.rec)}</small>}</div>
-              {f.kind === 'out' && <NudgeButton uid={f.uid} name={f.title.replace(/ isn’t in.*$/, '')} nudge={nudge} />}
+              <div><span className="over__tag">{said(f) ? 'Running late' : TAG[f.kind]}</span><b>{said(f) ? f.title.replace(/ isn’t in.*$/, ' is running late') : f.title}</b><small>{said(f) ? lateText(late[f.uid]) : f.detail}</small>{f.rec && <small>{whyCheck(f.rec)}</small>}</div>
+              {f.kind === 'out' && !said(f) && <NudgeButton uid={f.uid} name={f.title.replace(/ isn’t in.*$/, '')} nudge={nudge} />}
               {ACTION[f.kind] && <Button variant="ghost" busy={busy === f.key} onClick={() => void dismiss(f.key)}>{ACTION[f.kind]}<span className="over__sr"> for {f.title}</span></Button>}
             </li>
           ))}

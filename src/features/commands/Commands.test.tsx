@@ -35,13 +35,13 @@ afterEach(cleanup);
 describe('Command bar', () => {
   it('HR gets approvals, nudges, export and HR places; names only once typing', async () => {
     open('grace');
-    expect(options()).toEqual(['Approve everything waiting2 to review', 'Approve Ade: 28 to 29 Dec, 2 days', 'Approve Uche: 28 to 29 Dec, 2 days', 'Nudge everyone not in2 people', 'Export December attendance', 'Overview', 'Approvals', 'Watchlist', 'Appraisals', 'Reports']);
+    expect(options()).toEqual(['Approve everything waiting2 to review', 'Approve Ade: 28 to 29 Dec, 2 days', 'Approve Uche: 28 to 29 Dec, 2 days', 'Nudge everyone not in2 people', 'Export December attendance', 'Post a notice', 'Start a roll call', 'Overview', 'Approvals', 'Watchlist', 'Appraisals', 'Reports']);
     await userEvent.type(screen.getByRole('combobox'), 'bola team');
     expect(options()).toEqual(['Ade XBola’s team', 'Uche XBola’s team']);
   });
   it('admin gets people, access and settings, and no approvals or nudges', async () => {
     open('ife');
-    expect(options()).toEqual(['Invite someone', 'Give temporary HR cover', 'Add a public holiday', 'People', 'Access', 'Settings', 'Activity']);
+    expect(options()).toEqual(['Post a notice', 'Start a roll call', 'Invite someone', 'Give temporary HR cover', 'Add a public holiday', 'People', 'Access', 'Settings', 'Activity']);
     await userEvent.type(screen.getByRole('combobox'), 'ade{Enter}');
     expect(screen.getByRole('status').textContent).toBe('/directory?tab=people&person=ade');
   });

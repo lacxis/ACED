@@ -22,7 +22,7 @@ const staff = ['ade', 'tobi', 'uche', 'bola', 'tunde'].map((u) => ({ uid: u, fir
 const ap = (uid: string, stage: Appraisal['stage'], over: Partial<Appraisal> = {}): Appraisal => ({ id: 'q4', uid, cycleName: 'Q4 2026', period: '', stage, lineManagerUid: 'bola', createdAt: '2026-12-01', kpis: [], qualitative: [], ...over });
 const wrap = (el: React.ReactElement) => render(<ToastProvider>{el}</ToastProvider>);
 beforeEach(() => { vi.clearAllMocks(); h.formula = null; });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('stage board', () => {
   it('a column per stage; Nudge reminds that column\'s people once, then says Reminded', async () => {
@@ -38,6 +38,7 @@ describe('stage board', () => {
 
 describe('quarters', () => {
   it('a quarter already started can\'t be started again', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T09:00:00Z') }); // the form offers the next quarter: Q1 2027
     wrap(<QuarterTab cycles={{ 'q1-2027': { name: 'Q1 2027', period: '', due: { employee: '2027-01-15', pm: '2027-01-29', manager: '2027-02-12', hr: '2027-02-26' }, formula: null } }} list={[]} />);
     expect((screen.getByRole('button', { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Q1 2027 has already started.')).toBeTruthy();

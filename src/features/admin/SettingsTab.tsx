@@ -5,7 +5,7 @@ import { addDays, fmtDay } from '@/domain/dates';
 import type { LeaveType } from '@/domain/leave';
 import { mondayOf } from '@/domain/register';
 import { DEFAULT_GRACE_DAYS } from '@/domain/run';
-import { rulesOn } from '@/domain/schedule';
+import { missingEaster, rulesOn } from '@/domain/schedule';
 import { DEFAULT_MIN_AVAILABLE } from '@/domain/team';
 import { watchSettings } from '@/domain/watchlist';
 import { saveSettings } from '@/services/db';
@@ -84,6 +84,7 @@ function Holidays({ settings }: { settings: AttendanceSettings }) {
   const { busy, act } = useAct();
   const [date, setDate] = useState(''); const [name, setName] = useState(''); const [err, setErr] = useState('');
   const list = (settings.holidays ?? []).filter((h) => h.date > today).sort((a, b) => a.date.localeCompare(b.date));
+  const easter = missingEaster(today, settings);
   const add = async (e: FormEvent) => {
     e.preventDefault();
     const bad = !date || !name.trim() ? 'Add a date and a name.' : date <= today ? 'Choose a date from tomorrow on.' : list.some((h) => h.date === date) ? 'That date is already a holiday.' : '';
@@ -94,6 +95,12 @@ function Holidays({ settings }: { settings: AttendanceSettings }) {
     <Card as="section"><h2>Public holidays</h2><p className="adm__muted">Nobody is marked absent, and leave skips them.</p>
       <ul className="adm__items">{list.map((h) => <li key={h.date}><span><b>{h.name}</b><small>{fmtDay(h.date)}{h.date.slice(0, 4) !== today.slice(0, 4) ? ` ${h.date.slice(0, 4)}` : ''}</small></span><button type="button" className="adm__link" disabled={!!busy} aria-label={`Remove ${h.name}, ${fmtDay(h.date)}`} onClick={() => void act(h.date, () => saveSettings({ action: 'removeHoliday', date: h.date }), `${h.name} removed.`)}>Remove</button></li>)}</ul>
       {!list.length && <p>No holidays coming up.</p>}
+      {easter.length > 0 && (
+        <div className="adm__note"><b>Easter isn’t on the list</b>
+          <p>{easter.map((h) => `${h.name}, ${fmtDay(h.date)}`).join(' and ')}. Until it’s added, people are marked absent and leave suggestions miss it.</p>
+          <Button variant="ghost" busy={busy === 'easter'} onClick={() => void act('easter', async () => { for (const h of easter) await saveSettings({ action: 'addHoliday', ...h }); }, `${easter.map((h) => h.name).join(' and ')} added.`)}>Add {easter.map((h) => h.name).join(' and ')}</Button>
+        </div>
+      )}
       <form noValidate className="adm__add2" onSubmit={(e) => void add(e)}><label>Date<input type="date" min={addDays(today, 1)} value={date} onChange={(e) => setDate(e.target.value)} /></label><label>Name<input value={name} maxLength={60} placeholder="e.g. Eid al-Fitr" onChange={(e) => setName(e.target.value)} /></label><Button type="submit" variant="ghost" busy={busy === 'add'}>Add<span className="adm__sr"> holiday</span></Button></form>
       <p className="adm__err" role="alert">{err}</p>
     </Card>

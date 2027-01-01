@@ -35,34 +35,43 @@ export function breakFor(start: string, end: string, s: AttendanceSettings): Bre
   return { start: days[0], end: days[days.length - 1], days, from, to, total: dayDiff(from, to) + 1 };
 }
 
-export interface SmartPick extends Break { label: 'Longest break' | 'Best value' | 'Long weekend' }
-const WINDOW = 42;
+/** `around`: the public holidays it is built on. Empty for a plain long weekend. */
+export interface SmartPick extends Break { label: 'Longest break' | 'Best value' | 'Long weekend'; around: string[] }
+const WINDOW = 365;
+const NOTICE = 3;
 const MAX_DAYS = 5;
 /**
- * Up to three ways to turn few leave days into many days off, starting within six weeks.
+ * Up to three ways to turn few leave days into many days off over the next year, none overlapping another.
+ * The longest break and the best value are built on a public holiday, so neither is ever just a weekend.
  * `fits` says whether the days are within the balance; `taken` are days already on leave or asked for.
  */
 export function smartPicks(today: string, s: AttendanceSettings, taken: Set<string>, fits: (days: string[]) => boolean): SmartPick[] {
   const work: string[] = [];
-  for (let i = 1; i <= WINDOW; i++) { const d = addDays(today, i); if (isWorkingDay(d, s)) work.push(d); }
-  const all: Break[] = [];
+  for (let i = NOTICE; i <= WINDOW; i++) { const d = addDays(today, i); if (isWorkingDay(d, s)) work.push(d); }
+  // Only holidays that take away a working day; one on a Saturday gives nobody a longer break.
+  const holidays = (s.holidays ?? []).filter((h) => h.date > today && isWorkingDay(h.date, { ...s, holidays: [] }));
+  const all: (Break & { around: string[] })[] = [];
   for (let i = 0; i < work.length; i++) {
     for (let j = i; j < Math.min(work.length, i + MAX_DAYS) && !taken.has(work[j]); j++) {
       const b = breakFor(work[i], work[j], s);
-      if (b && fits(b.days)) all.push(b);
+      if (b && fits(b.days)) all.push({ ...b, around: holidays.filter((h) => h.date >= b.from && h.date <= b.to).sort((x, y) => (x.date < y.date ? -1 : 1)).map((h) => h.name) });
     }
   }
   const n = (b: Break) => b.days.length;
   const ratio = (b: Break) => b.total / n(b);
-  const best = (ok: (b: Break) => boolean, order: (a: Break, b: Break) => number) => all.filter(ok).sort(order)[0] as Break | undefined;
-  const longest = best((b) => ratio(b) >= 2.5, (a, b) => b.total - a.total || n(a) - n(b));
-  const value = best((b) => n(b) >= 2 && b !== longest, (a, b) => ratio(b) - ratio(a) || b.total - a.total);
-  const weekend = best((b) => n(b) === 1 && b !== longest, (a, b) => b.total - a.total);
-  return [
-    ...(longest ? [{ label: 'Longest break' as const, ...longest }] : []),
-    ...(value ? [{ label: 'Best value' as const, ...value }] : []),
-    ...(weekend ? [{ label: 'Long weekend' as const, ...weekend }] : []),
-  ];
+  // Each leave day has to bring more than itself: a fifth day that adds one day off isn't a better break.
+  const worth = (b: Break) => b.total - 1.5 * n(b);
+  const sooner = (a: Break, b: Break) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+  const out: SmartPick[] = [];
+  const add = (label: SmartPick['label'], ok: (b: Break & { around: string[] }) => boolean, order: (a: Break, b: Break) => number) => {
+    const free = all.filter((b) => ok(b) && !out.some((p) => p.from <= b.to && p.to >= b.from));
+    const best = free.sort((a, b) => order(a, b) || sooner(a, b))[0];
+    if (best) out.push({ label, ...best });
+  };
+  add('Longest break', (b) => b.around.length > 0 && ratio(b) >= 2 && b.total >= 5, (a, b) => worth(b) - worth(a) || n(a) - n(b));
+  add('Best value', (b) => b.around.length > 0 && n(b) >= 2 && ratio(b) >= 2, (a, b) => ratio(b) - ratio(a) || b.total - a.total);
+  add('Long weekend', (b) => n(b) === 1 && b.total >= 3, (a, b) => b.total - a.total);
+  return out;
 }
 
 /** Teammates away (or asking to be) on any of these days: uid → the days that clash. */
