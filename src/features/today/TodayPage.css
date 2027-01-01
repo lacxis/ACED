@@ -83,3 +83,5 @@
 .today__where b { display: flex; justify-content: space-between; gap: var(--s2); font-size: .92rem; }
 .today__where b span { color: var(--ink2); }
 .today__where p { font-size: .92rem; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }
+.today__msg > .ui-btn + .ui-btn { margin-left: var(--s2); }
+.today__msg .today__asked { margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--line); }

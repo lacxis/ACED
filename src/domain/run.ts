@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSettings } from '@/types';
-import { isOnsiteDay, rulesOn } from './schedule';
+import { isOnsiteDay, rulesOn, isWorkingDay } from './schedule';
 import { workingDates } from './reports';
 import { hmToMinutes, weekday } from './time';
 
@@ -85,4 +85,18 @@ export function forgottenOut(history: DayRecord[], asked: Set<string>, settings:
   const habit = usual === null ? null : `${String(Math.floor(usual / 60)).padStart(2, '0')}:${String(usual % 60).padStart(2, '0')}`;
   if (habit && after(habit)) return { date: open.date, clockIn, suggest: habit, usual: true };
   return { date: open.date, clockIn, suggest: after(end) ? end : null, usual: false };
+}
+
+/**
+ * The latest working day in the last two weeks with nothing recorded and no leave, that no time fix covers yet.
+ * Days before someone's first record are left alone: they may not have started.
+ */
+export function forgottenDay(history: DayRecord[], covered: Set<string>, settings: AttendanceSettings, today: string): string | null {
+  const first = history.reduce((m, h) => (m && m < h.date ? m : h.date), '');
+  const has = new Set(history.filter((h) => h.rec.clockIn || h.rec.declared).map((h) => h.date));
+  for (let n = 1; n <= LOOK_BACK; n++) {
+    const d = shift(today, -n);
+    if (first && d > first && isWorkingDay(d, settings) && !has.has(d) && !covered.has(d)) return d;
+  }
+  return null;
 }

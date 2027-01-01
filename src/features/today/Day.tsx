@@ -144,6 +144,28 @@ export function ForgotOut({ me, today, settings, history, corrections, skip }: {
   );
 }
 
+/* ---------- Forgot to clock in ---------- */
+
+/** Today: in since earlier than the clock says, or not clocked in at all. Nothing shows for someone in on time. */
+export function CameInEarlier({ clockIn, asked, onOpen }: { clockIn: string | null; asked: CorrectionRequest | undefined; onOpen: () => void }) {
+  if (asked) return <p className="today__asked">You told HR you came in at {time(asked.clockIn!)}. Waiting for HR to confirm it.</p>;
+  return <Button variant="ghost" onClick={onOpen}>{clockIn ? `In earlier than ${time(clockIn)}?` : 'Forgot to clock in?'}</Button>;
+}
+
+/** A recent working day with nothing on it. */
+export function ForgotDay({ uid, date, onOpen }: { uid: string; date: string | null; onOpen: () => void }) {
+  const [gone, setGone] = useState('');
+  if (!date || gone === date || isHidden(`missing:${uid}:${date}`)) return null;
+  return (
+    <section className="today__msg is-warn" aria-label="Nothing recorded">
+      <b>Nothing recorded on {fmtDay(date, { weekday: 'long', day: 'numeric', month: 'short' })}</b>
+      <p>If you worked and forgot to clock in, add your times. HR confirms them.</p>
+      <div className="today__acts"><Button onClick={onOpen}>Add my times</Button></div>
+      <button type="button" className="today__link" onClick={() => { hide(`missing:${uid}:${date}`); setGone(date); }}>I wasn’t working</button>
+    </section>
+  );
+}
+
 /* ---------- Where everyone is ---------- */
 
 const FEW = 8;

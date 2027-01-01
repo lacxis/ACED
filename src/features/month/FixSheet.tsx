@@ -2,21 +2,22 @@ import { useEffect, useState } from 'react';
 import type { WorkLocation } from '@/types';
 import { clearMissedClock } from '@/data/clockQueue';
 import { fmtDay } from '@/domain/dates';
+import { businessTime } from '@/domain/time';
 import { reasonFor } from '@/services/api';
 import { notifyApprovers } from '@/services/notify';
 import * as api from '@/services/db';
 import { Button, Sheet, useToast } from '@/ui/components';
 
-export interface FixDraft { date: string; clockIn: string; clockOut: string; reason: string; /** Came from a clock that never got sent. */ missed: boolean; hasRecord: boolean }
+export interface FixDraft { date: string; clockIn: string; clockOut: string; reason: string; /** Came from a clock that never got sent. */ missed: boolean; hasRecord: boolean; /** Where that day was meant to be worked. */ place?: WorkLocation; /** Today, before work ends: only the clock-in is asked for. */ onlyIn?: boolean }
 
 /** Ask HR to put a day's times right. The record changes only when HR says yes. */
 export function FixSheet({ draft, uid, today, onClose }: { draft: FixDraft | null; uid: string; today: string; onClose: () => void }) {
   const { show: toast } = useToast();
   const [f, setF] = useState<FixDraft | null>(draft);
-  const [place, setPlace] = useState<WorkLocation>('office');
+  const [place, setPlace] = useState<WorkLocation>(draft?.place ?? 'office');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setF(draft); setError(''); setPlace('office'); }, [draft]);
+  useEffect(() => { setF(draft); setError(''); setPlace(draft?.place ?? 'office'); }, [draft]);
   if (!draft || !f) return null;
   const set = (p: Partial<FixDraft>) => setF({ ...f, ...p });
 
@@ -25,7 +26,9 @@ export function FixSheet({ draft, uid, today, onClose }: { draft: FixDraft | nul
     // Only what changed goes to HR, so they see exactly what is being asked for.
     const clockIn = draft.missed || f.clockIn !== draft.clockIn ? f.clockIn : '';
     const clockOut = draft.missed || f.clockOut !== draft.clockOut ? f.clockOut : '';
-    if (!clockIn && !clockOut) { setError('Change the clock-in or clock-out first.'); return; }
+    if (!clockIn && !clockOut) { setError(f.onlyIn ? 'Add the time you came in.' : 'Change the clock-in or clock-out first.'); return; }
+    const now = businessTime(new Date());
+    if (f.date === today && (clockIn > now || clockOut > now)) { setError('That time hasn’t come yet.'); return; }
     if (f.clockIn && f.clockOut && f.clockOut <= f.clockIn) { setError('Clock-out has to be after clock-in.'); return; }
     if (!f.reason.trim()) { setError('Tell HR what happened in a few words.'); return; }
     setBusy(true); setError('');
@@ -43,12 +46,12 @@ export function FixSheet({ draft, uid, today, onClose }: { draft: FixDraft | nul
   };
 
   return (
-    <Sheet open onClose={onClose} title={`Fix ${fmtDay(draft.date)}`}>
+    <Sheet open onClose={onClose} title={draft.onlyIn ? 'When did you come in?' : draft.hasRecord ? `Fix ${fmtDay(draft.date)}` : `Your times on ${fmtDay(draft.date)}`}>
       <form className="month__form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <p>HR checks it before the day changes.</p>
-        <div className="month__two">
-          <label>Clock-in<input type="time" value={f.clockIn} onChange={(e) => set({ clockIn: e.target.value })} /></label>
-          <label>Clock-out<input type="time" value={f.clockOut} onChange={(e) => set({ clockOut: e.target.value })} /></label>
+        <p>{draft.onlyIn && !draft.hasRecord ? 'HR checks it first. Hold the ring to clock in now as well, so you can clock out later.' : 'HR checks it before the day changes.'}</p>
+        <div className={draft.onlyIn ? undefined : 'month__two'}>
+          <label>{draft.onlyIn ? 'I came in at' : 'Clock-in'}<input type="time" value={f.clockIn} onChange={(e) => set({ clockIn: e.target.value })} /></label>
+          {!draft.onlyIn && <label>Clock-out<input type="time" value={f.clockOut} onChange={(e) => set({ clockOut: e.target.value })} /></label>}
         </div>
         {!draft.hasRecord && (
           <label>Where you worked

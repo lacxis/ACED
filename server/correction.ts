@@ -1,5 +1,5 @@
 import type { AttendanceRecord, CorrectionRequest, WorkLocation } from '../src/types';
-import { businessDate } from '../src/domain/time';
+import { businessDate, businessTime } from '../src/domain/time';
 import { canDecideCorrections } from '../src/domain/permissions';
 import type { Store } from './lib/store';
 import type { Caller } from './lib/caller';
@@ -39,6 +39,7 @@ async function request(store: Store, caller: Caller, inp: Extract<CorrectionInpu
     const v = inp[k];
     if (v === undefined || v === null || v === '') continue;
     if (!str(v) || !TIME_RE.test(v)) throw new ApiError('bad_request');
+    if (inp.date === businessDate(now) && v > businessTime(now)) throw new ApiError('bad_request');
     times[k] = v;
   }
   if (!times.clockIn && !times.clockOut) throw new ApiError('bad_request');
